@@ -1,0 +1,23 @@
+CREATE TABLE IF NOT EXISTS staff_tasks (
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+ event_id BIGINT UNSIGNED NOT NULL,
+ session_id BIGINT UNSIGNED NULL,
+ staff_user_id BIGINT UNSIGNED NOT NULL,
+ created_by BIGINT UNSIGNED NOT NULL,
+ title VARCHAR(190) NOT NULL,
+ description TEXT NULL,
+ status ENUM('pending','accepted','in_progress','completed','cancelled') NOT NULL DEFAULT 'pending',
+ due_at DATETIME NULL,
+ staff_note TEXT NULL,
+ completed_at DATETIME NULL,
+ created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+ FOREIGN KEY(event_id) REFERENCES events(id),
+ FOREIGN KEY(session_id) REFERENCES event_sessions(id),
+ FOREIGN KEY(staff_user_id) REFERENCES users(id),
+ FOREIGN KEY(created_by) REFERENCES users(id),
+ INDEX(staff_user_id,status,due_at),
+ INDEX(event_id,status),
+ INDEX(session_id),
+ INDEX(created_by)
+) ENGINE=InnoDB;

@@ -36,7 +36,7 @@ preg_match_all('~<a class="card h-100 admin-metric-link" href="([^"]+)">(.*?)</a
 $destinations=array_map('html_entity_decode',$m[1]);
 verify($destinations===['?page=events&task=list','?page=events&application_status=awaiting_review&task=requests','?page=booking&task=list','?page=uam&status=active&task=list'],'All four overview cards link to correct feature and filter');
 verify(str_contains($m[2][3],'<div class="stat">3</div>'),'Active user count remains live query result inside link');
-verify(substr_count($html,'admin-quick-action')===4,'Four quick actions retain their own link styles');
+verify(substr_count($html,'admin-quick-action')===5,'Five quick actions retain their own link styles');
 $queries=[];$html=render('events',['task'=>'requests','application_status'=>'awaiting_review'],fn()=>eventView());
 verify(str_contains($queries[0][0],"WHERE a.status IN ('pending','under_review')"),'Pending applications query matches dashboard count');
 verify(str_contains($html,'value="awaiting_review" selected'),'Pending filter is visibly selected');

@@ -6,7 +6,7 @@ function adminTaskGroups(): array {
  'Insights'=>[['dashboard','overview','Overview'],['dashboard','analytics','Sales & analytics'],['dashboard','finance','Revenue summary'],['dashboard','events','Event performance'],['report','','Reports']],
  'Events & venues'=>[['events','requests','Event applications'],['events','list','Event directory'],['venue','list','Venue directory'],['venue','layouts','Venue layouts'],['venue','blocks','Venue availability'],['session','list','Event sessions']],
  'Ticket operations'=>[['booking','list','Bookings'],['booking','tickets','Issued tickets'],['booking','payments','Payment transactions'],['booking','complimentary','Complimentary tickets'],['category','list','Ticket types'],['checkin','scan','Scan tickets'],['checkin','manual','Manual check-in'],['checkin','history','Admission history']],
- 'People & staffing'=>[['uam','list','User accounts'],['uam','create','Create staff account'],['uam','permissions','Staff permissions'],['uam','reset','Staff password reset'],['uam','roles','Assign account roles'],['uam','assign','Assign event organisers'],['uam','revoke','Revoke event access'],['schedule','list','Staff shifts']],
+ 'People & staffing'=>[['uam','list','User accounts'],['uam','create','Create staff account'],['uam','permissions','Staff permissions'],['uam','reset','Staff password reset'],['uam','roles','Assign account roles'],['uam','assign','Assign event organisers'],['uam','revoke','Revoke event access'],['staff_tasks','list','Staff tasks'],['schedule','list','Staff shifts']],
  'Customer care'=>[['support','list','Support cases'],['support','refunds','Refund requests'],['policy','list','Refund policies']],
  'Rewards & offers'=>[['rewards','loyalty','Loyalty settings'],['rewards','promotions','Promo codes'],['rewards','bundles','Ticket bundles']]
  ];
@@ -18,6 +18,7 @@ function adminTaskOptions(string $page): array {
  'session'=>['list'=>'Event sessions','create'=>'Create session'], 'category'=>['list'=>'Ticket types','create'=>'Create ticket type'],
  'uam'=>['list'=>'User accounts','create'=>'Create staff account','permissions'=>'Staff permissions','reset'=>'Staff password reset','roles'=>'Assign account roles','assign'=>'Assign event organisers','revoke'=>'Revoke event access'],
  'schedule'=>['list'=>'Staff shifts','create'=>'Create shift'],
+ 'staff_tasks'=>['list'=>'Staff tasks','create'=>'Create task'],
  'booking'=>isset($_GET['order_id'])?['detail'=>'Booking details','order_tickets'=>'Order tickets','order_payments'=>'Order payments']:['list'=>'Bookings','tickets'=>'Issued tickets','payments'=>'Payment transactions','complimentary'=>'Complimentary tickets'],
  'support'=>isset($_GET['id'])?['detail'=>'Case conversation','manage'=>'Update case','decision'=>'Refund decision']: (isset($_GET['ticket_id'])?['ticket_refund'=>'Request refund']:['list'=>'Support cases','refunds'=>'Refund requests','create'=>'Create support case']),
  'policy'=>['list'=>'Refund policies','template'=>'Create policy template','publish'=>'Publish policy'],
@@ -27,7 +28,7 @@ function adminTaskOptions(string $page): array {
 function adminTaskCurrent(string $page): string {
  $options=adminTaskOptions($page); if(!$options)return '';
  if($page==='venue'&&isset($_GET['edit_layout']))return 'layout_form';
- if(($page==='venue'&&(isset($_GET['prefill'])||isset($_GET['edit'])))||(in_array($page,['session','category','schedule'],true)&&isset($_GET['edit'])))return 'create';
+ if(($page==='venue'&&(isset($_GET['prefill'])||isset($_GET['edit'])))||(in_array($page,['session','category','schedule','staff_tasks'],true)&&isset($_GET['edit'])))return 'create';
  $task=$_GET['task']??'';return is_string($task)&&isset($options[$task])?$task:array_key_first($options);
 }
 function adminTaskEnabled(): bool {return adminWorkspaceActive(user(),(string)($_GET['page']??'home'));}
@@ -38,7 +39,7 @@ function adminTaskLink(string $page,string $task,array $params=[]): string {
 }
 function adminTaskTitle(string $page,string $fallback): string {
  $task=adminTaskCurrent($page);$options=adminTaskOptions($page);
- if(isset($_GET['edit'])&&$task==='create')return match($page){'venue'=>'Edit venue','session'=>'Edit session','category'=>'Edit ticket type','schedule'=>'Edit shift',default=>$options[$task]??$fallback};
+ if(isset($_GET['edit'])&&$task==='create')return match($page){'venue'=>'Edit venue','session'=>'Edit session','category'=>'Edit ticket type','schedule'=>'Edit shift','staff_tasks'=>'Edit staff task',default=>$options[$task]??$fallback};
  if(isset($_GET['edit_layout'])&&$task==='layout_form')return 'Edit venue layout';
  return $options[$task]??$fallback;
 }

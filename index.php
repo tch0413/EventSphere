@@ -16,6 +16,7 @@ require_once __DIR__.'/modules/Category.php';
 require_once __DIR__.'/modules/Booking.php';
 require_once __DIR__.'/modules/Support.php';
 require_once __DIR__.'/modules/Scheduling.php';
+require_once __DIR__.'/modules/StaffTask.php';
 require_once __DIR__.'/features/RefundPolicy.php';
 require_once __DIR__.'/features/Rewards.php';
 require_once __DIR__.'/features/MFA.php';
@@ -54,7 +55,7 @@ try {
  if($_SERVER['REQUEST_METHOD']==='POST'){
   verifyCsrf();
   $action=(string)($_POST['action']??'');must($action!=='','Form action required.');
-  customerPortalHandle();uamHandle();venueHandle();eventHandle();sessionHandle();categoryHandle();bookingHandle();supportHandle();scheduleHandle();
+  customerPortalHandle();uamHandle();venueHandle();eventHandle();sessionHandle();categoryHandle();bookingHandle();supportHandle();scheduleHandle();staffTaskHandle();
   policyHandle();rewardsHandle();mfaHandle();recommendationHandle();checkinHandle();notificationHandle();
   throw new DomainException('Unknown or unsupported form action.');
  }
@@ -66,7 +67,7 @@ try {
   'account'=>'My Account','uam'=>'User Account Management','venue'=>'Venue Management',
   'events'=>'Event Management','session'=>'Session Management','category'=>'Category Management',
   'booking'=>'Bookings','support'=>'Customer Support & Disputes',
-  'schedule'=>'Staff Scheduling','policy'=>'Refund Policy Interface','rewards'=>'Customer Rewards',
+  'schedule'=>'Staff Scheduling','staff_tasks'=>'Staff Task Management','policy'=>'Refund Policy Interface','rewards'=>'Customer Rewards',
   'mfa'=>'Multi-Factor Authentication','checkin'=>'QR Validation & Check-in',
   'notifications'=>'Notifications','dashboard'=>'My Dashboard','report'=>'Reports','analytics'=>'Analytics details',
   'customer_events'=>'Discover events','customer_bookings'=>'My bookings','customer_tickets'=>'My tickets',
@@ -91,6 +92,7 @@ try {
   case 'booking':bookingView();break;
   case 'support':supportView();break;
   case 'schedule':scheduleView();break;
+  case 'staff_tasks':staffTaskView();break;
   case 'policy':policyView();break;
   case 'rewards':rewardsView();break;
   case 'mfa':mfaView();break;

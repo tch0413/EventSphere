@@ -18,6 +18,7 @@ function money(mixed $v): string {return 'RM '.number_format((float)$v,2);}
 function cents(mixed $v): int {return (int)round((float)$v*100);}
 function myr(int $c): string {return number_format($c/100,2,'.','');}
 function customerPortalView(string $page): void {echo 'CUSTOMER VIEW';}
+function staffPermissions(?array $u=null): array {return [];}
 define('APP_TZ','Asia/Kuching');
 require_once dirname(__DIR__).'/app/i18n.php';
 require_once dirname(__DIR__).'/app/layout.php';
@@ -35,6 +36,9 @@ $finance=renderDashboard('finance');
 verify(str_contains($finance,'Historical paid tickets')&&str_contains($finance,'Gross charged')&&!str_contains($finance,'class="analytics-grid"'),'Finance preserves detailed ticket and financial metrics');
 $events=renderDashboard('events');
 verify(str_contains($events,'Published events')&&str_contains($events,'class="table-responsive"'),'Event overview preserves summary table');
+$fixture=['id'=>3,'full_name'=>'Test Staff','roles'=>['staff']];$_SESSION['login_portal']='staff';
+$staff=renderDashboard('overview');
+verify(str_contains($staff,'My staff tasks')&&str_contains($staff,'?page=staff_tasks'),'Staff dashboard links to assigned tasks');
 $_GET=['page'=>'dashboard','tab'=>['invalid']];verify(adminDashboardTab()==='overview','Invalid tab falls back safely');
 $_GET=['page'=>'dashboard','range'=>'7d'];verify(adminDashboardTab()==='analytics','Legacy analytics links retain their destination');
 $fixture=['id'=>2,'full_name'=>'Customer','roles'=>['customer']];$_SESSION['login_portal']='customer';

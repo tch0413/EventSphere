@@ -21,12 +21,12 @@ function must(bool $ok,string $msg='Invalid'):void{if(!$ok)throw new DomainExcep
 function money(mixed $v):string{return 'RM '.number_format((float)$v,2);}
 define('APP_TZ','Asia/Kuching');
 require_once dirname(__DIR__).'/app/i18n.php';require_once dirname(__DIR__).'/app/layout.php';
-foreach(['modules/Venue.php','modules/Session.php','modules/Category.php','modules/Scheduling.php','modules/UserAccount.php','modules/Booking.php','modules/Support.php','modules/Event.php','features/RefundPolicy.php','features/Rewards.php','shared/Checkin.php'] as $file)require_once dirname(__DIR__).'/'.$file;
+foreach(['modules/Venue.php','modules/Session.php','modules/Category.php','modules/Scheduling.php','modules/StaffTask.php','modules/UserAccount.php','modules/Booking.php','modules/Support.php','modules/Event.php','features/RefundPolicy.php','features/Rewards.php','shared/Checkin.php'] as $file)require_once dirname(__DIR__).'/'.$file;
 function verify(bool $ok,string $msg):void{if(!$ok)throw new RuntimeException($msg);echo "PASS $msg\n";}
-function renderTask(string $page,string $task):string{$_GET=['page'=>$page,'task'=>$task];ob_start();layoutTop('Admin');match($page){'venue'=>venueView(),'session'=>sessionView(),'category'=>categoryView(),'schedule'=>scheduleView(),'uam'=>uamView('uam'),'booking'=>bookingView(),'support'=>supportView(),'events'=>eventView(),'policy'=>policyView(),'rewards'=>rewardsView(),'checkin'=>checkinView()};layoutBottom();return (string)ob_get_clean();}
+function renderTask(string $page,string $task):string{$_GET=['page'=>$page,'task'=>$task];ob_start();layoutTop('Admin');match($page){'venue'=>venueView(),'session'=>sessionView(),'category'=>categoryView(),'schedule'=>scheduleView(),'staff_tasks'=>staffTaskView(),'uam'=>uamView('uam'),'booking'=>bookingView(),'support'=>supportView(),'events'=>eventView(),'policy'=>policyView(),'rewards'=>rewardsView(),'checkin'=>checkinView()};layoutBottom();return (string)ob_get_clean();}
 $spec=[
  'venue'=>['list'=>[],'create'=>['create_venue'],'layouts'=>[],'layout_form'=>['create_layout'],'blocks'=>[],'block_form'=>['block']],
- 'session'=>['list'=>[],'create'=>['session_create']], 'category'=>['list'=>[],'create'=>['category_create']], 'schedule'=>['list'=>[],'create'=>['shift_create']],
+ 'session'=>['list'=>[],'create'=>['session_create']], 'category'=>['list'=>[],'create'=>['category_create']], 'schedule'=>['list'=>[],'create'=>['shift_create']], 'staff_tasks'=>['list'=>[],'create'=>['staff_task_create']],
  'uam'=>['list'=>[],'create'=>['staff_create'],'permissions'=>['category_staff'],'reset'=>['staff_reset'],'roles'=>['role_add'],'assign'=>['assign_organiser'],'revoke'=>['revoke_organiser']],
  'booking'=>['list'=>[],'tickets'=>[],'payments'=>[],'complimentary'=>['comp_issue']], 'events'=>['requests'=>[],'list'=>[]],
  'support'=>['list'=>[],'refunds'=>[],'create'=>['case_create']], 'policy'=>['list'=>[],'template'=>['policy_template'],'publish'=>['policy_publish']],

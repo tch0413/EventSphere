@@ -57,7 +57,7 @@ function dashboardView(): void {
   ]);
   panel('Quick actions');
   echo '<div class="row g-3">';
-  foreach([['events','requests','Review event applications'],['uam','list','Find user accounts'],['venue','list','View venues'],['schedule','list','View staff shifts']] as [$route,$task,$label]){
+  foreach([['events','requests','Review event applications'],['uam','list','Find user accounts'],['venue','list','View venues'],['staff_tasks','list','View staff tasks'],['schedule','list','View staff shifts']] as [$route,$task,$label]){
    echo '<div class="col-12 col-sm-6"><a class="btn btn-outline-primary admin-quick-action w-100 text-start py-3" href="'.e(adminTaskLink($route,$task)).'">'.e(tr($label)).' <span class="float-end" aria-hidden="true">→</span></a></div>';
   }
   echo '</div>';endPanel();
@@ -72,6 +72,8 @@ function dashboardView(): void {
  if(hasRole('staff')){
   $shifts=all("SELECT s.*,e.title event_title FROM staff_shifts s JOIN events e ON e.id=s.event_id WHERE s.staff_user_id=? AND s.status='scheduled' ORDER BY s.start_at DESC LIMIT 20",[$u['id']]);
   panel('My staff schedule and authorised event scope');tbl(['Event','Shift begins','Shift ends','Status'],array_map(fn($s)=>[e($s['event_title']),e($s['start_at']),e($s['end_at']),b($s['status'])],$shifts));
+  $tasks=all("SELECT t.title,t.status,t.due_at,e.title event_title FROM staff_tasks t JOIN events e ON e.id=t.event_id WHERE t.staff_user_id=? AND t.status IN ('pending','accepted','in_progress') ORDER BY (t.due_at IS NULL),t.due_at,t.id DESC LIMIT 10",[$u['id']]);
+  panel('My staff tasks');tbl(['Task','Event','Due','Status'],array_map(fn($t)=>[e($t['title']),e($t['event_title']),e($t['due_at']??'—'),b(ucfirst(str_replace('_',' ',(string)$t['status'])))],$tasks));echo '<a href="'.e(url('staff_tasks')).'">'.e(tr('View all my tasks')).'</a>';endPanel();
   if(in_array('checkin',staffPermissions($u),true))echo '<a href="'.e(url('checkin')).'">Open live ticket check-in</a>';endPanel();
  }
  if(in_array('customer',$u['roles'],true)){

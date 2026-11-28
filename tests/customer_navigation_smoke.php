@@ -16,17 +16,18 @@ function navAssert(bool $ok,string $label): void {
 function countNavigationLink(string $html,string $page): int {
  return substr_count($html,'href="?page='.$page.'"');
 }
-$expectedSidebar=['dashboard','customer_events','events','customer_favorites','customer_rewards','customer_recommendations','support'];
-$expectedAccount=['account','customer_bookings','customer_tickets','notifications','mfa','floor','logout'];
+$expectedSidebar=['dashboard','customer_events','events','floor','customer_favorites','customer_rewards','customer_recommendations','support'];
+$expectedAccount=['account','customer_bookings','customer_tickets','notifications','mfa','logout'];
 $sidebarKeys=[];foreach(customerSidebarSections() as $entries)foreach($entries as $entry)$sidebarKeys[]=$entry[0];
 $accountKeys=array_column(customerAccountLinks(),0);
-navAssert($sidebarKeys===$expectedSidebar,'Sidebar contains the seven intended customer destinations');
-navAssert($accountKeys===$expectedAccount,'Profile dropdown contains the seven intended personal destinations');
+navAssert($sidebarKeys===$expectedSidebar,'Sidebar contains the eight intended customer destinations');
+navAssert($accountKeys===$expectedAccount,'Profile dropdown contains the six intended personal destinations');
 navAssert(count(array_unique(array_merge($sidebarKeys,$accountKeys)))===14,'Sidebar and profile dropdown have no overlapping destinations');
-foreach(['dashboard','events','account'] as $page){
+foreach(['dashboard','events','account','floor'] as $page){
  $_GET=['page'=>$page];
  ob_start();layoutTop('Customer test');layoutBottom();$html=(string)ob_get_clean();
  navAssert(substr_count($html,'class="site-header"')===1 && substr_count($html,'id="userMenu"')===1,'Exactly one site header and profile menu on '.$page);
+ navAssert(!str_contains($html,'class="dropdown-item" href="?page=floor"'),'Floor directory is absent from account menu on '.$page);
  navAssert(str_contains($html,'data-hover-account-menu'),'Existing hover/click account dropdown retained on '.$page);
  foreach(array_merge($expectedSidebar,$expectedAccount) as $key){
   navAssert(countNavigationLink($html,$key)===1,'Exactly one navigation link to '.$key.' on '.$page);
@@ -48,6 +49,6 @@ navAssert(countNavigationLink($guest,'floor')===1,'Floor directory remains publi
 navAssert(countNavigationLink($guest,'home')===2,'Guest brand and Explore events links retained');
 $fixtureUser=['id'=>1,'full_name'=>'Test Admin','roles'=>['admin']];$_SESSION['login_portal']='admin';$_GET=['page'=>'uam'];
 ob_start();layoutTop('Users');layoutBottom();$admin=(string)ob_get_clean();
-navAssert(str_contains($admin,'id="managementNavigation"'),'Admin management menu remains available');
+navAssert(str_contains($admin,'id="adminSidebar"') && str_contains($admin,'href="?page=uam&amp;task=list"'),'Admin management navigation moved to the sidebar');
 navAssert(countNavigationLink($admin,'floor')===1,'Non-customer floor directory navigation preserved');
 echo "PASS Customer navigation cleanup smoke test complete.\n";

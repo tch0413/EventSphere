@@ -26,7 +26,9 @@ function uamHandle(): void {
    }
    q('UPDATE auth_tokens SET used_at=NOW() WHERE id=?',[$row['id']]);
    audit('verify_'.$row['purpose'],'users',(int)$row['user_id']);
-  });message('Email verified. Please sign in again.');go('login');
+  });message('Email verified. Please sign in again.');
+  if(pendingBookingEvent() && user())afterUnifiedLogin();
+  go('login');
  }
  if($action==='register'){
   $name=req('full_name',160);$email=ensureEmail(req('email'));must(!one('SELECT id FROM users WHERE email=?',[$email]),'Email already registered.');$phone=req('phone',40);
@@ -43,10 +45,11 @@ function uamHandle(): void {
   });message('Account created. Run the outbox job and open your verification email.');go('login');
  }
  if($action==='login'){
-  $portal=loginPortalForPage($page);
-  must($portal!==null,'Choose a sign-in portal before entering credentials.');
-  loginWithPassword(req('login'),(string)($_POST['password']??''),$portal);
-  message(!empty($_SESSION['pending_mfa'])?'Enter your authenticator code.':'Login successful.');go(!empty($_SESSION['pending_mfa'])?'mfa':'dashboard');
+  must($page==='login','Use the shared sign-in page.');
+  must(!user(),'You are already signed in.');
+  loginUnified(req('login'),(string)($_POST['password']??''));
+  if(!empty($_SESSION['pending_mfa'])){message('Enter your authenticator code.');go('mfa');}
+  message('Login successful.');afterUnifiedLogin();
  }
  if($action==='forgot'){
   $email=ensureEmail(req('email'));$u=one("SELECT id FROM users WHERE email=? AND status='active'",[$email]);
@@ -105,6 +108,7 @@ function uamHandle(): void {
    });
    must($changed===true,'Incorrect confirmation code.');
    message('Password changed. Other sessions were signed out.');
+   if(pendingBookingEvent())afterUnifiedLogin();
   }
   if($action==='research_profile'){
    must(password_verify((string)($_POST['current_password']??''),$u['password_hash']),'Current password incorrect.');
@@ -200,7 +204,7 @@ function uamView(string $page): void {
   uamResearchFields([]);
   echo '</div>';endForm('Register');endPanel();return;
  }
- if($page==='login'||$page==='forgot'||loginPortalForPage($page)!==null){loginScreensView($page);return;}
+ if($page==='login'||$page==='booking_signin'||$page==='forgot'||loginPortalForPage($page)!==null){loginScreensView($page);return;}
  if($page==='reset'){
   panel('Reset password');startForm('reset',['token'=>(string)($_GET['token']??'')]);field('password','New password','password');endForm('Reset');endPanel();return;
  }
@@ -244,7 +248,8 @@ function uamView(string $page): void {
  if($page==='uam'){
   requireRole('admin');
   if(isset($_SESSION['new_staff'])){$created=$_SESSION['new_staff'];unset($_SESSION['new_staff']);echo '<div class="alert alert-warning"><strong>One-time staff credential (copy now; it is not stored in notifications):</strong><div class="code-token">Staff ID: '.e($created['staff_id']).' · Temporary password: '.e($created['temporary_password']).'</div><p>Deliver privately through an approved channel. Staff must change the temporary password at first sign-in.</p></div>';}
-  // Admin-only user search: parameterized query and whitelisted filters.
+  if(adminTaskIs('list')){
+ // Admin-only user search: parameterized query and whitelisted filters.
   $search=trim((string)($_GET['search']??''));must(strlen($search)<=80,'Search is too long.');
   $role=(string)($_GET['role']??'');$status=(string)($_GET['status']??'');
   must(in_array($role,['','customer','organiser','staff','admin'],true),'Invalid role filter.');
@@ -265,10 +270,21 @@ function uamView(string $page): void {
   echo '</select></div><div class="col-md-2"><button class="btn btn-primary w-100" type="submit">'.e(tr('Filter users')).'</button></div></form>';
   echo '<p class="small text-muted">'.e(tr('Showing')).' '.count($users).' '.e(tr('matching accounts (maximum 100). Use filters to narrow the results.')).'</p>';
   tbl(['ID','Name','Email / Staff ID','Roles','Status','Action'],array_map(fn($r)=>[e($r['id']),e($r['full_name']),e($r['email']).'<br>'.e($r['staff_id']),e($r['roles']),b($r['status']),postButton('user_status',$r['status']==='active'?'Deactivate':'Reactivate','btn btn-sm btn-outline-danger',['id'=>$r['id'],'status'=>$r['status']==='active'?'inactive':'active'])],$users));
-  $cats=all('SELECT * FROM staff_categories WHERE active=1');panel('Create staff account');startForm('staff_create');field('full_name','Name');field('email','Email','email');field('phone','Phone');choices('staff_category_id','Staff category',array_column($cats,'name','id'));endForm('Create staff');endPanel();
-  panel('Staff category permissions');startForm('category_staff');field('name','Category name (create or update)');foreach(['view','operate','booking','checkin','finance'] as $p)echo '<label class="me-3"><input type="checkbox" name="permissions[]" value="'.e($p).'"> '.e($p).'</label>';echo '<div class="mt-3">';endForm('Save category');echo '</div>';endPanel();
-  panel('Admin-verified staff password reset');startForm('staff_reset');$onlyStaff=all("SELECT u.id,u.full_name FROM users u JOIN user_roles r ON r.user_id=u.id AND r.role='staff'");choices('id','Staff member (identity must be checked independently)',array_column($onlyStaff,'full_name','id'));endForm('Generate new one-time password');endPanel();
-  panel('Grant role or organiser assignment');$eligible=all("SELECT id,full_name FROM users WHERE status='active' ORDER BY full_name LIMIT 500");$uopts=array_column($eligible,'full_name','id');$revokeUsers=all('SELECT DISTINCT u.id,u.full_name FROM users u JOIN event_organisers eo ON eo.user_id=u.id ORDER BY u.full_name LIMIT 500');$revokeOpts=array_column($revokeUsers,'full_name','id');$events=all('SELECT id,title FROM events ORDER BY id DESC');startForm('role_add');choices('id','User',$uopts);choices('role','Role',['customer'=>'Customer','organiser'=>'Organiser']);endForm('Add role');echo '<hr>';startForm('assign_organiser');choices('id','User',$uopts);choices('event_id','Event',array_column($events,'title','id'));endForm('Assign event');echo '<hr>';startForm('revoke_organiser');choices('id','Organiser to revoke',$revokeOpts);choices('event_id','Event to revoke',array_column($events,'title','id'));endForm('Revoke event access');endPanel();
+ }
+ 
+  if(adminTaskIs('create')){
+ $cats=all('SELECT * FROM staff_categories WHERE active=1');panel('Create staff account');startForm('staff_create');field('full_name','Name');field('email','Email','email');field('phone','Phone');choices('staff_category_id','Staff category',array_column($cats,'name','id'));endForm('Create staff');endPanel();
+ }
+ 
+  if(adminTaskIs('permissions')){
+ panel('Staff category permissions');startForm('category_staff');field('name','Category name (create or update)');foreach(['view','operate','booking','checkin','finance'] as $p)echo '<label class="me-3"><input type="checkbox" name="permissions[]" value="'.e($p).'"> '.e($p).'</label>';echo '<div class="mt-3"></div>';endForm('Save category');endPanel();
+ }
+ 
+  if(adminTaskIs('reset')){
+ panel('Admin-verified staff password reset');startForm('staff_reset');$onlyStaff=all("SELECT u.id,u.full_name FROM users u JOIN user_roles r ON r.user_id=u.id AND r.role='staff'");choices('id','Staff member (identity must be checked independently)',array_column($onlyStaff,'full_name','id'));endForm('Generate new one-time password');endPanel();
+ }
+ 
+  $eligible=all("SELECT id,full_name FROM users WHERE status='active' ORDER BY full_name LIMIT 500");$uopts=array_column($eligible,'full_name','id');$revokeUsers=all('SELECT DISTINCT u.id,u.full_name FROM users u JOIN event_organisers eo ON eo.user_id=u.id ORDER BY u.full_name LIMIT 500');$revokeOpts=array_column($revokeUsers,'full_name','id');$events=all('SELECT id,title FROM events ORDER BY id DESC');if(adminTaskIs('roles')){panel('Grant role');startForm('role_add');choices('id','User',$uopts);choices('role','Role',['customer'=>'Customer','organiser'=>'Organiser']);endForm('Add role');endPanel();}if(adminTaskIs('assign')){panel('Assign organiser to event');startForm('assign_organiser');choices('id','User',$uopts);choices('event_id','Event',array_column($events,'title','id'));endForm('Assign event');endPanel();}if(adminTaskIs('revoke')){panel('Revoke organiser access');startForm('revoke_organiser');choices('id','Organiser to revoke',$revokeOpts);choices('event_id','Event to revoke',array_column($events,'title','id'));endForm('Revoke event access');endPanel();}
  }
 }
 

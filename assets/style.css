@@ -265,3 +265,8 @@ a{color:#254d6d}a:hover{color:#142f4c}button,a,input,select,textarea{touch-actio
 .uam-account-tabs .nav-link.active{background:#19344e;border-color:#19344e;color:white}
 .uam-account-tabs~.tab-content .card{box-shadow:0 8px 22px rgba(18,36,57,.05)!important}
 @media(max-width:600px){.uam-account-tabs{display:grid;grid-template-columns:1fr 1fr}.uam-account-tabs .nav-link{font-size:.77rem;padding:11px 9px;text-align:center}}
+
+/* Single booking sign-in gateway */
+.single-login-portal{max-width:430px;margin:0 auto 24px}.single-login-portal .portal-option{min-height:190px;width:100%}.single-login-portal .portal-action{margin-top:18px}
+
+.public-events-first .section-title-row h1{font-size:clamp(1.8rem,3.1vw,2.7rem);font-weight:800;letter-spacing:-.04em;margin:8px 0}.public-events-first .section-title-row{margin-bottom:24px}

@@ -65,7 +65,7 @@ function mfaHandle(): void {
   must(in_array($portal,['customer','organiser','staff','admin'],true) && (bool)scalar('SELECT COUNT(*) FROM user_roles WHERE user_id=? AND role=?',[$id,$portal]),'Sign-in role is no longer available.');
   completeLogin($u);$_SESSION['login_portal']=$portal;
   unset($_SESSION['pending_login_portal'],$_SESSION['challenge_nonce'],$_SESSION['mfa_challenge']);
-  message('Authenticator verified.');go('dashboard');
+  message('Authenticator verified.');afterUnifiedLogin();
  }
  $u=requireLogin();
  if($a==='mfa_start'){

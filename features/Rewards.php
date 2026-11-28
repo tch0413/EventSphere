@@ -32,19 +32,34 @@ function rewardsHandle(): void {
   });
  }
  if($a==='bundle_disable'){$id=positive('id');q('UPDATE bundle_offers SET active=0 WHERE id=?',[$id]);audit('bundle_archive','bundle_offers',$id);}
- message('Rewards configuration saved.');go('rewards');
+ message('Rewards configuration saved.');go('rewards',['task'=>match($a){'promo_create','promo_disable'=>'promotions','bundle_create','bundle_disable'=>'bundles',default=>'loyalty'}]);
 }
 function rewardsView(): void {
  requireRole('admin');$program=one('SELECT * FROM reward_programs WHERE active=1 ORDER BY id LIMIT 1');
- panel('Loyalty programme · ledger-based balances');startForm('reward_program');field('points_per_myr','Points earned per RM of paid ticket value','number',$program['points_per_myr']??1,'step="0.01" min="0"');field('redeem_myr_per_point','MYR discount per redeemed point','number',$program['redeem_myr_per_point']??0.01,'step="0.0001" min="0.0001"');endForm('Save programme');endPanel();
+ if(adminTaskIs('loyalty')){
+ panel('Loyalty programme');startForm('reward_program');field('points_per_myr','Points earned per RM of paid ticket value','number',$program['points_per_myr']??1,'step="0.01" min="0"');field('redeem_myr_per_point','MYR discount per redeemed point','number',$program['redeem_myr_per_point']??0.01,'step="0.0001" min="0.0001"');endForm('Save programme');endPanel();
+ }
+ 
+ if(adminTaskIs('promotions')){
  $promo=all('SELECT p.*,e.title event_title,(SELECT COUNT(*) FROM promo_redemptions pr WHERE pr.promotion_id=p.id) used FROM promotions p LEFT JOIN events e ON e.id=p.event_id ORDER BY p.id DESC');
- panel('Promotions · codes stored as keyed hashes');tbl(['Label','Event','Value','Redemptions','Validity','Status'],array_map(fn($p)=>[e($p['label']),e($p['event_title']??'Any event'),e($p['type']).' '.e($p['value']),e($p['used']).'/'.e($p['max_uses']),e($p['starts_at']).' to '.e($p['ends_at']),$p['active']?postButton('promo_disable','Disable','btn btn-sm btn-outline-danger',['id'=>$p['id']]):b('Disabled')],$promo));endPanel();
+ panel('Promo codes');tbl(['Label','Event','Value','Redemptions','Validity','Status'],array_map(fn($p)=>[e($p['label']),e($p['event_title']??'Any event'),e($p['type']).' '.e($p['value']),e($p['used']).'/'.e($p['max_uses']),e($p['starts_at']).' to '.e($p['ends_at']),$p['active']?postButton('promo_disable','Disable','btn btn-sm btn-outline-danger',['id'=>$p['id']]):b('Disabled')],$promo));endPanel();
+ }
+ 
+ if(adminTaskIs('promo_create')){
  panel('Create promotion');startForm('promo_create');field('code','Promo code (shown only during creation)');field('label','Display label');$events=all('SELECT id,title FROM events');choices('event_id','Event scope',['0'=>'Any event']+array_column($events,'title','id'));choices('type','Discount',['percentage'=>'Percent','fixed'=>'Fixed MYR']);field('value','Discount value','number',10,'step="0.01" min="0"');field('max_uses','Maximum confirmed redemptions','number',100);field('starts_at','Valid from','datetime-local');field('ends_at','Valid until','datetime-local');endForm('Create promo');endPanel();
+ }
+ 
+ if(adminTaskIs('bundles')){
  $bundles=all('SELECT b.*,s.label session_name FROM bundle_offers b JOIN event_sessions s ON s.id=b.session_id ORDER BY b.id DESC');
- panel('Same-session bundles');tbl(['Bundle','Session','Price','Status'],array_map(fn($b)=>[e($b['name']),e($b['session_name']),money($b['price']),$b['active']?postButton('bundle_disable','Archive','btn btn-sm btn-outline-danger',['id'=>$b['id']]):b('Archived')],$bundles));endPanel();
+ panel('Ticket bundles');tbl(['Bundle','Session','Price','Status'],array_map(fn($b)=>[e($b['name']),e($b['session_name']),money($b['price']),$b['active']?postButton('bundle_disable','Archive','btn btn-sm btn-outline-danger',['id'=>$b['id']]):b('Archived')],$bundles));endPanel();
+ }
+ 
+ if(adminTaskIs('bundle_create')){
  $sessions=all('SELECT s.id,CONCAT(e.title," / ",s.label) AS label FROM event_sessions s JOIN events e ON e.id=s.event_id');$cats=all("SELECT c.id,CONCAT(c.name,' / session #',c.session_id) AS label FROM ticket_categories c WHERE c.type='paid' AND c.status='active'");
  panel('Create bundle');startForm('bundle_create');choices('session_id','Session',array_column($sessions,'label','id'));field('name','Bundle name');field('price','Fixed bundle ticket subtotal (MYR)','number',30,'step="0.01" min="0"');
  echo '<p class="small text-muted">Pick up to three paid categories from the selected session; enter 0 on unused rows. Each unit counts toward the order quantity limit.</p>';
  for($i=0;$i<3;$i++){choices('component_cat['.$i.']','Component '.($i+1),['0'=>'Unused']+array_column($cats,'label','id'));field('component_qty['.$i.']','Quantity','number',0,'min="0"');}
  endForm('Create bundle');endPanel();
+ }
+ 
 }

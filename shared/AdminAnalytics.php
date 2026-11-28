@@ -128,6 +128,7 @@ function analyticsSvg(array $series,string $unit,bool $large=false): string {
 function analyticsFilters(array $period,int $eventId,string $page,string $chart=''): void {
  $events=all('SELECT id,title FROM events ORDER BY title');
  echo '<form class="analytics-controls" method="get"><input type="hidden" name="page" value="'.e($page).'">';
+ if($page==='dashboard')echo '<input type="hidden" name="tab" value="analytics"><input type="hidden" name="section" value="'.e(adminAnalyticsSection()).'">';
  if($chart!=='')echo '<input type="hidden" name="chart" value="'.e($chart).'">';
  echo '<label>'.e(tr('Time range')).'<select class="form-select" name="range" id="analyticsRange" data-analytics-range>';
  foreach(['7d'=>'Last 7 days','30d'=>'Last 30 days','90d'=>'Last 90 days','12m'=>'Last 12 months','5y'=>'Last 5 years','10y'=>'Last 10 years','custom'=>'Custom dates'] as $value=>$label)
@@ -184,14 +185,15 @@ function analyticsBreakdownCard(string $key,array $period,int $eventId): void {
  echo '<a class="analytics-detail-link" href="'.e(url('analytics',$params)).'">'.e(tr('View details')).' <span aria-hidden="true">↗</span></a></section>';
 }
 
+function adminAnalyticsSection(): string { $value=$_GET['section']??'sales';return is_string($value)&&in_array($value,['sales','attendance','breakdown'],true)?$value:'sales';}
 function adminAnalyticsOverview(): void {
+ requireRole('admin');
  $period=analyticsPeriod($_GET);$eventId=analyticsEventId($_GET);
  if($eventId && !(bool)scalar('SELECT COUNT(*) FROM events WHERE id=?',[$eventId]))$eventId=0;
- echo '<div class="analytics-heading"><div><h2>'.e(tr('Analytics overview')).'</h2><p>'.e(tr('Explore SICC performance using real recorded transactions.')).'</p></div></div>';
+ echo '<p class="text-muted">'.e(tr('Explore SICC performance using real recorded transactions.')).'</p>';
+ $section=adminAnalyticsSection();echo '<nav class="admin-task-nav" aria-label="Analytics categories">';foreach(['sales'=>'Sales & refunds','attendance'=>'Attendance','breakdown'=>'Performance breakdown'] as $k=>$label)echo '<a class="admin-task-link'.($section===$k?' active':'').'"'.($section===$k?' aria-current="page"':'').' href="'.e(url('dashboard',['tab'=>'analytics','section'=>$k]+analyticsPeriodParams($period,$eventId))).'">'.e(tr($label)).'</a>';echo '</nav>';
  analyticsFilters($period,$eventId,'dashboard');
- echo '<div class="analytics-grid">';foreach(array_keys(analyticsDefinitions()) as $key)analyticsChartCard($key,$period,$eventId);echo '</div>';
- echo '<div class="analytics-heading"><h2>'.e(tr('Performance breakdown')).'</h2></div><div class="analytics-grid">';
- foreach(array_keys(analyticsBreakdownDefinitions()) as $key)analyticsBreakdownCard($key,$period,$eventId);echo '</div>';
+ echo '<div class="analytics-grid">';if($section==='breakdown'){foreach(array_keys(analyticsBreakdownDefinitions()) as $key)analyticsBreakdownCard($key,$period,$eventId);}else{foreach($section==='attendance'?['admissions']:['revenue','bookings','tickets','refunds'] as $key)analyticsChartCard($key,$period,$eventId);}echo '</div>';
  echo '<p class="analytics-footnote">'.e(tr('Figures use payment, ticket issuance, refund processing, and admission dates as appropriate.')).'</p>';
 }
 /** Read-only JSON endpoint called only when an Admin zooms/pans a time-series graph. */
@@ -235,7 +237,7 @@ function adminAnalyticsDetails(): void {
  if($eventId && !(bool)scalar('SELECT COUNT(*) FROM events WHERE id=?',[$eventId]))$eventId=0;
  $isBreakdown=isset($breakdown[$chart]);$def=$isBreakdown?$breakdown[$chart]:$timeseries[$chart];
  $series=$isBreakdown?analyticsBreakdownSeries($chart,$period,$eventId):analyticsSeries($chart,$period,$eventId);
- echo '<p><a class="btn btn-outline-primary btn-sm" href="'.e(url('dashboard',analyticsPeriodParams($period,$eventId))).'">← '.e(tr('Back to dashboard')).'</a></p>';
+ echo '<p><a class="btn btn-outline-primary btn-sm" href="'.e(url('dashboard',['tab'=>'analytics','section'=>$isBreakdown?'breakdown':($chart==='admissions'?'attendance':'sales')]+analyticsPeriodParams($period,$eventId))).'">← '.e(tr('Back to dashboard')).'</a></p>';
  echo '<div class="analytics-heading"><div><h2>'.e(tr($def['title'])).'</h2><p>'.e(tr('Detailed analytics and recorded figures')).'</p></div><strong data-analytics-total>'.e(analyticsValue(array_sum($series),$def['unit'])).'</strong></div>';
  analyticsFilters($period,$eventId,'analytics',$chart);
  if(!$isBreakdown){

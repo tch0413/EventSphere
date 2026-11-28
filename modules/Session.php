@@ -43,12 +43,15 @@ function sessionView(): void {
  $params=[];$where='';if(!$eventId&&!isAdmin())$where=' WHERE e.id IN (SELECT event_id FROM event_organisers WHERE user_id='.(int)$u['id'].')';
  elseif($eventId){must(eventAllowed($eventId),'Event access denied.');$where=' WHERE e.id='.(int)$eventId;}
  $list=all('SELECT s.*,e.title event_title,v.name venue_name FROM event_sessions s JOIN events e ON e.id=s.event_id JOIN venues v ON v.id=s.venue_id'.$where.' ORDER BY s.start_at DESC LIMIT 150');
+ if(adminTaskIs('list')){
  tbl(['Event / Session','Date (MYT)','Venue','Allocation','Status','Actions'],array_map(fn($r)=>[e($r['event_title']).'<br>'.e($r['label']),e($r['start_at']).'<br>→ '.e($r['end_at']),e($r['venue_name']),e($r['capacity']),b($r['status']),isAdmin()?'<a href="'.e(url('session',['edit'=>$r['id']])).'">Edit</a> '.postButton('session_delete','Delete/archive','btn btn-sm btn-outline-danger',['id'=>$r['id']]):'—'],$list));
- if(!isAdmin())return;
+ }
+ 
+ if(!isAdmin()||!adminTaskIs('create'))return;
  $edit=isset($_GET['edit'])?one('SELECT * FROM event_sessions WHERE id=?',[(int)$_GET['edit']]):null;
  $ev=all("SELECT id,title FROM events WHERE status NOT IN ('cancelled','archived') ORDER BY id DESC");$venues=all("SELECT id,name FROM venues WHERE status='active' ORDER BY name");
  $layouts=all("SELECT id,CONCAT(name,' (venue ',venue_id,')') AS display FROM venue_layouts WHERE status='active'");
- panel($edit?'Edit session (requires revalidation)':'Create session');startForm($edit?'session_update':'session_create',$edit?['id'=>$edit['id']]:[]);
+ panel($edit?'Edit session':'Create session');startForm($edit?'session_update':'session_create',$edit?['id'=>$edit['id']]:[]);
  choices('event_id','Event',array_column($ev,'title','id'),$edit['event_id']??$eventId);choices('venue_id','Assigned SICC space',array_column($venues,'name','id'),$edit['venue_id']??null);choices('layout_id','Optional saved layout',['0'=>'No layout']+array_column($layouts,'display','id'),$edit['layout_id']??0);
  field('label','Session label','text',$edit['label']??'New session');field('start_at','Start (MYT)','datetime-local',datetimeInput($edit['start_at']??null));field('end_at','End (MYT)','datetime-local',datetimeInput($edit['end_at']??null));field('capacity','Approved ticket allocation','number',$edit['capacity']??100);field('setup_minutes','Setup minutes','number',$edit['setup_minutes']??30);field('teardown_minutes','Teardown minutes','number',$edit['teardown_minutes']??30);endForm($edit?'Update session':'Create session');endPanel();
 }

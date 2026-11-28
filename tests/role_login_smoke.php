@@ -3,6 +3,7 @@
 declare(strict_types=1);
 $_SESSION=[];
 session_start();
+ob_start();
 $mockThrottle=[];
 $testUsers=[
  ['id'=>1,'email'=>'customer@example.test','staff_id'=>null,'status'=>'active','password_hash'=>password_hash('CustomerPassword25',PASSWORD_DEFAULT),'roles'=>['customer']],
@@ -31,7 +32,11 @@ function one(string $sql,array $params=[]): ?array {
  global $mockThrottle;
  if(str_contains($sql,'auth_login_attempts'))return $mockThrottle[$params[0]]??null;
  if(str_contains($sql,'mfa_factors'))return null;
- foreach($testUsers as $user)if($user['email']===$params[0]||$user['staff_id']!==null&&$user['staff_id']===$params[1])return $user;
+ foreach($testUsers as $user){
+  if(str_contains($sql,'WHERE email=? OR staff_id=?') && ($user['email']===$params[0]||$user['staff_id']!==null&&$user['staff_id']===$params[1]))return $user;
+  if(str_contains($sql,'WHERE email=?') && $user['email']===$params[0])return $user;
+  if(str_contains($sql,'WHERE staff_id=?') && $user['staff_id']===$params[0])return $user;
+ }
  return null;
 }
 function all(string $sql,array $params=[]): array {
@@ -65,3 +70,22 @@ foreach($cases as [$login,$pw,$portal,$shouldPass]){
  if($success && ($_SESSION['login_portal']??null)!==$portal)throw new RuntimeException('Wrong session portal recorded.');
 }
 echo 'PASS '.count($cases).' portal-role and identifier checks (mock database, no MFA).'."\n";
+
+$unifiedCases=[
+ ['customer@example.test','CustomerPassword25','customer',false],
+ ['organiser@example.test','OrganiserPassword25','organiser',false],
+ ['organiser@example.test','OrganiserPassword25','customer',true],
+ ['S00000533','StaffPassword25','staff',false],
+ ['admin@example.test','AdminPassword25','admin',false],
+ ['staff@example.test','StaffPassword25',null,false],
+ ['customer@example.test','WrongPassword',null,false],
+];
+foreach($unifiedCases as [$id,$pw,$role,$booking]){
+ $_SESSION=[];if($booking)$_SESSION['booking_return']=['event_id'=>42,'expires'=>time()+60];
+ $success=false;try{loginUnified($id,$pw);$success=true;}catch(DomainException $e){}
+ if($success!==($role!==null)||($success&&$_SESSION['login_portal']!==$role))throw new RuntimeException('Unified authentication mismatch: '.$id);
+}
+$_SESSION=['booking_return'=>['event_id'=>42,'expires'=>time()-1]];
+if(pendingBookingEvent()!==null||isset($_SESSION['booking_return']))throw new RuntimeException('Expired booking return not removed');
+echo 'PASS '.count($unifiedCases).' shared-login cases and expired booking return (mock database, no MFA).'."\n";
+ob_end_flush();

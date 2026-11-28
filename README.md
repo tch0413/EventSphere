@@ -22,7 +22,7 @@ See `docs/UI_UPGRADE.md` for the full application instructions.
 | JAY | Category Management | `modules/Category.php` |
 | IVAN | Customer Support & Disputes | `modules/Support.php` |
 | IVAN | Event Management | `modules/Event.php` |
-| YONG | Session Management | `modules/Session.php` |
+| YONG | Event Request Module (Organiser) | `modules/Event.php` (organiser proposal workflow; Admin review remains with Event Management) |
 | YONG | Staff Scheduling Management | `modules/Scheduling.php` |
 
 Each file contains its own request handler and view rendering function. Shared code lives in `app/` and `shared/`. The four **proposed** unique features are separate files: `features/Rewards.php`, `features/RefundPolicy.php`, `features/Recommendations.php`, and `features/MFA.php`. Unique-feature tutor approval is still required under the SRS.

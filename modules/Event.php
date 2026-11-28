@@ -9,31 +9,50 @@ function eventHandle(): void {
   audit('event_translation_approved','event_translations',$id,$loc);message('Approved event translation saved.');go('events',['id'=>$id]);
  }
  if($a==='apply_event'||$a==='edit_application'){
-  $u=requireLogin();$title=req('title',190);$description=req('description',5000);$tag=req('category_tag',80);
-  $venue=positive('preferred_venue_id');$start=at('preferred_start');$end=at('preferred_end');validatePeriod($start,$end);
-  $staff=eventStaffingPlan($_POST);$contact=req('contact_phone',40);$attendance=positive('expected_attendance',100000);
-  $v=one("SELECT id,capacity FROM venues WHERE id=? AND status='active'",[$venue]);must((bool)$v && $attendance<=(int)$v['capacity'],'Requested attendance exceeds preferred venue physical capacity.');
-  if($a==='apply_event'){
-   q('INSERT INTO event_applications(applicant_id,title,description,category_tag,contact_phone,expected_attendance,preferred_venue_id,preferred_start,preferred_end,staffing_plan,remarks) VALUES(?,?,?,?,?,?,?,?,?,?,?)',[$u['id'],$title,$description,$tag,$contact,$attendance,$venue,$start,$end,$staff,optional('remarks',1000)]);
-   audit('application_create','event_applications',(int)db()->lastInsertId());
-  }else{
-   $id=positive('id');$app=one('SELECT * FROM event_applications WHERE id=?',[$id]);must((bool)$app&&(int)$app['applicant_id']===(int)$u['id']&&in_array($app['status'],['pending','revision'],true),'Application cannot be changed at this stage.');
-   q("UPDATE event_applications SET title=?,description=?,category_tag=?,contact_phone=?,expected_attendance=?,preferred_venue_id=?,preferred_start=?,preferred_end=?,staffing_plan=?,remarks=?,status='pending' WHERE id=?",[$title,$description,$tag,$contact,$attendance,$venue,$start,$end,$staff,optional('remarks',1000),$id]);audit('application_update','event_applications',$id);
+  $u=requireVerified();must((bool)array_intersect($u['roles'],['customer','organiser'])&&!in_array('admin',$u['roles'],true),'Only customers and organisers can submit event applications.');
+  $id=$a==='edit_application'?positive('id'):0;
+  try {
+   $data=eventApplicationData($_POST);
+   tx(function()use($u,$id,$data){
+    if($id){$app=one('SELECT * FROM event_applications WHERE id=? FOR UPDATE',[$id]);must((bool)$app&&(int)$app['applicant_id']===(int)$u['id']&&in_array($app['status'],['pending','revision'],true),'Application cannot be changed at this stage.');}
+    [$title,$description,$tag,$contact,$attendance,$venue,$start,$end,$staff,$remarks]=$data;
+    must((bool)one('SELECT id FROM venues WHERE id=?',[$venue]),'The selected venue does not exist. Select another venue.');
+    lockVenue($venue);
+    eventApplicationPeriod($start,$end);
+    eventApplicationCheckVenue($venue,$attendance,$start,$end);
+    if(!$id){
+     q('INSERT INTO event_applications(applicant_id,title,description,category_tag,contact_phone,expected_attendance,preferred_venue_id,preferred_start,preferred_end,staffing_plan,remarks) VALUES(?,?,?,?,?,?,?,?,?,?,?)',array_merge([$u['id']],$data));
+     audit('application_create','event_applications',(int)db()->lastInsertId());
+    }else{
+     q("UPDATE event_applications SET title=?,description=?,category_tag=?,contact_phone=?,expected_attendance=?,preferred_venue_id=?,preferred_start=?,preferred_end=?,staffing_plan=?,remarks=?,status='pending' WHERE id=?",array_merge($data,[$id]));audit('application_update','event_applications',$id);
+    }
+   });
+  }catch(DomainException $ex){
+   $_SESSION['event_application_draft']=['uid'=>(int)$u['id'],'id'=>$id,'values'=>eventApplicationDraft($_POST)];
+   message($ex->getMessage(),'warning');go('events',$id?['application_id'=>$id]:[]);
   }
-  message('Application submitted. Venue is not reserved until Admin approval.');go('events');
+  unset($_SESSION['event_application_draft']);
+  message(in_array('organiser',$u['roles'],true)?'Event request submitted. Venue is not reserved until Admin approval.':'Application submitted. Venue is not reserved until Admin approval.');go('events');
  }
  if($a==='withdraw_application'){
-  $u=requireLogin();$id=positive('id');$app=one('SELECT * FROM event_applications WHERE id=?',[$id]);
-  must((bool)$app&&(int)$app['applicant_id']===(int)$u['id']&&in_array($app['status'],['pending','revision'],true),'Cannot withdraw this application.');
-  q("UPDATE event_applications SET status='withdrawn' WHERE id=?",[$id]);audit('application_delete_withdraw','event_applications',$id);message('Application withdrawn.');go('events');
+  $u=requireLogin();$id=positive('id');tx(function()use($u,$id){
+   $app=one('SELECT * FROM event_applications WHERE id=? FOR UPDATE',[$id]);
+   must((bool)$app&&(int)$app['applicant_id']===(int)$u['id']&&in_array($app['status'],['pending','revision'],true),'Cannot withdraw this application.');
+   q("UPDATE event_applications SET status='withdrawn' WHERE id=?",[$id]);audit('application_delete_withdraw','event_applications',$id);
+  });message(in_array('organiser',$u['roles'],true)?'Event request withdrawn.':'Application withdrawn.');go('events');
  }
  if($a==='review_application'){
   requireRole('admin');$id=positive('id');$state=req('status');must(in_array($state,['under_review','revision','rejected','approved'],true),'Invalid application state');
   tx(function()use($id,$state){
    $app=one('SELECT * FROM event_applications WHERE id=? FOR UPDATE',[$id]);must((bool)$app&&in_array($app['status'],['pending','under_review','revision'],true),'Application is already closed.');
    if($state==='approved'){
-    $v=one('SELECT * FROM venues WHERE id=?',[$app['preferred_venue_id']]);must((bool)$v && $v['status']==='active' && (int)$v['capacity']>=(int)$app['expected_attendance'],'Unavailable or undersized venue.');
-    lockVenue((int)$v['id']);must(venueFree((int)$v['id'],$app['preferred_start'],$app['preferred_end']),'Venue timeslot conflict.');
+    eventApplicationPeriod($app['preferred_start'],$app['preferred_end']);
+    $applicant=one('SELECT status,verified_at FROM users WHERE id=? FOR UPDATE',[$app['applicant_id']]);
+    must((bool)$applicant&&$applicant['status']==='active'&&!empty($applicant['verified_at']),'The applicant must have an active, verified account before approval.');
+    $venue=(int)$app['preferred_venue_id'];lockVenue($venue);
+    eventApplicationPeriod($app['preferred_start'],$app['preferred_end']);
+    eventApplicationCheckVenue($venue,(int)$app['expected_attendance'],$app['preferred_start'],$app['preferred_end']);
+    $v=['id'=>$venue];
     q('INSERT INTO events(application_id,organiser_id,venue_id,title,description,category_tag) VALUES(?,?,?,?,?,?)',[$id,$app['applicant_id'],$v['id'],$app['title'],$app['description'],$app['category_tag']]);
     $eid=(int)db()->lastInsertId();
     q("INSERT INTO event_organisers(event_id,user_id,primary_contact) VALUES(?,?,1)",[$eid,$app['applicant_id']]);
@@ -94,11 +113,7 @@ function eventHandle(): void {
 }
 function publicEventsView(): void {
  $events=all("SELECT e.*,v.name venue_name,(SELECT MIN(s.start_at) FROM event_sessions s WHERE s.event_id=e.id AND s.status='scheduled' AND s.end_at>NOW()) next_session FROM events e JOIN venues v ON v.id=e.venue_id WHERE e.status='published' AND (e.visible_before_sales=1 OR e.sales_start<=NOW()) AND EXISTS(SELECT 1 FROM event_sessions s WHERE s.event_id=e.id AND s.end_at>NOW() AND s.status='scheduled') ORDER BY next_session ASC");
- echo '<section class="home-hero"><div class="hero-content"><div class="hero-eyebrow"><span class="hero-pulse" aria-hidden="true"></span>'.e(tr('SICC EXCLUSIVELY')).' <span class="hero-eyebrow-rule"></span> KOTA KINABALU, SABAH</div>';
- echo '<h1>'.e(tr('Discover what is next.')).'</h1><p>'.e(tr('Explore upcoming events at the Sabah International Convention Centre. Book with confidence, all in one place.')).'</p>';
- echo '<div class="hero-actions"><a href="#upcoming-events" class="btn btn-gold">'.e(tr('View events')).' <span aria-hidden="true">↗</span></a><a href="'.e(url('floor')).'" class="btn hero-secondary">'.e(tr('Explore SICC spaces')).' <span aria-hidden="true">→</span></a></div></div>';
- echo '<div class="hero-art" aria-hidden="true"><div class="hero-arch hero-arch-back"></div><div class="hero-arch hero-arch-mid"></div><div class="hero-arch hero-arch-front"><span>T4Y</span></div><span class="hero-art-label">SABAH · EVENTS · EXPERIENCES</span></div></section>';
- echo '<section class="events-section" id="upcoming-events"><div class="section-title-row"><div><span class="section-eyebrow">CURATED AT SICC</span><h2>'.e(tr('Upcoming experiences')).'</h2></div><span class="section-count">'.count($events).' '.e(tr('Events')).'</span></div>';
+ echo '<section class="events-section public-events-first" id="upcoming-events"><div class="section-title-row"><div><span class="section-eyebrow">SICC · KOTA KINABALU, SABAH</span><h1>'.e(tr('Upcoming SICC Events')).'</h1><p class="text-muted mb-0">'.e(tr('Explore upcoming events at the Sabah International Convention Centre.')).'</p></div><span class="section-count">'.count($events).' '.e(tr('Events')).'</span></div>';
  if(!$events){echo '<div class="empty-state"><div class="empty-state-icon" aria-hidden="true">✧</div><h3>'.e(tr('No upcoming events yet')).'</h3><p>'.e(tr('New events will appear here once published.')).'</p></div>';}
  else {
   echo '<div class="row g-4">';
@@ -106,7 +121,7 @@ function publicEventsView(): void {
    [$title,$description]=eventText((int)$event['id'],$event['title'],$event['description']);
    $time=$event['next_session']?strtotime($event['next_session']):false;
    $date=$time?date('d M Y',$time):'TBA';$hour=$time?date('g:i A',$time):'TBA';
-   echo '<div class="col-md-6 col-xl-4"><article class="card event-card h-100"><div class="event-art art-'.($i%3).'"><span class="event-art-geometry" aria-hidden="true"></span><span class="event-category">'.e($event['category_tag']).'</span><span class="event-art-wordmark" aria-hidden="true">SICC</span></div><div class="card-body"><div class="event-date">'.e($date).' <span class="event-date-dot"></span> '.e($hour).' MYT</div><h3 class="event-title">'.e($title).'</h3><p class="event-description">'.e(mbSafe($description,170)).'</p><div class="event-location"><span aria-hidden="true">⌖</span> '.e($event['venue_name']).'</div></div><div class="event-card-footer"><a class="btn btn-outline-primary" href="'.e(url('event_details',['event_id'=>$event['id']])).'">'.e(tr('View details')).'</a> <a class="btn btn-primary" href="'.e(url('booking',['event_id'=>$event['id']])).'">'.e(tr('View tickets')).' <span aria-hidden="true">↗</span></a>';
+   echo '<div class="col-md-6 col-xl-4"><article class="card event-card h-100"><div class="event-art art-'.($i%3).'"><span class="event-art-geometry" aria-hidden="true"></span><span class="event-category">'.e($event['category_tag']).'</span><span class="event-art-wordmark" aria-hidden="true">SICC</span></div><div class="card-body"><div class="event-date">'.e($date).' <span class="event-date-dot"></span> '.e($hour).' MYT</div><h3 class="event-title">'.e($title).'</h3><p class="event-description">'.e(mbSafe($description,170)).'</p><div class="event-location"><span aria-hidden="true">⌖</span> '.e($event['venue_name']).'</div></div><div class="event-card-footer"><a class="btn btn-outline-primary" href="'.e(url('event_details',['event_id'=>$event['id']])).'">'.e(tr('View details')).'</a> <a class="btn btn-primary" href="'.e(url('booking',['event_id'=>$event['id']])).'">'.e(tr('Book now')).' <span aria-hidden="true">↗</span></a>';
    if(user())echo postButton('favourite','☆ '.tr('Save event'),'btn btn-save-event',['event_id'=>$event['id']]);
    echo '</div></article></div>';
   }
@@ -117,37 +132,116 @@ function publicEventsView(): void {
 function eventView(): void {
  $u=requireLogin();$admin=isAdmin();$organiser=hasRole('organiser');$id=(int)($_GET['id']??0);
  if($id){$e=one('SELECT e.*,v.name venue_name FROM events e JOIN venues v ON v.id=e.venue_id WHERE e.id=?',[$id]);must((bool)$e && eventAllowed($id),'Not authorised for this event.');
-  panel('Edit event · '.($admin?'Admin controls':'Organiser details'));startForm('event_update',['id'=>$id]);field('title','Event title','text',$e['title']);area('description','Description',$e['description']);field('category_tag','Event category (tag)','text',$e['category_tag']);
+  if(adminTaskIs('details')){
+ panel('Edit event · '.($admin?'Admin controls':'Organiser details'));startForm('event_update',['id'=>$id]);field('title','Event title','text',$e['title']);area('description','Description',$e['description']);field('category_tag','Event category (tag)','text',$e['category_tag']);
   if($admin){field('sales_start','Ticket sale begins','datetime-local',datetimeInput($e['sales_start']));field('sales_end','Ticket sale ends','datetime-local',datetimeInput($e['sales_end']));field('max_per_order','Max tickets per order','number',$e['max_per_order']);field('hold_minutes','Checkout hold (minutes)','number',$e['hold_minutes']);field('postpone_window_days','Special refund window after postponement (days)','number',$e['postpone_window_days']);field('fee_per_ticket','Fee per ticket (MYR)','number',$e['fee_per_ticket'],'min="0" step="0.01"');echo '<label class="mb-3"><input type="checkbox" name="transfers_enabled" '.($e['transfers_enabled']?'checked':'').'> Allow formal ticket transfer</label><br>';}
   endForm('Save changes');endPanel();
-  if($admin){panel('Event lifecycle');echo '<p>Current status: '.b($e['status']).'. Publishing requires sessions, categories and sale dates.</p>';foreach(['published','ongoing','completed','postponed','cancelled','archived'] as $s)echo postButton('event_state',ucfirst($s),'btn btn-sm btn-outline-secondary me-2',['id'=>$id,'status'=>$s]);endPanel();}
-  if($admin){panel('Approved event translations · original language fallback');startForm('event_translate',['id'=>$id]);choices('locale','Translation locale',['ms'=>'Bahasa Melayu','zh-CN'=>'简体中文','zh-TW'=>'繁體中文']);field('title','Approved translated title');area('description','Approved translated description');endForm('Save approved translation');endPanel();}
-  panel('Linked sessions');$sessions=all('SELECT * FROM event_sessions WHERE event_id=? ORDER BY start_at',[$id]);tbl(['Session','Start','End','Capacity','Status'],array_map(fn($s)=>[e($s['label']),e($s['start_at']),e($s['end_at']),e($s['capacity']),b($s['status'])],$sessions));echo '<a href="'.e(url('session',['event_id'=>$id])).'">Manage sessions</a>';endPanel();
  }
- panel('Event / venue applications');
- $applications=$admin?all('SELECT a.*,u.full_name,v.name venue_name FROM event_applications a JOIN users u ON u.id=a.applicant_id JOIN venues v ON v.id=a.preferred_venue_id ORDER BY a.id DESC LIMIT 100'):
- all('SELECT a.*,u.full_name,v.name venue_name FROM event_applications a JOIN users u ON u.id=a.applicant_id JOIN venues v ON v.id=a.preferred_venue_id WHERE a.applicant_id=? ORDER BY a.id DESC',[$u['id']]);
- $rows=[];foreach($applications as $a){$controls='';if($admin){foreach(['under_review','revision','approved','rejected'] as $state)$controls.=postButton('review_application',ucfirst(str_replace('_',' ',$state)),'btn btn-sm btn-outline-primary m-1',['id'=>$a['id'],'status'=>$state]);}
- elseif(in_array($a['status'],['pending','revision'],true))$controls='<a href="'.e(url('events',['application_id'=>$a['id']])).'">Edit</a> '.postButton('withdraw_application','Withdraw','btn btn-sm btn-outline-danger',['id'=>$a['id']]);
- $rows[]=[e($a['title']),e($a['full_name']),e($a['venue_name']),e($a['preferred_start']),b($a['status']),$controls];}
- tbl(['Proposal','Applicant','Venue','Preferred start','Status','Actions'],$rows);endPanel();
- if($admin||$organiser){panel('Managed events');$ev=$admin?all('SELECT id,title,status FROM events ORDER BY id DESC'):all('SELECT e.id,e.title,e.status FROM events e JOIN event_organisers o ON o.event_id=e.id WHERE o.user_id=?',[$u['id']]);
+ 
+  if($admin&&adminTaskIs('status')){panel('Event lifecycle');echo '<p>Current status: '.b($e['status']).'. Publishing requires sessions, categories and sale dates.</p>';foreach(['published','ongoing','completed','postponed','cancelled','archived'] as $s)echo postButton('event_state',ucfirst($s),'btn btn-sm btn-outline-secondary me-2',['id'=>$id,'status'=>$s]);endPanel();}
+  if($admin&&adminTaskIs('translations')){panel('Approved event translations · original language fallback');startForm('event_translate',['id'=>$id]);choices('locale','Translation locale',['ms'=>'Bahasa Melayu','zh-CN'=>'简体中文','zh-TW'=>'繁體中文']);field('title','Approved translated title');area('description','Approved translated description');endForm('Save approved translation');endPanel();}
+  if(adminTaskIs('sessions')){
+ panel('Linked sessions');$sessions=all('SELECT * FROM event_sessions WHERE event_id=? ORDER BY start_at',[$id]);tbl(['Session','Start','End','Capacity','Status'],array_map(fn($s)=>[e($s['label']),e($s['start_at']),e($s['end_at']),e($s['capacity']),b($s['status'])],$sessions));echo '<a href="'.e(url('session',['event_id'=>$id])).'">Manage sessions</a>';endPanel();
+ }
+ 
+ if(adminTaskEnabled())return;
+ }
+ if(adminTaskIs('requests')){panel($organiser&&!$admin?'My Event Requests':'Event applications');
+ if($admin){
+  $awaitingReview=($_GET['application_status']??'')==='awaiting_review';
+  echo '<form method="get" class="row g-2 align-items-end mb-3"><input type="hidden" name="page" value="events"><input type="hidden" name="task" value="requests"><div class="col-sm-6"><label class="form-label" for="applicationStatus">'.e(tr('Status')).'</label><select class="form-select" id="applicationStatus" name="application_status"><option value=""'.(!$awaitingReview?' selected':'').'>'.e(tr('All statuses')).'</option><option value="awaiting_review"'.($awaitingReview?' selected':'').'>'.e(tr('Pending proposals')).'</option></select></div><div class="col-auto"><button class="btn btn-primary" type="submit">'.e(tr('Apply filters')).'</button></div></form>';
+  $applications=all('SELECT a.*,u.full_name,v.name venue_name FROM event_applications a JOIN users u ON u.id=a.applicant_id JOIN venues v ON v.id=a.preferred_venue_id'.($awaitingReview?" WHERE a.status IN ('pending','under_review')":'').' ORDER BY a.id DESC LIMIT 100');
+ }else $applications=all('SELECT a.*,u.full_name,v.name venue_name FROM event_applications a JOIN users u ON u.id=a.applicant_id JOIN venues v ON v.id=a.preferred_venue_id WHERE a.applicant_id=? ORDER BY a.id DESC',[$u['id']]);
+ $rows=[];foreach($applications as $a){$controls='';if($admin && in_array($a['status'],['pending','under_review','revision'],true)){foreach(['under_review','revision','approved','rejected'] as $state)$controls.=postButton('review_application',ucfirst(str_replace('_',' ',$state)),'btn btn-sm btn-outline-primary m-1',['id'=>$a['id'],'status'=>$state]);}
+ elseif(in_array($a['status'],['pending','revision'],true))$controls='<a href="'.e(url('events',['application_id'=>$a['id']])).'">'.e(tr($organiser?'Edit request':'Edit')).'</a> '.postButton('withdraw_application',$organiser?'Withdraw request':'Withdraw','btn btn-sm btn-outline-danger',['id'=>$a['id']]);
+ $rows[]=$organiser&&!$admin?[e($a['title']),e($a['venue_name']),e($a['preferred_start']),b($a['status']),$controls]:[e($a['title']),e($a['full_name']),e($a['venue_name']),e($a['preferred_start']),b($a['status']),$controls];}
+ tbl($organiser&&!$admin?['Event request','Preferred venue','Proposed start','Status','Actions']:['Proposal','Applicant','Venue','Preferred start','Status','Actions'],$rows);endPanel();}
+ if(($admin||$organiser)&&adminTaskIs('list')){panel('Event directory');$ev=$admin?all('SELECT id,title,status FROM events ORDER BY id DESC'):all('SELECT e.id,e.title,e.status FROM events e JOIN event_organisers o ON o.event_id=e.id WHERE o.user_id=?',[$u['id']]);
  tbl(['Event','Status','Manage'],array_map(fn($x)=>[e($x['title']),b($x['status']),'<a href="'.e(url('events',['id'=>$x['id']])).'">Open</a>'],$ev));endPanel();}
- if(!$admin && !isset($_GET['id'])){
+ if(!$admin && !isset($_GET['id']) && ($organiser||hasRole('customer'))){
   $editing=isset($_GET['application_id'])?one('SELECT * FROM event_applications WHERE id=? AND applicant_id=?',[(int)$_GET['application_id'],$u['id']]):null;
-   panel($editing?'Revise event proposal':'Submit event application');startForm($editing?'edit_application':'apply_event',$editing?['id'=>$editing['id']]:[]);
-   field('title','Proposed event title','text',$editing['title']??'');area('description','Event description',$editing['description']??'');field('category_tag','Category tag','text',$editing['category_tag']??'Music');
+   if(isset($_GET['application_id']))must((bool)$editing&&in_array($editing['status'],['pending','revision'],true),'This application cannot be edited.');
+   $values=$editing??[];$draft=$_SESSION['event_application_draft']??null;
+   unset($_SESSION['event_application_draft']);
+   if($draft && $draft['uid']===(int)$u['id'] && $draft['id']===(int)($editing['id']??0))$values=array_replace($values,$draft['values']);
+   if(empty($u['verified_at'])){echo '<div class="alert alert-warning">Verify your email before submitting an event application.</div>';return;}
+   panel($organiser?($editing?'Revise event request':'Create event request'):($editing?'Revise event proposal':'Submit event application'));
+   $vs=all("SELECT id,name,capacity,level_no,facilities FROM venues WHERE status='active' AND capacity>0 ORDER BY level_no,name");
+   startForm($editing?'edit_application':'apply_event',$editing?['id'=>$editing['id']]:[]);
+   echo '<div id="applicationFeedback" class="alert alert-warning d-none" role="alert" tabindex="-1"></div>';
+   field('title','Proposed event title','text',$values['title']??'','required maxlength="190"');
+   echo '<div class="mb-3"><label for="f_description" class="form-label">Event description</label><textarea class="form-control" id="f_description" name="description" rows="3" required maxlength="5000">'.e($values['description']??'').'</textarea></div>';
+   field('category_tag','Category tag','text',$values['category_tag']??'','required maxlength="80"');
    echo '<p class="small text-muted">Contact email: <strong>'.e($u['email']).'</strong> (from your signed-in account). You do not need to enter it again.</p>';
-   field('contact_phone','Contact phone','text',$editing['contact_phone']??$u['phone']);field('expected_attendance','Expected attendance','number',$editing['expected_attendance']??100,'min="1" max="100000"');
-   $vs=all("SELECT id,name,capacity,level_no,facilities FROM venues WHERE status='active' ORDER BY level_no,name");
-   eventApplicationVenueSelector($vs, $editing['preferred_venue_id']??null);
-   echo '<div class="row g-3 mb-3"><div class="col-lg-6">';eventApplicationDateInput('preferred_start','Proposed start',$editing['preferred_start']??null);
-   echo '</div><div class="col-lg-6">';eventApplicationDateInput('preferred_end','Proposed end',$editing['preferred_end']??null);echo '</div></div>';
-   eventApplicationStaffFields($editing['staffing_plan']??'');area('remarks','Remarks (optional)',$editing['remarks']??'');
+   field('contact_phone','Contact phone','tel',$values['contact_phone']??$u['phone'],'required maxlength="40"');field('expected_attendance','Expected attendance','number',$values['expected_attendance']??'','required min="1" max="100000" step="1"');
+   eventApplicationVenueSelector($vs, $values['preferred_venue_id']??null);
+   echo '<div class="row g-3 mb-3"><div class="col-lg-6">';eventApplicationDateInput('preferred_start','Proposed start',$values['preferred_start']??null);
+   echo '</div><div class="col-lg-6">';eventApplicationDateInput('preferred_end','Proposed end',$values['preferred_end']??null);echo '</div></div><p class="small text-muted">Minimum venue booking duration: 2 hours. Dates and times use Malaysia time (MYT).</p><p id="applicationDuration" class="small fw-semibold" aria-live="polite"></p>';
+   eventApplicationStaffFields($values['staffing_plan']??'',$values['staff_types']??null,$values['staff_quantities']??[]);
+   echo '<div class="mb-3"><label for="f_remarks" class="form-label">Remarks (optional)</label><textarea class="form-control" id="f_remarks" name="remarks" rows="3" maxlength="1000">'.e($values['remarks']??'').'</textarea></div>';
    echo '<p class="small text-muted">A venue request does not reserve the space. SICC Admin confirms availability and final allocation.</p>';
-   endForm($editing?'Save revised proposal':'Submit proposal');endPanel();
+   echo '<button type="submit" id="applicationSubmit" class="btn btn-primary"'.(!$vs?' disabled':'').'>'.e(tr($organiser?($editing?'Save request':'Submit event request'):($editing?'Save revised proposal':'Submit proposal'))).'</button></form>';endPanel();
+   echo '<script defer src="assets/event-application.js?v=1"></script>';
    eventApplicationModals();
  }
+}
+
+/** Application-only policy: do not change ticket sales or unrelated session rules. */
+function eventApplicationParseDate(mixed $value,string $label): DateTimeImmutable {
+ if(!is_string($value)||!preg_match('/^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}| \d{2}:\d{2}:\d{2})$/D',$value))throw new DomainException('Choose a valid '.$label.' date and time.');
+ $zone=new DateTimeZone('Asia/Kuching');
+ $format=str_contains($value,'T')?'Y-m-d\TH:i':'Y-m-d H:i:s';
+ $dt=DateTimeImmutable::createFromFormat('!'.$format,$value,$zone);
+ if(!$dt||$dt->format($format)!==$value||strlen($value)>19||$dt->format('Y')<'1000')throw new DomainException('Choose a valid '.$label.' date and time.');
+ return $dt;
+}
+function eventApplicationPeriod(string $start,string $end,?DateTimeImmutable $now=null): void {
+ $from=eventApplicationParseDate($start,'start');$to=eventApplicationParseDate($end,'end');
+ $now??=new DateTimeImmutable('now',new DateTimeZone('Asia/Kuching'));
+ if($from<=$now)throw new DomainException('The proposed start must be in the future (Malaysia time).');
+ if($to<=$from)throw new DomainException('The proposed end must be later than the start.');
+ if($to->getTimestamp()-$from->getTimestamp()<7200)throw new DomainException('The minimum venue booking duration is 2 hours. Please choose a later end time.');
+}
+function eventApplicationText(array $post,string $key,string $label,int $max,bool $required=true): string {
+ $raw=$post[$key]??'';if(!is_string($raw))throw new DomainException('Invalid '.$label.'.');
+ $v=trim($raw);$len=function_exists('mb_strlen')?mb_strlen($v,'UTF-8'):preg_match_all('/./us',$v);
+ if(($required&&$v==='')||$len===false||$len>$max)throw new DomainException('Enter a valid '.$label.' (maximum '.$max.' characters).');return $v;
+}
+function eventApplicationInt(mixed $raw,string $error,int $max=PHP_INT_MAX): int {
+ $n=is_scalar($raw)?filter_var($raw,FILTER_VALIDATE_INT,['options'=>['min_range'=>1,'max_range'=>$max]]):false;
+ if($n===false)throw new DomainException($error);return (int)$n;
+}
+function eventApplicationData(array $post,?DateTimeImmutable $now=null): array {
+ $title=eventApplicationText($post,'title','event title',190);
+ $desc=eventApplicationText($post,'description','event description',5000);
+ $tag=eventApplicationText($post,'category_tag','event category',80);
+ $contact=eventApplicationText($post,'contact_phone','contact phone',40);
+ $digits=preg_replace('/[^0-9]/','',$contact);
+ if(!preg_match('/^\+?[0-9][0-9 ()-]*$/D',$contact)||strlen($digits)<7||strlen($digits)>15)throw new DomainException('Enter a valid contact phone number with 7 to 15 digits.');
+ $attendance=eventApplicationInt($post['expected_attendance']??null,'Expected attendance must be a whole number from 1 to 100,000.',100000);
+ $venue=eventApplicationInt($post['preferred_venue_id']??null,'Select a preferred SICC venue before submitting. If none are listed, contact SICC Admin.');
+ $start=eventApplicationParseDate($post['preferred_start']??null,'start')->format('Y-m-d H:i:s');
+ $end=eventApplicationParseDate($post['preferred_end']??null,'end')->format('Y-m-d H:i:s');
+ eventApplicationPeriod($start,$end,$now);
+ return [$title,$desc,$tag,$contact,$attendance,$venue,$start,$end,eventStaffingPlan($post),eventApplicationText($post,'remarks','remarks',1000,false)];
+}
+function eventApplicationCheckVenue(int $venue,int $attendance,string $start,string $end): void {
+ // Locking reads avoid using a stale transaction snapshot when an earlier approval commits.
+ $v=one('SELECT id,capacity,status,parent_id FROM venues WHERE id=? FOR UPDATE',[$venue]);
+ must((bool)$v&&$v['status']==='active','The selected venue is no longer available. Choose an active venue.');
+ must($attendance>0&&$attendance<=(int)$v['capacity'],'Expected attendance exceeds the selected venue capacity. Choose a larger venue or reduce attendance.');
+ $ids=[$venue];if($v['parent_id'])$ids[]=(int)$v['parent_id'];
+ foreach(all('SELECT id FROM venues WHERE parent_id=? FOR UPDATE',[$venue]) as $child)$ids[]=(int)$child['id'];
+ $marks=implode(',',array_fill(0,count($ids),'?'));$params=array_merge($ids,[$end,$start]);
+ $blocked=one("SELECT id FROM venue_blocks WHERE venue_id IN ($marks) AND status='active' AND start_at<? AND end_at>? LIMIT 1 FOR UPDATE",$params);
+ $booked=one("SELECT id FROM event_sessions WHERE venue_id IN ($marks) AND status IN ('scheduled','postponed') AND DATE_SUB(start_at,INTERVAL setup_minutes MINUTE)<? AND DATE_ADD(end_at,INTERVAL teardown_minutes MINUTE)>? LIMIT 1 FOR UPDATE",$params);
+ must(!$blocked&&!$booked,'The selected venue is already booked or blocked for this period. Choose another venue or time.');
+}
+function eventApplicationDraft(array $post): array {
+ $out=[];foreach(['title','description','category_tag','contact_phone','expected_attendance','preferred_venue_id','preferred_start','preferred_end','remarks'] as $key)$out[$key]=isset($post[$key])&&is_scalar($post[$key])?mbSafe((string)$post[$key],5000):'';
+ $out['staff_types']=[];$out['staff_quantities']=[];
+ foreach(eventStaffTypes() as $key=>$label){if(is_array($post['staff_types']??null)&&in_array($key,$post['staff_types'],true)){$out['staff_types'][]=$key;$raw=$post['staff_quantities'][$key]??'';$out['staff_quantities'][$key]=is_scalar($raw)?mbSafe((string)$raw,12):'';}}
+ return $out;
 }
 
 /** Staff quantities are structured by category; the existing VARCHAR staffing_plan stays compatible. */
@@ -155,7 +249,8 @@ function eventStaffTypes(): array {return ['entrance'=>'Entrance Staff','booking
 function eventStaffingPlan(array $post): string {
  $selected=$post['staff_types']??[];$quantities=$post['staff_quantities']??[];
  if(!is_array($selected)||!is_array($quantities)||count($selected)>4)throw new DomainException('Invalid staffing selection.');
- $selected=array_values(array_unique(array_map('strval',$selected)));
+ foreach($selected as $key)if(!is_string($key))throw new DomainException('Invalid staff category.');
+ $selected=array_values(array_unique($selected));
  if(array_diff($selected,array_keys(eventStaffTypes())))throw new DomainException('Invalid staff category.');
  $out=[];$total=0;
  foreach(eventStaffTypes() as $key=>$label){
@@ -167,13 +262,14 @@ function eventStaffingPlan(array $post): string {
  if($total>200)throw new DomainException('Maximum 200 requested staff across categories.');
  return $out?implode('; ',$out):'No additional staff requested';
 }
-function eventApplicationStaffFields(string $previous): void {
+function eventApplicationStaffFields(string $previous,?array $draftTypes=null,array $draftQuantities=[]): void {
  $qty=[];foreach(eventStaffTypes() as $key=>$label){
   if(preg_match('/(?:^|;\s*)'.preg_quote($label,'/').':\s*(\d+)(?:;|$)/',$previous,$m))$qty[$key]=(int)$m[1];
  }
+ if($draftTypes!==null){$qty=[];foreach(eventStaffTypes() as $key=>$label)if(in_array($key,$draftTypes,true))$qty[$key]=$draftQuantities[$key]??'1';}
  echo '<fieldset class="application-staff mb-4"><legend class="h6">'.e(tr('Staff assistance requested')).'</legend><p class="small text-muted">Select which SICC staff categories you need and enter a quantity. Leave all unchecked if no staff are needed.</p><div class="row g-2">';
- foreach(eventStaffTypes() as $key=>$label){$active=isset($qty[$key])&&$qty[$key]>0;
-  echo '<div class="col-lg-6"><div class="application-staff-choice"><label for="staffType_'.e($key).'" class="form-check-label"><input class="form-check-input me-2" type="checkbox" id="staffType_'.e($key).'" name="staff_types[]" value="'.e($key).'" data-staff-choice="'.e($key).'"'.($active?' checked':'').'>'.e(tr($label)).'</label><div><label class="small" for="staffQty_'.e($key).'">'.e(tr('Quantity')).'</label><input class="form-control" type="number" min="1" max="100" name="staff_quantities['.e($key).']" id="staffQty_'.e($key).'" data-staff-qty="'.e($key).'" value="'.($active?$qty[$key]:1).'"'.($active?'':' disabled').'></div></div></div>';
+ foreach(eventStaffTypes() as $key=>$label){$active=array_key_exists($key,$qty);
+  echo '<div class="col-lg-6"><div class="application-staff-choice"><label for="staffType_'.e($key).'" class="form-check-label"><input class="form-check-input me-2" type="checkbox" id="staffType_'.e($key).'" name="staff_types[]" value="'.e($key).'" data-staff-choice="'.e($key).'"'.($active?' checked':'').'>'.e(tr($label)).'</label><div><label class="small" for="staffQty_'.e($key).'">'.e(tr('Quantity')).'</label><input class="form-control" type="number" min="1" max="100" name="staff_quantities['.e($key).']" id="staffQty_'.e($key).'" data-staff-qty="'.e($key).'" value="'.e($active?$qty[$key]:1).'"'.($active?' required':' disabled').'></div></div></div>';
  }
  echo '</div></fieldset>';
  if($previous!=='' && !$qty && $previous!=='No additional staff requested')echo '<p class="small text-muted">Previous free-text plan: '.e($previous).' — choose the staff categories above before saving.</p>';
@@ -183,20 +279,44 @@ function eventApplicationDateInput(string $field,string $label,?string $value): 
  echo '<div class="application-date-input"><label class="form-label" for="dateButton_'.e($field).'">'.e(tr($label)).'</label><input type="hidden" id="f_'.e($field).'" name="'.e($field).'" value="'.e($date).'">';
  echo '<button class="btn btn-outline-secondary application-date-button w-100" type="button" id="dateButton_'.e($field).'" data-date-field="f_'.e($field).'" data-date-placeholder="'.e(tr('Choose date and time')).'" data-bs-toggle="modal" data-bs-target="#applicationDateModal"><span data-date-label>'.e($date!==''?str_replace('T',' at ',$date):tr('Choose date and time')).'</span><span aria-hidden="true">▦</span></button></div>';
 }
+/** Match the existing directory spelling and the corrected Kinabalu I name. */
+function eventApplicationDirectoryKey(string $name,int $floor): string {
+ $name=strtolower(trim($name));
+ if($floor===5 && $name==='kianbalu i')$name='kinabalu i';
+ return $name;
+}
+/** Render configured venue records alongside non-requestable directory spaces. */
 function eventApplicationVenueSelector(array $venues,mixed $selected): void {
- echo '<fieldset class="mb-4 application-venues"><legend class="h6">'.e(tr('Preferred SICC venue')).'</legend><p class="small text-muted">Only venues configured as active are displayed. Tap “View details” for the image, facilities, floor and capacity. Selection is a request, not a confirmed booking.</p>';
+ echo '<fieldset class="mb-4 application-venues"><legend class="h6">'.e(tr('Preferred SICC venue')).'</legend><p class="small text-muted">Browse SICC spaces by floor and select one requestable venue. View details for images, facilities and configured capacity. A request does not confirm availability.</p>';
  if(!$venues)echo '<div class="alert alert-warning">There are currently no requestable venues. Please contact SICC Admin.</div>';
- echo '<div class="application-venue-grid">';
- foreach($venues as $i=>$v){
-  $floor=(int)$v['level_no'];$name=(string)$v['name'];$info=siccVenueRecord($name,$floor);
-  $img=siccVenueImage($name,$floor);if($img && !is_file(dirname(__DIR__).'/'.$img))$img=null;
-  $checked=(string)$selected===(string)$v['id']||($selected===null && $i===0);
+ $directory=siccFloorDirectory();$byFloor=[];
+ foreach($venues as $v)$byFloor[(int)$v['level_no']][]=$v;
+ $levels=array_unique(array_merge(array_keys($directory),array_keys($byFloor)));sort($levels,SORT_NUMERIC);
+ foreach($levels as $floor){
+  $choices=$byFloor[$floor]??[];$activeNames=[];
+  foreach($choices as $v)$activeNames[eventApplicationDirectoryKey((string)$v['name'],$floor)]=true;
+  $unavailable=array_values(array_filter($directory[$floor]??[],fn($name)=>!isset($activeNames[eventApplicationDirectoryKey($name,$floor)])));
+  echo '<section class="border rounded-3 p-3 mb-3" aria-labelledby="applicationVenueLevel'.e($floor).'"><div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3"><h3 class="h6 mb-0" id="applicationVenueLevel'.e($floor).'">'.e(tr('Level')).' '.e($floor).'</h3><span class="small text-muted">'.count($choices).' requestable</span></div>';
+  if($choices){echo '<div class="application-venue-grid">';foreach($choices as $v)eventApplicationVenueCard($v,$selected);echo '</div>';}
+  if($unavailable){
+   echo '<details class="small mt-3"><summary class="text-muted">'.count($unavailable).' directory spaces not available for requests</summary><ul class="list-group list-group-flush mt-2">';
+   foreach($unavailable as $name)echo '<li class="list-group-item d-flex flex-wrap justify-content-between align-items-center gap-2 px-0"><span>'.e($name).'</span><span class="text-muted">Not requestable</span></li>';
+   echo '</ul></details>';
+  }
+  echo '</section>';
+ }
+ echo '</fieldset>';
+}
+function eventApplicationVenueCard(array $v,mixed $selected): void {
+ $floor=(int)$v['level_no'];$name=(string)$v['name'];$directoryName=$name;
+ foreach(siccFloorDirectory()[$floor]??[] as $candidate){if(eventApplicationDirectoryKey($candidate,$floor)===eventApplicationDirectoryKey($name,$floor)){$directoryName=$candidate;break;}}
+ $info=siccVenueRecord($directoryName,$floor);
+ $img=siccVenueImage($directoryName,$floor);if($img && !is_file(dirname(__DIR__).'/'.$img))$img=null;
+  $checked=(string)$selected===(string)$v['id'];
   echo '<article class="application-venue-card"><div class="application-venue-photo">';
   if($img)echo '<img src="'.e($img).'" alt="" loading="lazy">';else echo '<div class="application-venue-placeholder">SICC · Level '.e($floor).'</div>';
-  echo '</div><div class="application-venue-details"><label class="d-flex gap-2 align-items-start" for="venue_'.e($v['id']).'"><input class="form-check-input mt-1" type="radio" id="venue_'.e($v['id']).'" name="preferred_venue_id" value="'.e($v['id']).'"'.($checked?' checked':'').'><span><strong>'.e($name).'</strong><small class="d-block text-muted">Level '.e($floor).' · Capacity up to '.number_format((int)$v['capacity']).' (configuration)</small></span></label>';
+  echo '</div><div class="application-venue-details"><label class="d-flex gap-2 align-items-start" for="venue_'.e($v['id']).'"><input class="form-check-input mt-1" type="radio" id="venue_'.e($v['id']).'" name="preferred_venue_id" required data-capacity="'.e($v['capacity']).'" value="'.e($v['id']).'"'.($checked?' checked':'').'><span><strong>'.e($name).'</strong><small class="d-block text-muted">Level '.e($floor).' · Capacity up to '.number_format((int)$v['capacity']).' (configuration)</small></span></label>';
   echo '<button type="button" class="btn btn-sm btn-outline-secondary mt-2" data-bs-toggle="modal" data-bs-target="#applicationVenueModal" data-venue-name="'.e($name).'" data-venue-floor="'.e($floor).'" data-venue-capacity="'.e($v['capacity']).'" data-venue-facilities="'.e((string)($v['facilities']??'Not specified')).'" data-venue-description="'.e((string)$info['description']).'" data-venue-uses="'.e((string)$info['uses']).'" data-venue-image="'.e($img??'').'">'.e(tr('View details')).'</button></div></article>';
- }
- echo '</div></fieldset>';
 }
 function eventApplicationModals(): void {
  $html=<<<'HTML'

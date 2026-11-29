@@ -50,6 +50,6 @@ ecCheck(str_contains($sql,'utf8mb4_unicode_ci NOT NULL UNIQUE')&&str_contains($s
 ecCheck(str_contains($seed,'FROM events')&&str_contains($seed,'FROM event_applications')&&str_contains($seed,'FROM user_preferences'),'Existing tags and interests are imported');
 $event=file_get_contents($root.'/modules/Event.php');
 ecCheck(substr_count($event,'eventCategorySelect(')===2,'Both event forms use the category selector');
-ecCheck(substr_count($event,'eventCategoryPostedTag(')===3&&str_contains($event,'eventCategoryApprovalTag('),'Event creation, update and approval validate selection');
+ecCheck(substr_count($event,'eventCategoryPostedTag(')===2&&str_contains($event,'eventCategoryApprovalTag('),'Application, event update and approval validate category selection');
 ecCheck(str_contains(file_get_contents($root.'/index.php'),"case 'event_category':eventCategoryView()"),'Dedicated category route exists');
 echo "PASS $count Event Category checks. Database integration is not covered.\n";

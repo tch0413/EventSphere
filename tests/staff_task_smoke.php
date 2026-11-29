@@ -38,7 +38,7 @@ verify(!staffTaskTransitionAllowed('completed','in_progress')&&!staffTaskTransit
 ob_start();staffTaskView();$html=(string)ob_get_clean();
 verify(str_contains($taskQuery,'t.staff_user_id=?')&&str_contains($html,'Owned task')&&!str_contains($html,'Other staff task'),'Staff task list is scoped to the signed-in user');
 verify(str_contains($html,'option value="accepted"')&&str_contains($html,'option value="in_progress"'),'Staff can choose valid next statuses');
-$migration=(string)file_get_contents(dirname(__DIR__).'/database/migrations/0001_staff_tasks.sql');
+$migration=(string)file_get_contents(dirname(__DIR__).'/database/migrations/0004_staff_tasks.sql');
 verify(str_contains($migration,'event_id BIGINT UNSIGNED')&&str_contains($migration,'REFERENCES events(id)'),'Task event foreign key matches schema type');
 verify(str_contains($migration,'session_id BIGINT UNSIGNED NULL')&&str_contains($migration,'REFERENCES event_sessions(id)'),'Task session foreign key uses event_sessions and matching type');
 verify(str_contains($migration,'staff_user_id BIGINT UNSIGNED')&&str_contains($migration,'created_by BIGINT UNSIGNED')&&str_contains($migration,'REFERENCES users(id)'),'Task user foreign keys match schema type');

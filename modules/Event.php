@@ -1,5 +1,41 @@
 <?php
 declare(strict_types=1);
+function eventStatusTransitions(): array {
+ return [
+  'draft'=>['published'],
+  'published'=>['ongoing','completed','postponed','cancelled'],
+  'ongoing'=>['completed','cancelled','postponed'],
+  'postponed'=>['published','cancelled'],
+  'completed'=>['archived'],
+  'cancelled'=>['archived'],
+  'archived'=>[]
+ ];
+}
+function sessionStatusTransitions(): array {
+ return [
+  'scheduled'=>['postponed','cancelled'],
+  'postponed'=>['scheduled','cancelled'],
+  'cancelled'=>['archived'],
+  'archived'=>[]
+ ];
+}
+function cancellationRefundRequests(int $eventId,array $sessionIds,string $reason,string $subject): void {
+ $sessionIds=array_values(array_unique(array_filter(array_map('intval',$sessionIds),fn($id)=>$id>0)));
+ if(!$sessionIds)return;
+ $marks=implode(',',array_fill(0,count($sessionIds),'?'));
+ $tickets=all("SELECT t.id,t.paid_amount,t.fee_paid,o.user_id FROM tickets t JOIN booking_items bi ON bi.id=t.booking_item_id JOIN ticket_categories c ON c.id=bi.category_id JOIN booking_orders o ON o.id=bi.order_id WHERE c.type='paid' AND o.session_id IN ($marks) AND o.status='paid' AND t.status IN ('valid','refund_pending') FOR UPDATE",$sessionIds);
+ foreach($tickets as $ticket){
+  $prior=one("SELECT id,financial_status FROM support_cases WHERE ticket_id=? AND type='refund' AND approval_status IN ('pending','approved') ORDER BY id DESC LIMIT 1 FOR UPDATE",[$ticket['id']]);
+  $amount=myr(cents($ticket['paid_amount'])+cents($ticket['fee_paid']));
+  $description=mbSafe($subject.'; refund review required. Reason: '.$reason,4000);
+  if($prior){
+   if($prior['financial_status']!=='completed')q('UPDATE support_cases SET estimate=?,subject=?,description=?,priority=\'urgent\' WHERE id=?',[$amount,$subject,$description,$prior['id']]);
+  }else{
+   q("INSERT INTO support_cases(user_id,event_id,ticket_id,type,subject,description,priority,approval_status,financial_status,estimate) VALUES(?,?,?,'refund',?,?,'urgent','pending','pending',?)",[$ticket['user_id'],$eventId,$ticket['id'],$subject,$description,$amount]);
+  }
+  q("UPDATE tickets SET status='refund_pending' WHERE id=? AND status='valid'",[$ticket['id']]);
+ }
+}
 function eventHandle(): void {
  $a=(string)($_POST['action']??'');if(!$a)return;
  if($a==='event_translate'){
@@ -45,7 +81,8 @@ function eventHandle(): void {
  }
  if($a==='review_application'){
   requireRole('admin');$id=positive('id');$state=req('status');must(in_array($state,['under_review','revision','rejected','approved'],true),'Invalid application state');
-  tx(function()use($id,$state){
+  $reason=in_array($state,['revision','rejected'],true)?safeText(req('reason',500),5,500):optional('reason',500);
+  tx(function()use($id,$state,$reason){
    $app=one('SELECT * FROM event_applications WHERE id=? FOR UPDATE',[$id]);must((bool)$app&&in_array($app['status'],['pending','under_review','revision'],true),'Application is already closed.');
    if($state==='approved'){
     eventApplicationPeriod($app['preferred_start'],$app['preferred_end']);
@@ -62,8 +99,11 @@ function eventHandle(): void {
     q('INSERT INTO event_sessions(event_id,venue_id,label,start_at,end_at,capacity) VALUES(?,?,?,?,?,?)',[$eid,$v['id'],'Initial session',$app['preferred_start'],$app['preferred_end'],$app['expected_attendance']]);
     audit('event_approved_create','events',$eid);
    }
-   q('UPDATE event_applications SET status=? WHERE id=?',[$state,$id]);notify((int)$app['applicant_id'],'Event application: '.str_replace('_',' ',$state),'Your proposal "'.$app['title'].'" is now '.$state.'.');
-   audit('application_review','event_applications',$id,$state);
+   q('UPDATE event_applications SET status=? WHERE id=?',[$state,$id]);
+   $notice='Your proposal "'.$app['title'].'" is now '.str_replace('_',' ',$state).'.';
+   if($reason!=='')$notice.=' Admin note: '.$reason;
+   notify((int)$app['applicant_id'],'Event application: '.str_replace('_',' ',$state),$notice);
+   audit('application_review','event_applications',$id,$state.($reason!==''?': '.$reason:''));
   });message('Application reviewed.');go('events');
  }
  if($a==='event_update'){
@@ -79,36 +119,39 @@ function eventHandle(): void {
   audit('event_update','events',$eid);});message('Event updated.');go('events',['id'=>$eid]);
  }
  if($a==='event_state'){
-  requireRole('admin');$eid=positive('id');$new=req('status');$e=one('SELECT * FROM events WHERE id=?',[$eid]);must((bool)$e,'Unknown event');
-  $allowed=['draft'=>['published','archived'],'published'=>['ongoing','completed','postponed','cancelled','archived'],
-   'ongoing'=>['completed','cancelled','postponed'],'postponed'=>['published','cancelled'],'completed'=>['archived'],'cancelled'=>['archived'],'archived'=>[]];
-  must(in_array($new,$allowed[$e['status']]??[],true),'Invalid event status transition.');
-  if($new==='published')must(eventPublishable($eid),'Requires valid sales window, a scheduled session, capacity and active category before publishing.');
-  tx(function()use($eid,$new,$e){
+  requireRole('admin');$eid=positive('id');$new=req('status');
+  $reason=in_array($new,['postponed','cancelled'],true)?safeText(req('reason',500),5,500):optional('reason',500);
+  tx(function()use($eid,$new,$reason){
+   $e=one('SELECT * FROM events WHERE id=? FOR UPDATE',[$eid]);must((bool)$e,'Unknown event');
+   must(in_array($new,eventStatusTransitions()[$e['status']]??[],true),'Invalid event status transition.');
+   if($new==='published')must(eventPublishable($eid),'Requires valid sales window, a scheduled session, capacity and active category before publishing.');
    if($new==='published')q('UPDATE events SET status=?,published_at=COALESCE(published_at,NOW()) WHERE id=?',[$new,$eid]);
    elseif($new==='postponed')q('UPDATE events SET status=?,postponed_at=NOW() WHERE id=?',[$new,$eid]);
    else q('UPDATE events SET status=? WHERE id=?',[$new,$eid]);
+   if($new==='postponed'){
+    $sessionRows=all("SELECT id,status FROM event_sessions WHERE event_id=? AND status='scheduled' FOR UPDATE",[$eid]);
+    q("UPDATE event_sessions SET status='postponed',postponed_at=NOW() WHERE event_id=? AND status='scheduled'",[$eid]);
+    foreach($sessionRows as $session)audit('session_state','event_sessions',(int)$session['id'],'scheduled → postponed; Event postponed: '.$reason);
+   }
    if($new==='cancelled'){
-    // Support owns refund approval; Booking owns financial payout. Create requests, do not falsely claim payout completed.
-    $tickets=all("SELECT t.id,t.paid_amount,t.fee_paid,o.user_id FROM tickets t JOIN booking_items bi ON bi.id=t.booking_item_id JOIN ticket_categories c ON c.id=bi.category_id JOIN booking_orders o ON o.id=bi.order_id WHERE c.type='paid' AND o.session_id IN(SELECT id FROM event_sessions WHERE event_id=?) AND o.status='paid' AND t.status IN ('valid','refund_pending')",[$eid]);
-    foreach($tickets as $t){
-     $prior=one("SELECT id,approval_status,financial_status FROM support_cases WHERE ticket_id=? AND type='refund' AND approval_status IN ('pending','approved') ORDER BY id DESC LIMIT 1",[$t['id']]);
-     $full=myr(cents($t['paid_amount'])+cents($t['fee_paid']));
-     if($prior){
-      if($prior['financial_status']!=='completed')q("UPDATE support_cases SET estimate=?,subject='Event cancelled',description='Full cancellation refund including customer-paid fees',priority='urgent' WHERE id=?",[$full,$prior['id']]);
-      continue;
-     }
-     q("INSERT INTO support_cases(user_id,event_id,ticket_id,type,subject,description,priority,approval_status,financial_status,estimate) VALUES(?,?,?,'refund','Event cancelled','Full cancellation refund including paid fees','urgent','pending','pending',?)",[$t['user_id'],$eid,$t['id'],myr(cents($t['paid_amount'])+cents($t['fee_paid']))]);
-     q("UPDATE tickets SET status='refund_pending' WHERE id=?",[$t['id']]);
-    }
+    $sessionRows=all('SELECT id,status FROM event_sessions WHERE event_id=? FOR UPDATE',[$eid]);
+    $sessionIds=array_map('intval',array_column($sessionRows,'id'));
+    q("UPDATE event_sessions SET status='cancelled' WHERE event_id=? AND status IN ('scheduled','postponed')",[$eid]);
+    foreach($sessionRows as $session)if(in_array($session['status'],['scheduled','postponed'],true))audit('session_state','event_sessions',(int)$session['id'],$session['status'].' → cancelled; Event cancellation: '.$reason);
+    cancellationRefundRequests($eid,$sessionIds,$reason,'Event cancelled');
+   }
+   if($new==='archived'){
+    $sessionRows=all("SELECT id,status FROM event_sessions WHERE event_id=? AND status IN ('scheduled','postponed') FOR UPDATE",[$eid]);
+    q("UPDATE event_sessions SET status='archived' WHERE event_id=? AND status IN ('scheduled','postponed')",[$eid]);
+    foreach($sessionRows as $session)audit('session_state','event_sessions',(int)$session['id'],$session['status'].' → archived; Event archived');
    }
    $users=all('SELECT DISTINCT o.user_id FROM booking_orders o JOIN event_sessions s ON s.id=o.session_id WHERE s.event_id=?',[$eid]);
    foreach($users as $x)notify((int)$x['user_id'],'Event '.ucfirst($new),$e['title'].' status changed to '.$new.'. Check your booking dashboard.');
    foreach(all('SELECT user_id FROM event_organisers WHERE event_id=?',[$eid]) as $x)notify((int)$x['user_id'],'Organiser event update',$e['title'].' status changed to '.$new.'.');
    foreach(all("SELECT DISTINCT staff_user_id FROM staff_shifts WHERE event_id=? AND status='scheduled'",[$eid]) as $x)notify((int)$x['staff_user_id'],'Staff event update',$e['title'].' status changed to '.$new.'. Review your shifts.');
    foreach(all('SELECT DISTINCT t.holder_email,u.id user_id FROM tickets t JOIN booking_items bi ON bi.id=t.booking_item_id JOIN booking_orders o ON o.id=bi.order_id JOIN event_sessions s ON s.id=o.session_id LEFT JOIN users u ON u.email=t.holder_email WHERE s.event_id=? AND t.holder_email<> (SELECT email FROM users WHERE id=o.user_id)',[$eid]) as $x){if($x['user_id'])notify((int)$x['user_id'],'Transferred ticket event update',$e['title'].' status changed to '.$new.'.');else externalMail($x['holder_email'],'Tickets4You event update',$e['title'].' status changed to '.$new.'.');}
-   audit('event_state','events',$eid,$new);
-  });message('Event status updated and affected users notified.');go('events',['id'=>$eid]);
+   audit('event_state','events',$eid,$e['status'].' → '.$new.($reason!==''?'; '.$reason:''));
+  });message('Event status updated and affected users notified.');go('events',['id'=>$eid,'task'=>'status']);
  }
  if($a==='favourite'){
   $u=requireVerified();$eid=positive('event_id');$exists=one('SELECT 1 FROM favorites WHERE user_id=? AND event_id=?',[$u['id'],$eid]);
@@ -133,21 +176,117 @@ function publicEventsView(): void {
  }
  echo '</section><section class="home-footnote"><div class="footnote-number">01 / SICC</div><div><h2>One destination. More to discover.</h2><p>Every event listed on Tickets4You takes place at the Sabah International Convention Centre.</p></div><a href="'.e(url('floor')).'">'.e(tr('Floor directory')).' <span aria-hidden="true">↗</span></a></section>';
 }
+function eventStatusControl(array $event): string {
+ $status=(string)$event['status'];$options=eventStatusTransitions()[$status]??[];$label=ucfirst(str_replace('_',' ',$status));
+ $html='<form method="post" class="event-lifecycle-form" data-lifecycle-form data-event-name="'.e($event['title']).'">'.csrfInput().'<input type="hidden" name="action" value="event_state"><input type="hidden" name="id" value="'.(int)$event['id'].'">';
+ $html.='<label class="form-label" for="eventStatus_'.(int)$event['id'].'">Event Status</label><select class="form-select form-select-sm" id="eventStatus_'.(int)$event['id'].'" name="status" data-lifecycle-select data-reason-when="postponed,cancelled"><option value="'.e($status).'" selected>'.e($label).' (current)</option>';
+ foreach($options as $option)$html.='<option value="'.e($option).'">'.e(ucfirst(str_replace('_',' ',$option))).'</option>';
+ $html.='</select><div class="mt-2" data-lifecycle-reason hidden><label class="form-label" for="eventReason_'.(int)$event['id'].'">Reason</label><textarea class="form-control form-control-sm" id="eventReason_'.(int)$event['id'].'" name="reason" minlength="5" maxlength="500" rows="2"></textarea></div>';
+ if($options)$html.='<button class="btn btn-sm btn-primary mt-2" type="submit">Review status change</button>';
+ else $html.='<span class="small text-muted">No further status transitions.</span>';
+ return $html.'</form>';
+}
+function sessionStatusControl(array $session): string {
+ $status=(string)$session['status'];$options=sessionStatusTransitions()[$status]??[];$label=ucfirst(str_replace('_',' ',$status));
+ $html='<form method="post" class="event-lifecycle-form" data-lifecycle-form data-event-name="'.e($session['label']).'">'.csrfInput().'<input type="hidden" name="action" value="session_state"><input type="hidden" name="id" value="'.(int)$session['id'].'">';
+ $html.='<label class="form-label" for="sessionStatus_'.(int)$session['id'].'">Session Status</label><select class="form-select form-select-sm" id="sessionStatus_'.(int)$session['id'].'" name="status" data-lifecycle-select data-reason-when="scheduled,postponed,cancelled,archived"><option value="'.e($status).'" selected>'.e($label).' (current)</option>';
+ foreach($options as $option)$html.='<option value="'.e($option).'">'.e(ucfirst(str_replace('_',' ',$option))).'</option>';
+ $html.='</select><div class="mt-2" data-lifecycle-reason hidden><label class="form-label" for="sessionReason_'.(int)$session['id'].'">Reason</label><textarea class="form-control form-control-sm" id="sessionReason_'.(int)$session['id'].'" name="reason" minlength="5" maxlength="255" rows="2"></textarea></div>';
+ if($options)$html.='<button class="btn btn-sm btn-outline-primary mt-2" type="submit">Update session</button>';
+ else $html.='<span class="small text-muted">No further status transitions.</span>';
+ return $html.'</form>';
+}
+function applicationReviewControl(array $application): string {
+ $id=(int)$application['id'];
+ $html='<form method="post" class="application-review-form" data-application-review>'.csrfInput().'<input type="hidden" name="action" value="review_application"><input type="hidden" name="id" value="'.$id.'">';
+ $html.='<label class="form-label" for="applicationDecision_'.$id.'">Decision</label><select class="form-select form-select-sm" id="applicationDecision_'.$id.'" name="status" data-review-select data-reason-when="revision,rejected"><option value="">Select decision</option>';
+ foreach(['under_review','revision','approved','rejected'] as $state)$html.='<option value="'.e($state).'">'.e(ucfirst(str_replace('_',' ',$state))).'</option>';
+ $html.='</select><div class="mt-2" data-review-reason hidden><label class="form-label" for="applicationReason_'.$id.'">Decision reason</label><textarea class="form-control form-control-sm" id="applicationReason_'.$id.'" name="reason" minlength="5" maxlength="500" rows="2"></textarea></div><button class="btn btn-sm btn-primary mt-2" type="submit">Confirm decision</button></form>';
+ return $html;
+}
+function eventAdminOverview(): void {
+ $stats=[
+  'Total events'=>(int)scalar('SELECT COUNT(*) FROM events'),
+  'Pending applications'=>(int)scalar("SELECT COUNT(*) FROM event_applications WHERE status IN ('pending','under_review','revision')"),
+  'Upcoming events'=>(int)scalar("SELECT COUNT(DISTINCT e.id) FROM events e JOIN event_sessions s ON s.event_id=e.id WHERE e.status='published' AND s.status='scheduled' AND s.start_at>NOW()"),
+  'Ongoing events'=>(int)scalar("SELECT COUNT(*) FROM events WHERE status='ongoing'"),
+  'Completed events'=>(int)scalar("SELECT COUNT(*) FROM events WHERE status='completed'"),
+  'Cancelled events'=>(int)scalar("SELECT COUNT(*) FROM events WHERE status='cancelled'")
+ ];
+ echo '<section class="event-overview-grid" aria-label="Event overview">';
+ foreach($stats as $label=>$value)echo '<article class="event-overview-card"><span>'.e($label).'</span><strong>'.number_format($value).'</strong></article>';
+ echo '</section>';
+}
+function eventAdminList(): void {
+ $validStatuses=array_keys(eventStatusTransitions());$status=is_string($_GET['status']??null)?$_GET['status']:'';if(!in_array($status,$validStatuses,true))$status='';
+ $search=mbSafe(trim(is_string($_GET['search']??null)?$_GET['search']:''),100);$page=max(1,is_scalar($_GET['list_page']??null)?(int)$_GET['list_page']:1);$perPage=15;$offset=($page-1)*$perPage;
+ $where=[];$params=[];
+ if($status!==''){$where[]='e.status=?';$params[]=$status;}
+ if($search!==''){$where[]='(e.title LIKE ? OR v.name LIKE ? OR e.category_tag LIKE ?)';$term='%'.$search.'%';array_push($params,$term,$term,$term);}
+ $clause=$where?' WHERE '.implode(' AND ',$where):'';
+ $total=(int)scalar('SELECT COUNT(*) FROM events e JOIN venues v ON v.id=e.venue_id'.$clause,$params);
+ $lastPage=max(1,(int)ceil($total/$perPage));$page=min($page,$lastPage);$offset=($page-1)*$perPage;
+ $events=all("SELECT e.id,e.title,e.category_tag,e.status,v.name venue_name,COALESCE(ss.session_count,0) session_count,ss.first_session FROM events e JOIN venues v ON v.id=e.venue_id LEFT JOIN (SELECT event_id,COUNT(*) session_count,MIN(CASE WHEN status IN ('scheduled','postponed') THEN start_at END) first_session FROM event_sessions GROUP BY event_id) ss ON ss.event_id=e.id".$clause." ORDER BY e.id DESC LIMIT ".$perPage." OFFSET ".$offset,$params);
+ panel('Event management');
+ echo '<form method="get" class="event-management-filters"><input type="hidden" name="page" value="events"><input type="hidden" name="task" value="list"><label><span>Search events</span><input class="form-control" type="search" name="search" value="'.e($search).'" placeholder="Event name, venue, or category"></label><label><span>Filter by status</span><select class="form-select" name="status"><option value="">All statuses</option>';
+ foreach($validStatuses as $state)echo '<option value="'.e($state).'"'.($state===$status?' selected':'').'>'.e(ucfirst($state)).'</option>';
+ echo '</select></label><button class="btn btn-primary" type="submit">Apply filters</button><a class="btn btn-outline-secondary" href="'.e(url('events',['task'=>'list'])).'">Clear</a></form>';
+ $rows=[];foreach($events as $event){
+  $poster='<div class="event-poster-placeholder" role="img" aria-label="No event poster stored"><span>'.e(mbSafe($event['category_tag'],22)).'</span><strong>SICC</strong><small>Poster unavailable</small></div>';
+  $rows[]=['#'.(int)$event['id'],$poster,'<a href="'.e(url('events',['id'=>$event['id']])).'">'.e($event['title']).'</a>',e($event['venue_name']),e($event['first_session']??'Not scheduled'),(int)$event['session_count'],eventStatusControl($event),'<a class="btn btn-sm btn-outline-secondary" href="'.e(url('events',['id'=>$event['id']])).'">View details</a>'];
+ }
+ tbl(['Event ID','Poster','Event name','Assigned SICC venue','Event date','Sessions','Status','Actions'],$rows);
+ echo '<div class="event-pagination"><span>'.($total?($offset+1).'–'.min($offset+$perPage,$total):'0').' of '.$total.' events</span><nav aria-label="Event list pages">';
+ if($page>1)echo '<a class="btn btn-sm btn-outline-secondary" href="'.e(url('events',['task'=>'list','search'=>$search,'status'=>$status,'list_page'=>$page-1])).'">Previous</a>';
+ echo '<span>Page '.$page.' of '.$lastPage.'</span>';
+ if($page<$lastPage)echo '<a class="btn btn-sm btn-outline-secondary" href="'.e(url('events',['task'=>'list','search'=>$search,'status'=>$status,'list_page'=>$page+1])).'">Next</a>';
+ echo '</nav></div>';
+ endPanel();
+}
+function eventDetailsAdmin(array $event,array $sessions): void {
+ $id=(int)$event['id'];
+ $organisers=all('SELECT u.full_name,u.email FROM event_organisers o JOIN users u ON u.id=o.user_id WHERE o.event_id=? ORDER BY o.primary_contact DESC,u.full_name',[$id]);
+ $sales=one("SELECT COUNT(DISTINCT o.id) booking_count,COUNT(DISTINCT CASE WHEN t.status IN ('valid','refund_pending') THEN t.id END) ticket_count,COALESCE(SUM(CASE WHEN t.status IN ('valid','refund_pending') THEN t.paid_amount+t.fee_paid ELSE 0 END),0) ticket_value FROM event_sessions s LEFT JOIN booking_orders o ON o.session_id=s.id AND o.status='paid' LEFT JOIN booking_items bi ON bi.order_id=o.id LEFT JOIN tickets t ON t.booking_item_id=bi.id WHERE s.event_id=?",[$id])??[];
+ echo '<section class="event-detail-summary"><div class="event-poster-placeholder event-poster-large" role="img" aria-label="No event poster stored"><span>'.e(mbSafe($event['category_tag'],30)).'</span><strong>SICC</strong><small>No event poster is stored in this database</small></div><div class="event-detail-copy"><p class="small text-muted">Event #'.$id.' · '.e($event['venue_name']).'</p><h2>'.e($event['title']).'</h2><p>'.nl2br(e($event['description'])).'</p><dl><dt>Organiser</dt><dd>'.e(implode(', ',array_map(fn($row)=>$row['full_name'].' ('.$row['email'].')',$organisers))?:'Not assigned').'</dd><dt>Approved ticket capacity</dt><dd>'.number_format(array_sum(array_map(fn($row)=>(int)$row['capacity'],$sessions))).'</dd><dt>Sales summary</dt><dd>'.(int)($sales['booking_count']??0).' paid bookings · '.(int)($sales['ticket_count']??0).' tickets · '.money((float)($sales['ticket_value']??0)).' ticket value</dd></dl></div></section>';
+}
+function eventRescheduleControls(array $event,array $sessions): void {
+ $active=array_values(array_filter($sessions,fn($session)=>in_array($session['status'],['scheduled','postponed'],true)));
+ if(!$active||in_array($event['status'],['cancelled','completed','archived'],true))return;
+ panel('Reschedule entire event');
+ echo '<p>All scheduled or postponed sessions will shift by the same time difference, preserving each session duration and spacing. Current sessions: '.e(implode(' · ',array_map(fn($s)=>$s['label'].': '.$s['start_at'].'–'.$s['end_at'],$active))).'</p>';
+ startForm('event_reschedule',['event_id'=>$event['id']]);field('start_at','New start for first session','datetime-local',datetimeInput($active[0]['start_at']));area('reason','Rescheduling reason');echo '<button class="btn btn-primary" type="submit">Review event reschedule</button></form>';endPanel();
+}
 function eventView(): void {
  $u=requireLogin();$admin=isAdmin();$organiser=hasRole('organiser');$id=(int)($_GET['id']??0);
  if($id){$e=one('SELECT e.*,v.name venue_name FROM events e JOIN venues v ON v.id=e.venue_id WHERE e.id=?',[$id]);must((bool)$e && eventAllowed($id),'Not authorised for this event.');
+  $sessions=all('SELECT * FROM event_sessions WHERE event_id=? ORDER BY start_at,id',[$id]);
   if(adminTaskIs('details')){
+   if($admin)eventDetailsAdmin($e,$sessions);
    panel('Edit event · '.($admin?'Admin controls':'Organiser details'));startForm('event_update',['id'=>$id]);field('title','Event title','text',$e['title']);area('description','Description',$e['description']);eventCategorySelect($e['category_tag']);
   if($admin){field('sales_start','Ticket sale begins','datetime-local',datetimeInput($e['sales_start']));field('sales_end','Ticket sale ends','datetime-local',datetimeInput($e['sales_end']));field('max_per_order','Max tickets per order','number',$e['max_per_order']);field('hold_minutes','Checkout hold (minutes)','number',$e['hold_minutes']);field('postpone_window_days','Special refund window after postponement (days)','number',$e['postpone_window_days']);field('fee_per_ticket','Fee per ticket (MYR)','number',$e['fee_per_ticket'],'min="0" step="0.01"');echo '<label class="mb-3"><input type="checkbox" name="transfers_enabled" '.($e['transfers_enabled']?'checked':'').'> Allow formal ticket transfer</label><br>';}
   endForm('Save changes');endPanel();
  }
  
-  if($admin&&adminTaskIs('status')){panel('Event lifecycle');echo '<p>Current status: '.b($e['status']).'. Publishing requires sessions, categories and sale dates.</p>';foreach(['published','ongoing','completed','postponed','cancelled','archived'] as $s)echo postButton('event_state',ucfirst($s),'btn btn-sm btn-outline-secondary me-2',['id'=>$id,'status'=>$s]);endPanel();}
+  if($admin&&adminTaskIs('status')){panel('Event lifecycle');echo '<p>Current status: '.b($e['status']).'. Approval is separate from publishing.</p>'.eventStatusControl($e);endPanel();
+   panel('Event status history');
+   $history=all("SELECT a.action,a.details,a.created_at,u.full_name FROM audit_logs a LEFT JOIN users u ON u.id=a.actor_id WHERE (a.entity='events' AND a.entity_id=?) OR (a.entity='event_sessions' AND a.entity_id IN (SELECT id FROM event_sessions WHERE event_id=?)) ORDER BY a.created_at DESC,a.id DESC LIMIT 50",[$id,$id]);
+   tbl(['Action','Details','Changed by','When'],array_map(fn($row)=>[e($row['action']),e($row['details']),e($row['full_name']??'System'),e($row['created_at'])],$history));endPanel();
+  }
   if($admin&&adminTaskIs('translations')){panel('Approved event translations · original language fallback');startForm('event_translate',['id'=>$id]);choices('locale','Translation locale',['ms'=>'Bahasa Melayu','zh-CN'=>'简体中文','zh-TW'=>'繁體中文']);field('title','Approved translated title');area('description','Approved translated description');endForm('Save approved translation');endPanel();}
   if(adminTaskIs('sessions')){
- panel('Linked sessions');$sessions=all('SELECT * FROM event_sessions WHERE event_id=? ORDER BY start_at',[$id]);tbl(['Session','Start','End','Capacity','Status'],array_map(fn($s)=>[e($s['label']),e($s['start_at']),e($s['end_at']),e($s['capacity']),b($s['status'])],$sessions));echo '<a href="'.e(url('session',['event_id'=>$id])).'">Manage sessions</a>';endPanel();
- }
- 
+  panel('Event sessions');
+  $sessionRows=[];foreach($sessions as $session){
+   $status=$admin?sessionStatusControl($session):b($session['status']);
+   $reschedule='—';
+   if($admin&&in_array($session['status'],['scheduled','postponed'],true)){
+    $reschedule='<form method="post" class="session-reschedule-form" data-session-reschedule>'.csrfInput().'<input type="hidden" name="action" value="session_reschedule"><input type="hidden" name="id" value="'.(int)$session['id'].'"><div class="small text-muted mb-1">Current: '.e($session['start_at']).'–'.e($session['end_at']).'</div><label class="form-label" for="sessionStart_'.(int)$session['id'].'">New start</label><input class="form-control form-control-sm mb-2" id="sessionStart_'.(int)$session['id'].'" name="start_at" type="datetime-local" value="'.e(datetimeInput($session['start_at'])).'" required><label class="form-label" for="sessionEnd_'.(int)$session['id'].'">New end</label><input class="form-control form-control-sm mb-2" id="sessionEnd_'.(int)$session['id'].'" name="end_at" type="datetime-local" value="'.e(datetimeInput($session['end_at'])).'" required><label class="form-label" for="rescheduleReason_'.(int)$session['id'].'">Reason</label><textarea class="form-control form-control-sm mb-2" id="rescheduleReason_'.(int)$session['id'].'" name="reason" minlength="5" maxlength="255" required></textarea><button class="btn btn-sm btn-outline-primary">Review reschedule</button></form>';
+   }
+   $sessionRows[]=[e($session['label']),e($session['start_at']),e($session['end_at']),e($session['capacity']),$status,$reschedule];
+  }
+  tbl(['Session','Date and start (MYT)','End (MYT)','Capacity','Session status','Reschedule session'],$sessionRows);
+  echo '<a href="'.e(url('session',['event_id'=>$id])).'">Open Session Management</a>';endPanel();
+  if($admin)eventRescheduleControls($e,$sessions);
+  }
  if(adminTaskEnabled())return;
  }
  if(adminTaskIs('requests')){panel($organiser&&!$admin?'My Event Requests':'Event applications');
@@ -156,11 +295,13 @@ function eventView(): void {
   echo '<form method="get" class="row g-2 align-items-end mb-3"><input type="hidden" name="page" value="events"><input type="hidden" name="task" value="requests"><div class="col-sm-6"><label class="form-label" for="applicationStatus">'.e(tr('Status')).'</label><select class="form-select" id="applicationStatus" name="application_status"><option value=""'.(!$awaitingReview?' selected':'').'>'.e(tr('All statuses')).'</option><option value="awaiting_review"'.($awaitingReview?' selected':'').'>'.e(tr('Pending proposals')).'</option></select></div><div class="col-auto"><button class="btn btn-primary" type="submit">'.e(tr('Apply filters')).'</button></div></form>';
   $applications=all('SELECT a.*,u.full_name,v.name venue_name FROM event_applications a JOIN users u ON u.id=a.applicant_id JOIN venues v ON v.id=a.preferred_venue_id'.($awaitingReview?" WHERE a.status IN ('pending','under_review')":'').' ORDER BY a.id DESC LIMIT 100');
  }else $applications=all('SELECT a.*,u.full_name,v.name venue_name FROM event_applications a JOIN users u ON u.id=a.applicant_id JOIN venues v ON v.id=a.preferred_venue_id WHERE a.applicant_id=? ORDER BY a.id DESC',[$u['id']]);
- $rows=[];foreach($applications as $a){$controls='';if($admin && in_array($a['status'],['pending','under_review','revision'],true)){foreach(['under_review','revision','approved','rejected'] as $state)$controls.=postButton('review_application',ucfirst(str_replace('_',' ',$state)),'btn btn-sm btn-outline-primary m-1',['id'=>$a['id'],'status'=>$state]);}
+ $rows=[];foreach($applications as $a){$controls='';if($admin && in_array($a['status'],['pending','under_review','revision'],true))$controls=applicationReviewControl($a);
  elseif(in_array($a['status'],['pending','revision'],true))$controls='<a href="'.e(url('events',['application_id'=>$a['id']])).'">'.e(tr($organiser?'Edit request':'Edit')).'</a> '.postButton('withdraw_application',$organiser?'Withdraw request':'Withdraw','btn btn-sm btn-outline-danger',['id'=>$a['id']]);
- $rows[]=$organiser&&!$admin?[e($a['title']),e($a['venue_name']),e($a['preferred_start']),b($a['status']),$controls]:[e($a['title']),e($a['full_name']),e($a['venue_name']),e($a['preferred_start']),b($a['status']),$controls];}
+ $proposal=e($a['title']);if($admin)$proposal.='<details><summary>Review proposal</summary><p>'.nl2br(e($a['description']??'')).'</p><p>Category: '.e($a['category_tag']??'').'<br>Contact: '.e($a['contact_phone']??'').'<br>Expected attendance: '.e($a['expected_attendance']??'').'<br>End: '.e($a['preferred_end']??'').'<br>Staffing: '.e($a['staffing_plan']??'').'<br>Remarks: '.e($a['remarks']??'').'</p></details>';
+ $rows[]=$organiser&&!$admin?[e($a['title']),e($a['venue_name']),e($a['preferred_start']),b($a['status']),$controls]:[$proposal,e($a['full_name']),e($a['venue_name']),e($a['preferred_start']),b($a['status']),$controls];}
  tbl($organiser&&!$admin?['Event request','Preferred venue','Proposed start','Status','Actions']:['Proposal','Applicant','Venue','Preferred start','Status','Actions'],$rows);endPanel();}
- if(($admin||$organiser)&&adminTaskIs('list')){panel('Event directory');$ev=$admin?all('SELECT id,title,status FROM events ORDER BY id DESC'):all('SELECT e.id,e.title,e.status FROM events e JOIN event_organisers o ON o.event_id=e.id WHERE o.user_id=?',[$u['id']]);
+ if($admin&&adminTaskIs('list')){eventAdminOverview();eventAdminList();}
+ if((!$admin&&$organiser)&&adminTaskIs('list')){panel('Event directory');$ev=$admin?all('SELECT id,title,status FROM events ORDER BY id DESC'):all('SELECT e.id,e.title,e.status FROM events e JOIN event_organisers o ON o.event_id=e.id WHERE o.user_id=?',[$u['id']]);
  tbl(['Event','Status','Manage'],array_map(fn($x)=>[e($x['title']),b($x['status']),'<a href="'.e(url('events',['id'=>$x['id']])).'">Open</a>'],$ev));endPanel();}
  if(!$admin && !isset($_GET['id']) && ($organiser||hasRole('customer'))){
   $editing=isset($_GET['application_id'])?one('SELECT * FROM event_applications WHERE id=? AND applicant_id=?',[(int)$_GET['application_id'],$u['id']]):null;

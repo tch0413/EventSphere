@@ -4,7 +4,7 @@ declare(strict_types=1);
 function adminTaskGroups(): array {
  return [
  'Insights'=>[['dashboard','overview','Overview'],['dashboard','analytics','Sales & analytics'],['dashboard','finance','Revenue summary'],['dashboard','events','Event performance'],['report','','Reports']],
- 'Events & venues'=>[['events','requests','Event applications'],['events','list','Event directory'],['venue','list','Venue directory'],['venue','layouts','Venue layouts'],['venue','blocks','Venue availability'],['session','list','Event sessions']],
+ 'Events & venues'=>[['events','requests','Event applications'],['events','list','Event directory'],['event_category','list','Event categories'],['venue','list','Venue directory'],['venue','layouts','Venue layouts'],['venue','blocks','Venue availability'],['session','list','Event sessions']],
  'Ticket operations'=>[['booking','list','Bookings'],['booking','tickets','Issued tickets'],['booking','payments','Payment transactions'],['booking','complimentary','Complimentary tickets'],['category','list','Ticket types'],['checkin','scan','Scan tickets'],['checkin','manual','Manual check-in'],['checkin','history','Admission history']],
  'People & staffing'=>[['uam','list','User accounts'],['uam','create','Create staff account'],['uam','permissions','Staff permissions'],['uam','reset','Staff password reset'],['uam','roles','Assign account roles'],['uam','assign','Assign event organisers'],['uam','revoke','Revoke event access'],['staff_tasks','list','Staff tasks'],['schedule','list','Staff shifts']],
  'Customer care'=>[['support','list','Support cases'],['support','refunds','Refund requests'],['policy','list','Refund policies']],
@@ -14,6 +14,7 @@ function adminTaskGroups(): array {
 function adminTaskOptions(string $page): array {
  return match($page){
  'events'=>isset($_GET['id'])?['details'=>'Event details','status'=>'Event status','translations'=>'Event translations','sessions'=>'Event sessions']:['requests'=>'Event applications','list'=>'Event directory'],
+ 'event_category'=>['list'=>'Event categories'],
  'venue'=>['list'=>'Venue directory','create'=>'Add venue','layouts'=>'Venue layouts','layout_form'=>'Add layout','blocks'=>'Venue availability','block_form'=>'Block venue'],
  'session'=>['list'=>'Event sessions','create'=>'Create session'], 'category'=>['list'=>'Ticket types','create'=>'Create ticket type'],
  'uam'=>['list'=>'User accounts','create'=>'Create staff account','permissions'=>'Staff permissions','reset'=>'Staff password reset','roles'=>'Assign account roles','assign'=>'Assign event organisers','revoke'=>'Revoke event access'],

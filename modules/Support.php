@@ -64,7 +64,11 @@ function supportHandle(): void {
    else must($case['approval_status']==='pending','Refund already decided.');
    if($decision==='rejected'){
     $e=$case['event_id']?one('SELECT status FROM events WHERE id=?',[$case['event_id']]):null;
-    must(($e['status']??'')!=='cancelled','A formal event cancellation requires the full refund exception.');
+    $session=$case['ticket_id']?one('SELECT s.status FROM tickets t JOIN booking_items bi ON bi.id=t.booking_item_id JOIN booking_orders o ON o.id=bi.order_id JOIN event_sessions s ON s.id=o.session_id WHERE t.id=?',[$case['ticket_id']]):null;
+    $wasCancelled=($e['status']??'')==='cancelled'||($session['status']??'')==='cancelled';
+    if(!$wasCancelled&&($e['status']??'')==='archived')$wasCancelled=(bool)scalar("SELECT COUNT(*) FROM audit_logs WHERE entity='events' AND entity_id=? AND action='event_state' AND details LIKE '% → cancelled%'",[$case['event_id']]);
+    if(!$wasCancelled&&($session['status']??'')==='archived')$wasCancelled=(bool)scalar("SELECT COUNT(*) FROM audit_logs a JOIN booking_orders o ON o.session_id=a.entity_id JOIN booking_items bi ON bi.order_id=o.id JOIN tickets t ON t.booking_item_id=bi.id WHERE t.id=? AND a.entity='event_sessions' AND a.action='session_state' AND a.details LIKE '% → cancelled%'",[$case['ticket_id']]);
+    must(!$wasCancelled,'A cancelled event or session requires the full refund exception.');
     q("UPDATE support_cases SET approval_status='rejected',financial_status='none',status='resolved' WHERE id=?",[$id]);
     q("UPDATE tickets SET status='valid' WHERE id=? AND status='refund_pending'",[$case['ticket_id']]);
     notify((int)$case['user_id'],'Refund decision','Refund request #'.$id.' was rejected.');audit('refund_rejected','support_cases',$id);return;

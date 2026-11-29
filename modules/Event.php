@@ -14,7 +14,9 @@ function eventHandle(): void {
   try {
    $data=eventApplicationData($_POST);
    tx(function()use($u,$id,$data){
+    $app=null;
     if($id){$app=one('SELECT * FROM event_applications WHERE id=? FOR UPDATE',[$id]);must((bool)$app&&(int)$app['applicant_id']===(int)$u['id']&&in_array($app['status'],['pending','revision'],true),'Application cannot be changed at this stage.');}
+    $data[2]=eventCategoryPostedTag($app['category_tag']??null);
     [$title,$description,$tag,$contact,$attendance,$venue,$start,$end,$staff,$remarks]=$data;
     must((bool)one('SELECT id FROM venues WHERE id=?',[$venue]),'The selected venue does not exist. Select another venue.');
     lockVenue($venue);
@@ -50,10 +52,10 @@ function eventHandle(): void {
     $applicant=one('SELECT status,verified_at FROM users WHERE id=? FOR UPDATE',[$app['applicant_id']]);
     must((bool)$applicant&&$applicant['status']==='active'&&!empty($applicant['verified_at']),'The applicant must have an active, verified account before approval.');
     $venue=(int)$app['preferred_venue_id'];lockVenue($venue);
-    eventApplicationPeriod($app['preferred_start'],$app['preferred_end']);
     eventApplicationCheckVenue($venue,(int)$app['expected_attendance'],$app['preferred_start'],$app['preferred_end']);
     $v=['id'=>$venue];
-    q('INSERT INTO events(application_id,organiser_id,venue_id,title,description,category_tag) VALUES(?,?,?,?,?,?)',[$id,$app['applicant_id'],$v['id'],$app['title'],$app['description'],$app['category_tag']]);
+    $tag=eventCategoryApprovalTag($app['category_tag']);
+    q('INSERT INTO events(application_id,organiser_id,venue_id,title,description,category_tag) VALUES(?,?,?,?,?,?)',[$id,$app['applicant_id'],$v['id'],$app['title'],$app['description'],$tag]);
     $eid=(int)db()->lastInsertId();
     q("INSERT INTO event_organisers(event_id,user_id,primary_contact) VALUES(?,?,1)",[$eid,$app['applicant_id']]);
     q("INSERT IGNORE INTO user_roles(user_id,role) VALUES(?,'organiser')",[$app['applicant_id']]);
@@ -65,14 +67,16 @@ function eventHandle(): void {
   });message('Application reviewed.');go('events');
  }
  if($a==='event_update'){
-  $eid=positive('id');must(eventAllowed($eid,'operate'),'Event scope restricted.');$title=req('title',190);$descr=req('description',5000);$tag=req('category_tag',80);
-  $e=one('SELECT * FROM events WHERE id=?',[$eid]);must((bool)$e && !in_array($e['status'],['cancelled','archived'],true),'Event cannot be changed.');
+  $eid=positive('id');must(eventAllowed($eid,'operate'),'Event scope restricted.');$title=req('title',190);$descr=req('description',5000);
+  tx(function()use($eid,$title,$descr){
+  $e=one('SELECT * FROM events WHERE id=? FOR UPDATE',[$eid]);must((bool)$e && !in_array($e['status'],['cancelled','archived'],true),'Event cannot be changed.');
+  $tag=eventCategoryPostedTag($e['category_tag']);
   if(isAdmin()){
    $max=positive('max_per_order',100);$hold=positive('hold_minutes',60);$postponeWindow=positive('postpone_window_days',90);$fee=myr(cents(req('fee_per_ticket')));
    $from=at('sales_start');$to=at('sales_end');validatePeriod($from,$to);
    q('UPDATE events SET title=?,description=?,category_tag=?,max_per_order=?,hold_minutes=?,fee_per_ticket=?,sales_start=?,sales_end=?,transfers_enabled=?,postpone_window_days=? WHERE id=?',[$title,$descr,$tag,$max,$hold,$fee,$from,$to,isset($_POST['transfers_enabled'])?1:0,$postponeWindow,$eid]);
   }else q('UPDATE events SET title=?,description=?,category_tag=? WHERE id=?',[$title,$descr,$tag,$eid]);
-  audit('event_update','events',$eid);message('Event updated.');go('events',['id'=>$eid]);
+  audit('event_update','events',$eid);});message('Event updated.');go('events',['id'=>$eid]);
  }
  if($a==='event_state'){
   requireRole('admin');$eid=positive('id');$new=req('status');$e=one('SELECT * FROM events WHERE id=?',[$eid]);must((bool)$e,'Unknown event');
@@ -133,7 +137,7 @@ function eventView(): void {
  $u=requireLogin();$admin=isAdmin();$organiser=hasRole('organiser');$id=(int)($_GET['id']??0);
  if($id){$e=one('SELECT e.*,v.name venue_name FROM events e JOIN venues v ON v.id=e.venue_id WHERE e.id=?',[$id]);must((bool)$e && eventAllowed($id),'Not authorised for this event.');
   if(adminTaskIs('details')){
- panel('Edit event · '.($admin?'Admin controls':'Organiser details'));startForm('event_update',['id'=>$id]);field('title','Event title','text',$e['title']);area('description','Description',$e['description']);field('category_tag','Event category (tag)','text',$e['category_tag']);
+   panel('Edit event · '.($admin?'Admin controls':'Organiser details'));startForm('event_update',['id'=>$id]);field('title','Event title','text',$e['title']);area('description','Description',$e['description']);eventCategorySelect($e['category_tag']);
   if($admin){field('sales_start','Ticket sale begins','datetime-local',datetimeInput($e['sales_start']));field('sales_end','Ticket sale ends','datetime-local',datetimeInput($e['sales_end']));field('max_per_order','Max tickets per order','number',$e['max_per_order']);field('hold_minutes','Checkout hold (minutes)','number',$e['hold_minutes']);field('postpone_window_days','Special refund window after postponement (days)','number',$e['postpone_window_days']);field('fee_per_ticket','Fee per ticket (MYR)','number',$e['fee_per_ticket'],'min="0" step="0.01"');echo '<label class="mb-3"><input type="checkbox" name="transfers_enabled" '.($e['transfers_enabled']?'checked':'').'> Allow formal ticket transfer</label><br>';}
   endForm('Save changes');endPanel();
  }
@@ -171,7 +175,7 @@ function eventView(): void {
    echo '<div id="applicationFeedback" class="alert alert-warning d-none" role="alert" tabindex="-1"></div>';
    field('title','Proposed event title','text',$values['title']??'','required maxlength="190"');
    echo '<div class="mb-3"><label for="f_description" class="form-label">Event description</label><textarea class="form-control" id="f_description" name="description" rows="3" required maxlength="5000">'.e($values['description']??'').'</textarea></div>';
-   field('category_tag','Category tag','text',$values['category_tag']??'','required maxlength="80"');
+   eventCategorySelect($values['category_tag']??null);
    echo '<p class="small text-muted">Contact email: <strong>'.e($u['email']).'</strong> (from your signed-in account). You do not need to enter it again.</p>';
    field('contact_phone','Contact phone','tel',$values['contact_phone']??$u['phone'],'required maxlength="40"');field('expected_attendance','Expected attendance','number',$values['expected_attendance']??'','required min="1" max="100000" step="1"');
    eventApplicationVenueSelector($vs, $values['preferred_venue_id']??null);
@@ -214,7 +218,7 @@ function eventApplicationInt(mixed $raw,string $error,int $max=PHP_INT_MAX): int
 function eventApplicationData(array $post,?DateTimeImmutable $now=null): array {
  $title=eventApplicationText($post,'title','event title',190);
  $desc=eventApplicationText($post,'description','event description',5000);
- $tag=eventApplicationText($post,'category_tag','event category',80);
+ $tag=isset($post['category_tag'])?eventApplicationText($post,'category_tag','event category',80):'';
  $contact=eventApplicationText($post,'contact_phone','contact phone',40);
  $digits=preg_replace('/[^0-9]/','',$contact);
  if(!preg_match('/^\+?[0-9][0-9 ()-]*$/D',$contact)||strlen($digits)<7||strlen($digits)>15)throw new DomainException('Enter a valid contact phone number with 7 to 15 digits.');

@@ -55,7 +55,7 @@ function adminDashboardTab(): string {
  return is_string($tab)&&in_array($tab,['overview','analytics','finance','events'],true)?$tab:'overview';
 }
 function adminWorkspaceActive(?array $u,string $page): bool {
- return $u && in_array('admin',$u['roles'],true) && !customerWorkspaceActive($u,$page) && in_array($page,['dashboard','analytics','report','events','venue','session','category','uam','schedule','staff_tasks','policy','booking','support','rewards','checkin','notifications','account','mfa'],true);
+ return $u && in_array('admin',$u['roles'],true) && !customerWorkspaceActive($u,$page) && in_array($page,['dashboard','analytics','report','events','venue','session','category','event_category','uam','schedule','staff_tasks','policy','booking','support','rewards','checkin','notifications','account','mfa'],true);
 }
 function adminSidebar(string $page): void {
  $sections=adminTaskGroups();
@@ -86,7 +86,7 @@ function layoutTop(string $title): void {
  echo '<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">';
  $cssPath = dirname(__DIR__) . '/assets/style.css';
  $cssVersion = is_file($cssPath) ? (string)filemtime($cssPath) : '1';
- echo '<link href="assets/bootstrap.min.css" rel="stylesheet"><link href="assets/style.css?v='.e($cssVersion).'" rel="stylesheet">';if($adminShell)echo '<link href="assets/admin-workspace.css?v='.e((string)filemtime(dirname(__DIR__).'/assets/admin-workspace.css')).'" rel="stylesheet">';echo '</head><body>';
+ echo '<link href="assets/bootstrap.min.css" rel="stylesheet"><link href="assets/style.css?v='.e($cssVersion).'" rel="stylesheet">'.($page==='event_category'?'<link href="assets/event-category.css" rel="stylesheet">':'');if($adminShell)echo '<link href="assets/admin-workspace.css?v='.e((string)filemtime(dirname(__DIR__).'/assets/admin-workspace.css')).'" rel="stylesheet">';echo '</head><body>';
  echo '<a class="skip-link" href="#main-content">Skip to main content</a>';
  echo '<header class="site-header"><nav class="navbar navbar-expand-xl navbar-dark"><div class="container-xl nav-shell">';
  echo '<a class="navbar-brand brand-lockup" href="'.e(url('home')).'" aria-label="Tickets4You homepage"><span class="brand-monogram">T4Y<span class="brand-dot">.</span></span><span class="brand-divider"></span><span class="brand-subtitle">TICKETS4YOU<small>SICC EVENTS</small></span></a>';
@@ -128,6 +128,7 @@ function layoutTop(string $title): void {
    if(!$customerShell){echo topNavLink('dashboard','Dashboard',$page);echo navDropdown('My space',['booking'=>'Bookings','support'=>'Support','notifications'=>'Notices','rewards'=>'Rewards','account'=>'Account'],$page,'spaceNavigation');}
    if(!$customerShell&&hasRole('organiser'))echo navDropdown('Management',['events'=>'Event requests','venue'=>'Venues','session'=>'Sessions','category'=>'Categories'],$page,'managementNavigation');
    if(!$customerShell&&hasRole('staff'))echo topNavLink('staff_tasks','My tasks',$page).topNavLink('checkin','Check-in',$page);
+   if(function_exists('eventCategoryAccess')&&eventCategoryAccess($u))echo topNavLink('event_category','Event categories',$page);
   }else echo '<a class="nav-link d-sm-none" href="'.e(url('login')).'">'.e(tr('Sign in')).'</a><a class="nav-link" href="'.e(url('register')).'">'.e(tr('Get started')).'</a>';
  }
  echo '</div></div></div></nav></header>';

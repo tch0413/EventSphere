@@ -17,6 +17,7 @@ require_once __DIR__.'/modules/EventCategory.php';
 require_once __DIR__.'/modules/Booking.php';
 require_once __DIR__.'/modules/Support.php';
 require_once __DIR__.'/modules/Scheduling.php';
+require_once __DIR__.'/modules/StaffTask.php';
 require_once __DIR__.'/features/RefundPolicy.php';
 require_once __DIR__.'/features/Rewards.php';
 require_once __DIR__.'/features/MFA.php';
@@ -35,6 +36,19 @@ $page=(string)($_GET['page']??'home');
 // Buffer the page shell so an exception cannot leave a second HTML document inside it.
 $viewBufferLevel=null;
 try {
+ if($_SERVER['REQUEST_METHOD']==='GET' && in_array($page,['home','event_details'],true))unset($_SESSION['booking_return']);
+ // Preserve old portal bookmarks, but use one shared form for every role.
+ if(in_array($page,['login_customer','login_organiser','login_staff','login_admin'],true) && $_SERVER['REQUEST_METHOD']==='GET')go('login');
+ if($page==='booking' && $_SERVER['REQUEST_METHOD']==='GET' && !user()){
+  $eventId=filter_var($_GET['event_id']??null,FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);
+  if($eventId){
+   $public=one("SELECT id FROM events WHERE id=? AND status='published' AND (visible_before_sales=1 OR sales_start<=NOW())",[$eventId]);
+   must((bool)$public,'Event not open to public.');
+   $_SESSION['booking_return']=['event_id'=>(int)$eventId,'expires'=>time()+1800];
+   go('booking_signin');
+  }
+  go('login');
+ }
  if($page==='event_category_image')eventCategoryImage();
  if($page==='analytics_data')adminAnalyticsData();
  // GET handlers for single-use email verification / ticket transfer / sign-out.
@@ -43,19 +57,19 @@ try {
  if($_SERVER['REQUEST_METHOD']==='POST'){
   verifyCsrf();
   $action=(string)($_POST['action']??'');must($action!=='','Form action required.');
-  customerPortalHandle();uamHandle();venueHandle();eventCategoryHandle();eventHandle();sessionHandle();categoryHandle();bookingHandle();supportHandle();scheduleHandle();
+  customerPortalHandle();uamHandle();venueHandle();eventCategoryHandle();eventHandle();sessionHandle();categoryHandle();bookingHandle();supportHandle();scheduleHandle();staffTaskHandle();
   policyHandle();rewardsHandle();mfaHandle();recommendationHandle();checkinHandle();notificationHandle();
   throw new DomainException('Unknown or unsupported form action.');
  }
  if($page==='ticket_pdf'||($page==='report'&&isset($_GET['pdf'])))exportHandle($page);
  $pages=[
   'home'=>'Upcoming SICC Events','floor'=>'SICC Floor Directory','register'=>'Register',
-  'login'=>'Choose sign-in portal','login_customer'=>'Customer sign in','login_organiser'=>'Organiser sign in',
+  'login'=>'Sign in','booking_signin'=>'Sign in to book','login_customer'=>'Customer sign in','login_organiser'=>'Organiser sign in',
   'login_staff'=>'Staff sign in','login_admin'=>'Administrator sign in','forgot'=>'Forgot password','reset'=>'Password recovery',
   'account'=>'My Account','uam'=>'User Account Management','venue'=>'Venue Management',
   'events'=>'Event Management','session'=>'Session Management','category'=>'Ticket Category Management','event_category'=>'Event Category Management',
   'booking'=>'Booking / Tickets / Payments','support'=>'Customer Support & Disputes',
-  'schedule'=>'Staff Scheduling','policy'=>'Refund Policy Interface','rewards'=>'Customer Rewards',
+  'schedule'=>'Staff Scheduling','staff_tasks'=>'Staff Task Management','policy'=>'Refund Policy Interface','rewards'=>'Customer Rewards',
   'mfa'=>'Multi-Factor Authentication','checkin'=>'QR Validation & Check-in',
   'notifications'=>'Notifications','dashboard'=>'My Dashboard','report'=>'Reports','analytics'=>'Analytics details',
   'customer_events'=>'Discover events','customer_bookings'=>'My bookings','customer_tickets'=>'My tickets',
@@ -71,7 +85,7 @@ try {
   case 'home': publicEventsView();break;
   case 'event_details':eventDetailsView();break;
   case 'floor': floorDirectoryView();break;
-  case 'register':case 'login':case 'login_customer':case 'login_organiser':case 'login_staff':case 'login_admin':
+  case 'booking_signin':case 'register':case 'login':case 'login_customer':case 'login_organiser':case 'login_staff':case 'login_admin':
   case 'forgot':case 'reset':case 'account':case 'uam': uamView($page);break;
   case 'venue':venueView();break;
   case 'events':eventView();break;
@@ -81,6 +95,7 @@ try {
   case 'booking':bookingView();break;
   case 'support':supportView();break;
   case 'schedule':scheduleView();break;
+  case 'staff_tasks':staffTaskView();break;
   case 'policy':policyView();break;
   case 'rewards':rewardsView();break;
   case 'mfa':mfaView();break;
@@ -108,7 +123,7 @@ try {
  http_response_code(http_response_code()>=400?http_response_code():422);
  // Keep the selected sign-in page visible on wrong-role or wrong-password errors.
  // Credentials are never repeated back into HTML or stored in a flash message.
- if(in_array($page,['login_customer','login_organiser','login_staff','login_admin','forgot'],true)){
+ if(in_array($page,['login','forgot'],true)){
   $heading=$pages[$page]??'Sign in';
   layoutTop($heading);
   echo '<div class="alert alert-warning" role="alert">'.e($e->getMessage()).'</div>';

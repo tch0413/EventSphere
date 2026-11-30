@@ -249,7 +249,7 @@ function bookingView(): void {
    echo '<p>Approved allocation: '.e($s['capacity']).' · Availability (live): '.inventory((int)$s['id'])['available'].'</p>';
    $cats=all("SELECT * FROM ticket_categories WHERE session_id=? AND status='active' AND type!='complimentary'",[$s['id']]);
    if(!$cats){echo '<p>No public ticket categories yet.</p>';endPanel();continue;}
-   $info=sessionBookingInfo((int)$s['id']);$open=$info&&eventIsOnSale($info);$canReserve=$u&&in_array('customer',$u['roles'],true)&&$open&&inventory((int)$s['id'])['available']>0;
+   $info=sessionBookingInfo((int)$s['id']);$open=$info&&eventIsOnSale($info);$canReserve=$u&&!empty($u['verified_at'])&&!(int)$u['force_password_change']&&in_array('customer',$u['roles'],true)&&$open&&inventory((int)$s['id'])['available']>0;
    if(!$open)echo '<p class="alert alert-info">Ticket sales are currently closed.</p>';
    elseif(!inventory((int)$s['id'])['available'])echo '<p class="alert alert-warning">Sold out.</p>';
    if($canReserve){startForm('reserve',['session_id'=>$s['id']]);}
@@ -262,7 +262,8 @@ function bookingView(): void {
     $bundles=all('SELECT id,name,price FROM bundle_offers WHERE session_id=? AND active=1',[$s['id']]);
     choices('bundle_id','Optional bundle offer',['0'=>'None (use category quantities)']+array_column(array_map(fn($b)=>['id'=>$b['id'],'label'=>$b['name'].' · '.money($b['price'])],$bundles),'label','id'));
     endForm('Reserve selected tickets');
-   }elseif(!$u&&$open)echo '<a href="'.e(url('login')).'">Sign in and verify email to reserve.</a>';
+   }elseif($u&&$open&&in_array('customer',$u['roles'],true)&&empty($u['verified_at']))echo '<a href="'.e(url('account')).'">Verify your email to reserve.</a>';
+   elseif($u&&$open&&!in_array('customer',$u['roles'],true))echo '<p>Only customer accounts can book tickets.</p>';
    endPanel();
   }return;
  }
@@ -274,7 +275,8 @@ function bookingView(): void {
   $owner=(int)$o['user_id']===(int)$u['id'];
   $items=all('SELECT bi.*,c.name category_name FROM booking_items bi JOIN ticket_categories c ON c.id=bi.category_id WHERE bi.order_id=? ORDER BY bi.id',[$id]);
   $status=bookingDisplayStatus($o);
-  panel('Order '.$o['booking_ref']);echo '<p>Event: '.e($o['event_title']).' · Session: '.e($o['session_label']).' · '.e($o['start_at']).' MYT · Status: '.b($status).'</p>';
+  if(adminTaskEnabled()&&adminTaskIs('order_payments')){panel('Payment attempts');$pay=all('SELECT method,status,amount,created_at FROM payment_transactions WHERE order_id=? ORDER BY id DESC',[$id]);tbl(['Method','Status','Amount','Recorded at'],array_map(fn($t)=>[e($t['method']),b($t['status']),money($t['amount']),e($t['created_at'])],$pay));endPanel();return;}
+  if(adminTaskIs('detail')){panel('Order '.$o['booking_ref']);echo '<p>Event: '.e($o['event_title']).' · Session: '.e($o['session_label']).' · '.e($o['start_at']).' MYT · Status: '.b($status).'</p>';
   tbl(['Category','Quantity','Unit price','Unit fee','Before discounts'],array_map(fn($item)=>[e($item['category_name']),e($item['qty']),money($item['unit_price']),money($item['unit_fee']),money(myr((cents($item['unit_price'])+cents($item['unit_fee']))*(int)$item['qty']))],$items));
   tbl(['Subtotal','Discount','Fees','Grand total'],[[money($o['subtotal']),money($o['discount_total']),money($o['fee_total']),money($o['grand_total'])]]);
   if(in_array($status,['pending','failed'],true)&&$owner){
@@ -288,31 +290,35 @@ function bookingView(): void {
    }
    bookingPaymentView($o,$version);echo '<div class="mt-3">'.postButton('cancel_order','Cancel unpaid hold','btn btn-outline-danger',['order_id'=>$id]).'</div>';
   }elseif($status==='expired')echo '<p class="alert alert-warning">This reservation expired. Inventory has been released. Make a new booking to continue.</p>';
-  if($o['status']==='paid'){
+  if(adminTaskEnabled())endPanel();}
+  if(adminTaskIs('order_tickets')){if(adminTaskEnabled())panel('Issued tickets');if($o['status']==='paid'){
    echo '<p>Paid: '.e($o['paid_at']).'. <a href="'.e(url('ticket_pdf',['order_id'=>$id])).'">Download ticket summary (PDF)</a></p>';
    $ts=all('SELECT t.*,c.name category_name FROM tickets t JOIN booking_items bi ON bi.id=t.booking_item_id JOIN ticket_categories c ON c.id=bi.category_id WHERE bi.order_id=? ORDER BY t.id',[$id]);
    echo '<script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script><div class="row g-3">';foreach($ts as $t){$payload=ticketPayload($t);
     echo '<div class="col-lg-6"><div class="card"><div class="card-body"><h3 class="h6">'.e($t['ticket_code']).' · '.e($t['category_name']).'</h3><p>Status: '.b($t['status']).' · '.e($t['holder_email']).'</p><p>Paid ticket: '.money($t['paid_amount']).' + fee '.money($t['fee_paid']).'</p><div class="qrbox" data-qr="'.e($payload).'"></div><div class="code-token small">'.e($payload).'</div><p class="small text-muted">QR is validated against current live status; copied screenshots may be invalid or already used.</p>';
-    if($t['status']==='valid'&&!$t['checked_in_at']){echo '<a href="'.e(url('support',['ticket_id'=>$t['id']])).'">Request refund</a> · ';startForm('transfer_request',['ticket_id'=>$t['id']]);field('recipient_email','Formal transfer recipient email','email');endForm('Invite transfer');}
+    if(($owner||!adminTaskEnabled())&&$t['status']==='valid'&&!$t['checked_in_at']){echo '<a href="'.e(url('support',['ticket_id'=>$t['id']])).'">Request refund</a> · ';startForm('transfer_request',['ticket_id'=>$t['id']]);field('recipient_email','Formal transfer recipient email','email');endForm('Invite transfer');}
     echo '</div></div></div>';
    }echo '</div>';
   }
-  $pay=all('SELECT * FROM payment_transactions WHERE order_id=? ORDER BY id DESC',[$id]);if($pay){echo '<h3 class="h6 mt-3">Payment attempt history</h3>';tbl(['Method','Status','Amount','At'],array_map(fn($t)=>[e(bookingPaymentLabel($t['method'],$t['provider']??null)),b($t['status']),money($t['amount']),e($t['created_at'])],$pay));}
-  endPanel();return;
+  if(adminTaskEnabled()){if($o['status']!=='paid')echo '<p>No tickets issued for this booking yet.</p>';endPanel();}}
+  if(!adminTaskEnabled()){$pay=all('SELECT * FROM payment_transactions WHERE order_id=? ORDER BY id DESC',[$id]);if($pay){echo '<h3 class="h6 mt-3">Payment attempt history</h3>';tbl(['Method','Status','Amount','At'],array_map(fn($t)=>[e(bookingPaymentLabel($t['method'],$t['provider']??null)),b($t['status']),money($t['amount']),e($t['created_at'])],$pay));}
+  endPanel();}return;
  }
- if(isAdmin()){
+ if(adminTaskEnabled()&&(adminTaskIs('tickets')||adminTaskIs('payments'))){adminTaskRecordList(adminTaskCurrent('booking'));return;}
+ if(isAdmin()&&adminTaskIs('complimentary')){
   $comp=all("SELECT c.id,CONCAT(e.title,' / ',s.label,' / ',c.name) label FROM ticket_categories c JOIN event_sessions s ON s.id=c.session_id JOIN events e ON e.id=s.event_id WHERE c.type='complimentary' AND c.status='active'");
   $recipients=all("SELECT u.id,u.full_name FROM users u JOIN user_roles r ON r.user_id=u.id AND r.role='customer' WHERE u.verified_at IS NOT NULL AND u.status='active'");
-  panel('Issue authorised complimentary tickets · no financial charge');startForm('comp_issue');
+  panel('Issue complimentary tickets');startForm('comp_issue');
   choices('category_id','Complimentary category',array_column($comp,'label','id'));
   choices('recipient_id','Verified customer recipient',array_column($recipients,'full_name','id'));
-  field('qty','Number of separate tickets','number',1,'min="1"');endForm('Issue complimentary tickets');endPanel();
+  field('qty','Number of separate tickets','number',1,'min="1"');endForm('Issue complimentary tickets');endPanel();if(adminTaskEnabled())return;
  }
+ if(!adminTaskIs('list'))return;
  $filters=bookingHistoryFilters(isAdmin()?null:(int)$u['id'],$_GET);
  $orders=all('SELECT o.*,s.label,s.start_at,e.title FROM booking_orders o JOIN event_sessions s ON s.id=o.session_id JOIN events e ON e.id=s.event_id'.$filters['where'].' ORDER BY o.id DESC LIMIT 100',$filters['params']);
  panel('Booking history');bookingHistoryForm('booking',$filters);
  tbl(['Reference','Event','Session','Status','Total','Hold / Paid','View'],array_map(fn($o)=>[e($o['booking_ref']),e($o['title']),e($o['label'].' · '.$o['start_at']),b(bookingDisplayStatus($o)),money($o['grand_total']),e($o['paid_at']??$o['hold_expires_at']),'<a href="'.e(url('booking',['order_id'=>$o['id']])).'">Open</a>'],$orders));endPanel();
- echo '<a href="?page=home" class="btn btn-primary">Browse public events</a>';
+ if(!adminTaskEnabled())echo '<a href="?page=home" class="btn btn-primary">Browse public events</a>';
 }
 /** JAY-owned financial settlement: called only after Support approval under a transaction. */
 function bookingRefundSettlement(array $case,string $outcome): void {

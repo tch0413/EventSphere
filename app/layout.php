@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/admin_tasks.php';
 
 /** Escape a top-nav link and mark its current page for accessibility. */
 function topNavLink(string $key, string $label, string $page, string $classes='nav-link'): string {
@@ -21,7 +22,7 @@ function customerWorkspaceActive(?array $u,string $page): bool {
 /** Distinct customer sidebar destinations, grouped for navigation. */
 function customerSidebarSections(): array {
  return [
-  'MAIN MENU'=>[['dashboard','Overview','▦'],['customer_events','Explore events','◇'],['events','Event applications','◈']],
+  'MAIN MENU'=>[['dashboard','Overview','▦'],['customer_events','Explore events','◇'],['events','Event applications','◈'],['floor','Floor directory','⌂']],
   'MY EXPERIENCE'=>[['customer_favorites','Saved events','♡'],['customer_rewards','Rewards','✧'],['customer_recommendations','Recommendations','✦']],
   'ACCOUNT & HELP'=>[['support','Help & refunds','?']]
  ];
@@ -30,7 +31,7 @@ function customerSidebarSections(): array {
 function customerAccountLinks(): array {
  return [
   ['account','My profile'],['customer_bookings','My bookings'],['customer_tickets','My tickets'],
-  ['notifications','Notifications'],['mfa','Security settings'],['floor','Floor directory'],['logout','Sign out']
+  ['notifications','Notifications'],['mfa','Security settings'],['logout','Sign out']
  ];
 }
 function customerSidebar(string $page,array $u): void {
@@ -47,8 +48,36 @@ function customerSidebar(string $page,array $u): void {
  echo '<div class="customer-side-user"><span class="customer-side-avatar">'.e(strtoupper($initial)).'</span><div><strong>'.e(mbSafe($name,27)).'</strong><span>'.e(tr('Customer account')).'</span></div></div>';
  echo '</aside>';
 }
+/** Admin workspace navigation; authorisation remains in each existing page handler. */
+function adminDashboardTab(): string {
+ $tab=$_GET['tab']??'overview';
+ if(!isset($_GET['tab']) && (isset($_GET['range'])||isset($_GET['chart'])))$tab='analytics';
+ return is_string($tab)&&in_array($tab,['overview','analytics','finance','events'],true)?$tab:'overview';
+}
+function adminWorkspaceActive(?array $u,string $page): bool {
+ return $u && in_array('admin',$u['roles'],true) && !customerWorkspaceActive($u,$page) && in_array($page,['dashboard','analytics','report','events','venue','session','category','event_category','uam','schedule','staff_tasks','policy','booking','support','rewards','checkin','notifications','account','mfa'],true);
+}
+function adminSidebar(string $page): void {
+ $sections=adminTaskGroups();
+ $current=$page==='dashboard'?adminDashboardTab():adminTaskCurrent($page);
+ $parents=['create'=>'list','layout_form'=>'layouts','block_form'=>'blocks','details'=>'list','status'=>'list','translations'=>'list','sessions'=>'list','detail'=>'list','order_tickets'=>'tickets','order_payments'=>'payments','manage'=>'list','decision'=>'refunds','template'=>'list','publish'=>'list','promo_create'=>'promotions','bundle_create'=>'bundles','ticket_refund'=>'refunds'];
+ // 'create' is a first-class staff task, so don't map it to list on that route.
+ $activeTask=($page==='uam'&&$current==='create')?'create':($parents[$current]??$current);
+ echo '<div class="customer-mobile-menu"><button class="btn btn-outline-primary" type="button" data-bs-toggle="collapse" data-bs-target="#adminSidebar" aria-controls="adminSidebar" aria-expanded="false">☰ '.e(tr('Admin navigation')).'</button></div>';
+ echo '<aside class="customer-sidebar collapse admin-sidebar" id="adminSidebar" aria-label="'.e(tr('Administrator navigation')).'"><div class="customer-side-logo"><span class="customer-side-emblem" aria-hidden="true">T4Y</span><span>'.e(tr('Administrator')).'<small>'.e(tr('Workspace')).'</small></span></div>';
+ foreach($sections as $group=>$links){$open=false;foreach($links as [$route,$task,$label])if(($route===$page&&$task===$activeTask)||($page==='analytics'&&$route==='dashboard'&&$task==='analytics'))$open=true;
+  echo '<details class="admin-nav-group"'.($open?' open':'').'><summary>'.e(tr($group)).'</summary><div class="admin-nav-links">';
+  foreach($links as [$route,$task,$label]){$active=($route===$page&&$task===$activeTask)||($page==='analytics'&&$route==='dashboard'&&$task==='analytics');echo '<a class="customer-side-link'.($active?' active':'').'" href="'.e(adminTaskLink($route,$task)).'"'.($active?' aria-current="page"':'').'>'.e(tr($label)).'</a>';}
+  echo '</div></details>';
+ }echo '</aside>';
+}
 function layoutTop(string $title): void {
- $u=user();$page=(string)($_GET['page']??'home');$locale=localeCode();$customerShell=customerWorkspaceActive($u,$page);
+ $u=user();$page=(string)($_GET['page']??'home');$locale=localeCode();$customerShell=customerWorkspaceActive($u,$page);$adminShell=adminWorkspaceActive($u,$page);
+ if($page==='events'&&$u&&in_array('organiser',$u['roles'],true)&&!in_array('admin',$u['roles'],true))$title='Event Requests';
+ // Navigation follows the signed-in role, not whether this page uses a sidebar.
+ $adminNavigation=$u && in_array('admin',$u['roles'],true) && !$customerShell;
+ if($adminShell&&$page==='dashboard'&&$title==='Administrator Dashboard')$title=match(adminDashboardTab()){'analytics'=>'Sales & analytics','finance'=>'Revenue summary','events'=>'Event performance',default=>$title};
+ if($adminShell&&!in_array($title,['Unable to complete request','Application error'],true))$title=adminTaskTitle($page,$title);
  $role=$u?implode(' · ',array_map(fn($r)=>tr(ucfirst((string)$r)),$u['roles'])):tr('SICC events only');
  echo '<!doctype html><html lang="'.e($locale).'" data-bs-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">';
  echo '<meta name="theme-color" content="#101d2f"><meta name="description" content="Tickets4You — SICC event booking and venue directory.">';
@@ -57,14 +86,14 @@ function layoutTop(string $title): void {
  echo '<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">';
  $cssPath = dirname(__DIR__) . '/assets/style.css';
  $cssVersion = is_file($cssPath) ? (string)filemtime($cssPath) : '1';
- echo '<link href="assets/bootstrap.min.css" rel="stylesheet"><link href="assets/style.css?v='.e($cssVersion).'" rel="stylesheet">'.($page==='event_category'?'<link href="assets/event-category.css" rel="stylesheet">':'').'</head><body>';
+ echo '<link href="assets/bootstrap.min.css" rel="stylesheet"><link href="assets/style.css?v='.e($cssVersion).'" rel="stylesheet">'.($page==='event_category'?'<link href="assets/event-category.css" rel="stylesheet">':'');if($adminShell)echo '<link href="assets/admin-workspace.css?v='.e((string)filemtime(dirname(__DIR__).'/assets/admin-workspace.css')).'" rel="stylesheet">';echo '</head><body>';
  echo '<a class="skip-link" href="#main-content">Skip to main content</a>';
  echo '<header class="site-header"><nav class="navbar navbar-expand-xl navbar-dark"><div class="container-xl nav-shell">';
  echo '<a class="navbar-brand brand-lockup" href="'.e(url('home')).'" aria-label="Tickets4You homepage"><span class="brand-monogram">T4Y<span class="brand-dot">.</span></span><span class="brand-divider"></span><span class="brand-subtitle">TICKETS4YOU<small>SICC EVENTS</small></span></a>';
  echo '<div class="d-flex align-items-center gap-2 order-xl-3 header-actions">';
  // The bar only shows the current language; other options appear after opening the menu.
  echo '<div class="dropdown language-menu"><button class="language-trigger dropdown-toggle" type="button" id="languageSelector" data-bs-toggle="dropdown" aria-expanded="false" aria-label="'.e(tr('Language')).': '.e(localeName()).'"><span class="language-globe" aria-hidden="true">◎</span><span class="language-active">'.e(localeName()).'</span></button><ul class="dropdown-menu dropdown-menu-end" aria-labelledby="languageSelector">';
- $keep=[];foreach(['page','id','event_id','session_id','edit','application_id','edit_layout','prefill','floor','chart','range','from','to','category','search','order_id','tab'] as $key)if(isset($_GET[$key])&&is_scalar($_GET[$key]))$keep[$key]=(string)$_GET[$key];
+ $keep=[];foreach(['page','id','event_id','session_id','edit','application_id','edit_layout','prefill','floor','chart','range','from','to','category','search','order_id','tab','task','ticket_id','role','status','section','booking_search','booking_status','application_status'] as $key)if(isset($_GET[$key])&&is_scalar($_GET[$key]))$keep[$key]=(string)$_GET[$key];
  $keep['page']=$page;
  foreach(['en','ms','zh-CN','zh-TW'] as $code){
   $params=$keep;$params['lang']=$code;
@@ -89,27 +118,31 @@ function layoutTop(string $title): void {
  echo '</div>';
  echo '<div class="collapse navbar-collapse order-xl-2" id="mainNavigation"><div class="navbar-nav ms-xl-auto align-items-xl-center gap-xl-2">';
  // Customer workspace destinations already have one home in the sidebar or account menu.
- if(!$customerShell){echo topNavLink('home','Explore events',$page);echo topNavLink('floor','Floor directory',$page);}
- if($u){if(!$customerShell){echo topNavLink('dashboard','Dashboard',$page);echo navDropdown('My space',['booking'=>'Bookings','support'=>'Support','notifications'=>'Notices','rewards'=>'Rewards','account'=>'Account'],$page,'spaceNavigation');}
-  if(isAdmin()||(! $customerShell && hasRole('organiser'))){
-   $manage=['events'=>'Event Admin','venue'=>'Venues','session'=>'Sessions','category'=>'Ticket categories'];
-   if(eventCategoryAccess($u))$manage+=['event_category'=>'Event categories'];
-   if(isAdmin())$manage+=['uam'=>'Users','schedule'=>'Scheduling','policy'=>'Refund Policy','report'=>'Reports'];
-   echo navDropdown('Management',$manage,$page,'managementNavigation');
-  }
-  if(!isAdmin()&&($customerShell||!hasRole('organiser'))&&eventCategoryAccess($u))echo topNavLink('event_category','Event categories',$page);
-  if(hasRole('staff')||isAdmin())echo topNavLink('checkin','Check-in',$page);
- }else echo '<a class="nav-link d-sm-none" href="'.e(url('login')).'">'.e(tr('Sign in')).'</a><a class="nav-link" href="'.e(url('register')).'">'.e(tr('Get started')).'</a>';
+ if($adminNavigation){
+  echo topNavLink('dashboard','Dashboard',$page);
+  echo topNavLink('home','Explore events',$page);
+  echo topNavLink('floor','Floor directory',$page);
+ }else{
+  if(!$customerShell){echo topNavLink('home','Explore events',$page);echo topNavLink('floor','Floor directory',$page);}
+  if($u){
+   if(!$customerShell){echo topNavLink('dashboard','Dashboard',$page);echo navDropdown('My space',['booking'=>'Bookings','support'=>'Support','notifications'=>'Notices','rewards'=>'Rewards','account'=>'Account'],$page,'spaceNavigation');}
+   if(!$customerShell&&hasRole('organiser'))echo navDropdown('Management',['events'=>'Event requests','venue'=>'Venues','session'=>'Sessions','category'=>'Categories'],$page,'managementNavigation');
+   if(!$customerShell&&hasRole('staff'))echo topNavLink('staff_tasks','My tasks',$page).topNavLink('checkin','Check-in',$page);
+   if(function_exists('eventCategoryAccess')&&eventCategoryAccess($u))echo topNavLink('event_category','Event categories',$page);
+  }else echo '<a class="nav-link d-sm-none" href="'.e(url('login')).'">'.e(tr('Sign in')).'</a><a class="nav-link" href="'.e(url('register')).'">'.e(tr('Get started')).'</a>';
+ }
  echo '</div></div></div></nav></header>';
- echo '<main class="main-content" id="main-content"><div class="container-xl main-shell'.($customerShell?' main-shell-customer':'').'">';
- if($customerShell){echo '<div class="customer-workspace">';customerSidebar($page,$u);echo '<div class="customer-workspace-content">';}
+ echo '<main class="main-content" id="main-content"><div class="container-xl main-shell'.(($customerShell||$adminShell)?' main-shell-customer':'').($adminShell?' admin-workspace':'').'">';
+ if($customerShell||$adminShell){echo '<div class="customer-workspace">';if($customerShell)customerSidebar($page,$u);else adminSidebar($page);echo '<div class="customer-workspace-content">';}
  if($page!=='home'){
-  echo '<div class="page-heading"><div><div class="eyebrow"><span class="eyebrow-line"></span>'.e(tr('SICC EXCLUSIVELY')).'</div><h1>'.e(tr($title)).'</h1></div><div class="page-heading-meta">MYR <span class="meta-dot"></span> Asia/Kuching</div></div>';
+  if($adminShell){echo '<div class="page-heading admin-page-heading"><div><h1>'.e(tr($title)).'</h1></div></div>';if(!in_array($title,['Unable to complete request','Application error'],true))adminTaskToolbar($page);}
+  else echo '<div class="page-heading"><div><div class="eyebrow"><span class="eyebrow-line"></span>'.e(tr('SICC EXCLUSIVELY')).'</div><h1>'.e(tr($title)).'</h1></div><div class="page-heading-meta">MYR <span class="meta-dot"></span> Asia/Kuching</div></div>';
  }
  if(isset($_SESSION['flash'])){$f=$_SESSION['flash'];unset($_SESSION['flash']);$type=in_array($f['type'],['success','warning','danger','info','primary'],true)?$f['type']:'info';echo '<div class="alert alert-'.e($type).'" role="status">'.e(tr((string)$f['message'])).'</div>';}
 }
 function layoutBottom(): void {
- if(customerWorkspaceActive(user(),(string)($_GET['page']??'home')))echo '</div></div>';
+ $u=user();$page=(string)($_GET['page']??'home');
+ if(customerWorkspaceActive($u,$page)||adminWorkspaceActive($u,$page))echo '</div></div>';
  echo '</div></main><footer class="site-footer"><div class="container-xl footer-inner"><div><strong>T4Y<span class="brand-dot">.</span></strong><span class="footer-line">'.e(tr('Tickets4You · SICC-only events')).'</span></div><div class="footer-note">'.e(tr('Academic prototype · Simulated payments · Not an official SICC service')).'</div></div></footer>';
  echo '<script src="assets/bootstrap.bundle.min.js"></script><script src="assets/app.js?v='.e((string)(is_file(dirname(__DIR__).'/assets/app.js')?filemtime(dirname(__DIR__).'/assets/app.js'):'1')).'"></script></body></html>';
 }
@@ -123,7 +156,7 @@ function choices(string $key,string $label,array $options,mixed $current=null): 
  echo '<div class="mb-3"><label class="form-label" for="f_'.e($key).'">'.e(tr($label)).'</label><select class="form-select" id="f_'.e($key).'" name="'.e($key).'">';
  foreach($options as $id=>$name)echo '<option value="'.e($id).'" '.((string)$current===(string)$id?'selected':'').'>'.e(tr((string)$name)).'</option>'; echo '</select></div>';
 }
-function startForm(string $action,array $hidden=[]): void {echo '<form method="post">'.csrfInput().'<input type="hidden" name="action" value="'.e($action).'">';foreach($hidden as $k=>$v)echo '<input type="hidden" name="'.e($k).'" value="'.e($v).'">';}
+function startForm(string $action,array $hidden=[]): void {$compact=adminTaskEnabled()&&in_array($action,['create_venue','update_venue','create_layout','update_layout','block','session_create','session_update','category_create','category_update','shift_create','shift_update','staff_create','staff_task_create','staff_task_update','promo_create','policy_publish','event_update'],true);echo '<form method="post"'.($compact?' class="admin-compact-form"':'').'>'.csrfInput().'<input type="hidden" name="action" value="'.e($action).'">';foreach($hidden as $k=>$v)echo '<input type="hidden" name="'.e($k).'" value="'.e($v).'">';}
 function endForm(string $label='Save'): void {echo '<button class="btn btn-primary">'.e(tr($label)).'</button></form>';}
 function tbl(array $headers,array $rows): void {
  echo '<div class="table-responsive"><table class="table table-hover align-middle"><thead><tr>';

@@ -356,3 +356,66 @@ document.querySelectorAll('form:has(.application-date-input)').forEach(form=>{
   }
  });
 });
+
+document.querySelectorAll('[data-lifecycle-select]').forEach(select=>{
+ const form=select.closest('[data-lifecycle-form]');
+ const reasonBox=form?.querySelector('[data-lifecycle-reason]');
+ const reason=reasonBox?.querySelector('textarea');
+ const requiredFor=(select.dataset.reasonWhen||'').split(',');
+ const current=select.options[0]?.value||'';
+ const update=()=>{
+  const required=select.value!==current&&requiredFor.includes(select.value);
+  if(reasonBox)reasonBox.hidden=!required;
+  if(reason)reason.required=required;
+ };
+ select.addEventListener('change',update);update();
+ form?.addEventListener('submit',event=>{
+  if(select.value===current){event.preventDefault();return;}
+  const label=select.selectedOptions[0]?.textContent||select.value;
+  let prompt=`Change "${form.dataset.eventName||'record'}" to ${label}?`;
+  if(select.value==='cancelled')prompt+='\n\nThis may affect existing bookings and tickets. Refund requests will be routed for review; no tickets or payments are deleted.';
+  if(reason?.value.trim())prompt+=`\n\nReason: ${reason.value.trim()}`;
+  if(!window.confirm(prompt)){event.preventDefault();return;}
+  const button=form.querySelector('button[type="submit"]');if(button)button.disabled=true;
+ });
+});
+
+document.querySelectorAll('[data-review-select]').forEach(select=>{
+ const form=select.closest('[data-application-review]');
+ const reasonBox=form?.querySelector('[data-review-reason]');
+ const reason=reasonBox?.querySelector('textarea');
+ const requiredFor=(select.dataset.reasonWhen||'').split(',');
+ const update=()=>{
+  const required=requiredFor.includes(select.value);
+  if(reasonBox)reasonBox.hidden=!required;
+  if(reason)reason.required=required;
+ };
+ select.addEventListener('change',update);update();
+ form?.addEventListener('submit',event=>{
+  if(!select.value){event.preventDefault();select.focus();return;}
+  const label=select.selectedOptions[0]?.textContent||select.value;
+  const text=select.value==='rejected'?'Reject this application? The reason will be recorded and sent to the applicant.':`Set application decision to ${label}?`;
+  if(!window.confirm(text)){event.preventDefault();return;}
+  const button=form.querySelector('button[type="submit"]');if(button)button.disabled=true;
+ });
+});
+
+document.querySelectorAll('[data-session-reschedule]').forEach(form=>{
+ form.addEventListener('submit',event=>{
+  const start=form.elements.namedItem('start_at')?.value||'';
+  const end=form.elements.namedItem('end_at')?.value||'';
+  const reason=form.elements.namedItem('reason')?.value.trim()||'';
+  if(!window.confirm(`Reschedule this session to ${start} – ${end}?\n\nReason: ${reason}\n\nExisting bookings and tickets stay linked to this session.`)){event.preventDefault();return;}
+  const button=form.querySelector('button[type="submit"]');if(button)button.disabled=true;
+ });
+});
+
+document.querySelectorAll('form input[name="action"][value="event_reschedule"]').forEach(action=>{
+ const form=action.closest('form');
+ form?.addEventListener('submit',event=>{
+  const start=form.elements.namedItem('start_at')?.value||'';
+  const reason=form.elements.namedItem('reason')?.value.trim()||'';
+  if(!window.confirm(`Reschedule all active sessions, starting at ${start}? Each session keeps its duration and relative spacing.\n\nReason: ${reason}\n\nExisting bookings and tickets stay linked to their original session records.`)){event.preventDefault();return;}
+  const button=form.querySelector('button[type="submit"]');if(button)button.disabled=true;
+ });
+});

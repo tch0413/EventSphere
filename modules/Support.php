@@ -64,7 +64,11 @@ function supportHandle(): void {
    else must($case['approval_status']==='pending','Refund already decided.');
    if($decision==='rejected'){
     $e=$case['event_id']?one('SELECT status FROM events WHERE id=?',[$case['event_id']]):null;
-    must(($e['status']??'')!=='cancelled','A formal event cancellation requires the full refund exception.');
+    $session=$case['ticket_id']?one('SELECT s.status FROM tickets t JOIN booking_items bi ON bi.id=t.booking_item_id JOIN booking_orders o ON o.id=bi.order_id JOIN event_sessions s ON s.id=o.session_id WHERE t.id=?',[$case['ticket_id']]):null;
+    $wasCancelled=($e['status']??'')==='cancelled'||($session['status']??'')==='cancelled';
+    if(!$wasCancelled&&($e['status']??'')==='archived')$wasCancelled=(bool)scalar("SELECT COUNT(*) FROM audit_logs WHERE entity='events' AND entity_id=? AND action='event_state' AND details LIKE '% → cancelled%'",[$case['event_id']]);
+    if(!$wasCancelled&&($session['status']??'')==='archived')$wasCancelled=(bool)scalar("SELECT COUNT(*) FROM audit_logs a JOIN booking_orders o ON o.session_id=a.entity_id JOIN booking_items bi ON bi.order_id=o.id JOIN tickets t ON t.booking_item_id=bi.id WHERE t.id=? AND a.entity='event_sessions' AND a.action='session_state' AND a.details LIKE '% → cancelled%'",[$case['ticket_id']]);
+    must(!$wasCancelled,'A cancelled event or session requires the full refund exception.');
     q("UPDATE support_cases SET approval_status='rejected',financial_status='none',status='resolved' WHERE id=?",[$id]);
     q("UPDATE tickets SET status='valid' WHERE id=? AND status='refund_pending'",[$case['ticket_id']]);
     notify((int)$case['user_id'],'Refund decision','Refund request #'.$id.' was rejected.');audit('refund_rejected','support_cases',$id);return;
@@ -78,25 +82,36 @@ function supportView(): void {
  $u=requireLogin();$id=(int)($_GET['id']??0);$tid=(int)($_GET['ticket_id']??0);
  if($id){
   $c=one('SELECT * FROM support_cases WHERE id=?',[$id]);must((bool)$c&&((int)$c['user_id']===(int)$u['id']||supportCanManage($c)),'Support case not accessible.');
-  panel('Case #'.$id.' · '.$c['subject']);echo '<p>'.e($c['description']).'</p><p>Type: '.b($c['type']).' · Priority: '.b($c['priority']).' · Status: '.b($c['status']).'</p>';
+  if(adminTaskIs('detail')){
+ panel('Case #'.$id.' · '.$c['subject']);echo '<p>'.e($c['description']).'</p><p>Type: '.b($c['type']).' · Priority: '.b($c['priority']).' · Status: '.b($c['status']).'</p>';
   if($c['type']==='refund')echo '<p>Decision: '.b($c['approval_status']).' · Financial payout: '.b($c['financial_status']).' · Frozen estimated refund: '.money($c['estimate']).'</p>';
   $msgs=all('SELECT m.*,u.full_name FROM case_messages m JOIN users u ON u.id=m.user_id WHERE case_id=? ORDER BY m.id',[$id]);foreach($msgs as $m)echo '<div class="alert alert-light border"><strong>'.e($m['full_name']).'</strong> <span class="small">'.e($m['created_at']).'</span><p>'.e($m['body']).'</p></div>';
   startForm('case_message',['id'=>$id]);area('body','New reply');endForm('Post reply');endPanel();
+ }
+ 
+  if(adminTaskEnabled()&&!adminTaskIs('detail'))echo '<p class="text-muted">Case #'.e($id).' · '.e($c['subject']).' · '.e($c['status']).'</p>';
   if(supportCanManage($c)){
-   if($c['type']==='refund' && ($c['approval_status']==='pending'||$c['financial_status']==='needs_action')){
-    panel('Finance review (payment simulated independently)');startForm($c['approval_status']==='pending'?'refund_decision':'refund_retry',['id'=>$id]);
+   if(adminTaskEnabled()&&adminTaskIs('decision')&&($c['type']!=='refund'||($c['approval_status']!=='pending'&&$c['financial_status']!=='needs_action')))echo '<p class="alert alert-info">There is no pending refund decision or failed settlement for this case.</p>';
+   if(adminTaskIs('decision')&&$c['type']==='refund' && ($c['approval_status']==='pending'||$c['financial_status']==='needs_action')){
+    panel('Refund decision & settlement');startForm($c['approval_status']==='pending'?'refund_decision':'refund_retry',['id'=>$id]);
     if($c['approval_status']==='pending')choices('decision','Decision',['approved'=>'Approve','rejected'=>'Reject']);
     choices('outcome','Simulated financial settlement',['success'=>'Success','failed'=>'Failure / needs action']);endForm($c['approval_status']==='pending'?'Record decision':'Retry failed settlement');endPanel();
    }
-   panel('Case queue management');startForm('case_manage',['id'=>$id]);choices('status','Case status',array_combine(['open','in_review','resolved','closed'],['Open','In review','Resolved','Closed']),$c['status']);choices('priority','Priority',array_combine(['low','normal','high','urgent'],['Low','Normal','High','Urgent']),$c['priority']);endForm('Save case');endPanel();
-  }
-  if($c['type']!=='refund'||$c['approval_status']!=='pending')echo postButton('case_archive','Archive case','btn btn-sm btn-outline-secondary',['id'=>$id]);return;
+   if(adminTaskIs('manage')){
+ panel('Case queue management');startForm('case_manage',['id'=>$id]);choices('status','Case status',array_combine(['open','in_review','resolved','closed'],['Open','In review','Resolved','Closed']),$c['status']);choices('priority','Priority',array_combine(['low','normal','high','urgent'],['Low','Normal','High','Urgent']),$c['priority']);endForm('Save case');endPanel();
  }
- if(isAdmin())$cases=all('SELECT * FROM support_cases ORDER BY id DESC LIMIT 250');
+ 
+  }
+  if(adminTaskIs('manage')&&($c['type']!=='refund'||$c['approval_status']!=='pending'))echo postButton('case_archive','Archive case','btn btn-sm btn-outline-secondary',['id'=>$id]);return;
+ }
+ if(isAdmin())$cases=all('SELECT * FROM support_cases'.(adminTaskEnabled()?(adminTaskIs('refunds')?" WHERE type='refund'":" WHERE type<>'refund'"):'').' ORDER BY id DESC LIMIT 250');
  elseif(hasRole('staff') && in_array('finance',staffPermissions($u),true))$cases=all("SELECT c.* FROM support_cases c WHERE c.user_id=? OR c.event_id IN(SELECT event_id FROM staff_shifts WHERE staff_user_id=? AND status='scheduled') ORDER BY c.id DESC",[$u['id'],$u['id']]);
  else $cases=all('SELECT * FROM support_cases WHERE user_id=? ORDER BY id DESC',[$u['id']]);
- panel('Case history / assigned queue');tbl(['Case','Type','Priority','Status','Decision / Payout','View'],array_map(fn($c)=>[e($c['subject']),e($c['type']),b($c['priority']),b($c['status']),e($c['approval_status']).' / '.e($c['financial_status']),'<a href="'.e(url('support',['id'=>$c['id']])).'">Open</a>'],$cases));endPanel();
- panel('New support / dispute case');startForm('case_create');choices('type','Issue type',['general'=>'General','booking'=>'Booking','ticket'=>'Ticket access','payment'=>'Payment','dispute'=>'Dispute','staff'=>'Staff contact admin']);field('subject','Subject');area('description','Describe the issue');endForm('Submit case');endPanel();
+ if(adminTaskIs('list')||adminTaskIs('refunds')){panel(adminTaskEnabled()&&adminTaskIs('refunds')?'Refund request queue':'Support case queue');tbl(['Case','Type','Priority','Status','Decision / Payout','View'],array_map(fn($c)=>[e($c['subject']),e($c['type']),b($c['priority']),b($c['status']),e($c['approval_status']).' / '.e($c['financial_status']),'<a href="'.e(url('support',['id'=>$c['id']])).'">Open</a>'],$cases));endPanel();}
+ if(adminTaskIs('create')){
+ panel('Create support case');startForm('case_create');choices('type','Issue type',['general'=>'General','booking'=>'Booking','ticket'=>'Ticket access','payment'=>'Payment','dispute'=>'Dispute','staff'=>'Staff contact admin']);field('subject','Subject');area('description','Describe the issue');endForm('Submit case');endPanel();
+ }
+ 
  if($tid){
   $t=one('SELECT t.ticket_code FROM tickets t WHERE t.id=?',[$tid]);panel('Request refund for ticket '.e($t['ticket_code']??''));startForm('refund_create',['ticket_id'=>$tid]);area('description','Reason for requesting a refund');endForm('Submit eligible refund request');endPanel();
  }

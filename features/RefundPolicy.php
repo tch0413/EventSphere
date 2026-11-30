@@ -32,14 +32,23 @@ function policyHandle(): void {
 }
 function policyView(): void {
  requireRole('admin');
+ if(adminTaskIs('list')){
  $p=all('SELECT v.*,e.title event_title,c.name category_name FROM refund_policy_versions v LEFT JOIN events e ON e.id=v.event_id LEFT JOIN ticket_categories c ON c.id=v.category_id ORDER BY v.id DESC LIMIT 100');
- tbl(['Version','Scope','Fee refundable','Tier boundaries (elapsed days → %)','Published'],array_map(function($v){$tiers=all('SELECT minimum_seconds,percentage FROM refund_tiers WHERE policy_id=? ORDER BY minimum_seconds DESC',[$v['id']]);$str=implode('; ',array_map(fn($t)=>((int)$t['minimum_seconds']/86400).'d ≥ '.(float)$t['percentage'].'%', $tiers));return [e($v['name']).' v'.e($v['version_no']),e($v['category_name']?:($v['event_title']?:'Platform default')), $v['fee_refundable']?'Yes':'No',e($str),e($v['published_at'])];},$p));
+ tbl(['Version','Scope','Fee refundable','Refund tiers','Published'],array_map(function($v){$tiers=all('SELECT minimum_seconds,percentage FROM refund_tiers WHERE policy_id=? ORDER BY minimum_seconds DESC',[$v['id']]);$str=implode('; ',array_map(fn($t)=>((int)$t['minimum_seconds']/86400).'d ≥ '.(float)$t['percentage'].'%', $tiers));return [e($v['name']).' v'.e($v['version_no']),e($v['category_name']?:($v['event_title']?:'Platform default')), $v['fee_refundable']?'Yes':'No',e($str),e($v['published_at'])];},$p));
+ }
+ 
+ if(adminTaskIs('template')){
  panel('Create reusable template');startForm('policy_template');field('name','Template name');endForm('Create template');endPanel();
- panel('Publish new immutable policy version');startForm('policy_publish');field('name','Policy version name','text','Ordinary refund policy');
+ }
+ 
+ if(adminTaskIs('publish')){
+ panel('Publish refund policy');startForm('policy_publish');field('name','Policy version name','text','Ordinary refund policy');
  $templates=all('SELECT id,name FROM refund_policy_templates WHERE active=1');choices('template_id','Template',['0'=>'No linked template']+array_column($templates,'name','id'));
  $events=all('SELECT id,title FROM events');choices('event_id','Event override',['0'=>'Platform default']+array_column($events,'title','id'));
  $cats=all('SELECT c.id,CONCAT(e.title," / ",c.name) label FROM ticket_categories c JOIN event_sessions s ON s.id=c.session_id JOIN events e ON e.id=s.event_id');choices('category_id','Category override',['0'=>'No category override']+array_column($cats,'label','id'));
  area('tiers','Minimum elapsed days = refund percent (semicolon separated)','31=100; 16=50; 8=25; 0=0');echo '<label class="form-check mb-3"><input class="form-check-input" type="checkbox" name="fee_refundable" value="1"><span class="form-check-label">Refund customer-paid additional fees on ordinary requests</span></label>';
  endForm('Publish a new policy version');endPanel();
+ }
+ 
  echo '<p class="small text-muted">Policy scope precedence: category → event → platform. Tiers use exact elapsed seconds; 31, 16 and 8 days are inclusive. Published versions are never edited in place.</p>';
 }

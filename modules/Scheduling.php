@@ -20,8 +20,11 @@ function scheduleView(): void {
  $u=requireRole('admin','staff','organiser');
  $where=isAdmin()?'1=1':(hasRole('staff')?'s.staff_user_id='.(int)$u['id']:'s.event_id IN(SELECT event_id FROM event_organisers WHERE user_id='.(int)$u['id'].')');
  $shifts=all("SELECT s.*,u.full_name staff_name,e.title event_title FROM staff_shifts s JOIN users u ON u.id=s.staff_user_id JOIN events e ON e.id=s.event_id WHERE $where ORDER BY s.start_at DESC LIMIT 250");
+ if(adminTaskIs('list')){
  tbl(['Staff','Event','Start / End (MYT)','Status','Action'],array_map(fn($s)=>[e($s['staff_name']),e($s['event_title']),e($s['start_at']).'<br>'.e($s['end_at']),b($s['status']),isAdmin()?'<a href="'.e(url('schedule',['edit'=>$s['id']])).'">Edit</a> '.postButton('shift_delete','Cancel','btn btn-sm btn-outline-danger',['id'=>$s['id']]):'—'],$shifts));
- if(!isAdmin())return;
+ }
+ 
+ if(!isAdmin()||!adminTaskIs('create'))return;
  $edit=isset($_GET['edit'])?one('SELECT * FROM staff_shifts WHERE id=?',[(int)$_GET['edit']]):null;
  $staff=all("SELECT u.id,u.full_name FROM users u JOIN user_roles r ON r.user_id=u.id AND r.role='staff' WHERE u.status='active'");
  $events=all("SELECT id,title FROM events WHERE status NOT IN ('cancelled','archived')");$sessions=all("SELECT id,CONCAT(label,' (event ',event_id,')') name FROM event_sessions WHERE status='scheduled'");

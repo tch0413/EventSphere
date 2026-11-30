@@ -65,18 +65,31 @@ function venueHandle(): void {
    q('INSERT INTO venue_blocks(venue_id,start_at,end_at,reason) VALUES(?,?,?,?)',[$venue,$a,$b,req('reason',255)]);audit('venue_block','venue_blocks',(int)db()->lastInsertId());});
  }
  if($action==='unblock'){$id=positive('id');q("UPDATE venue_blocks SET status='cancelled' WHERE id=?",[$id]);audit('unblock','venue_blocks',$id);}
- message('Venue change saved.');go('venue');
+ message('Venue change saved.');go('venue',['task'=>match($action){'create_layout','update_layout','archive_layout'=>'layouts','block','unblock'=>'blocks',default=>'list'}]);
 }
 function venueView(): void {
  requireRole('admin','organiser');
+ if(adminTaskIs('list')){
  echo '<div class="venue-directory-link"><div><strong>SICC floor directory</strong><p class="mb-0 small text-muted">Browse the 40 supplied room and space names by level. Actual capacities must be configured individually.</p></div><a class="btn btn-outline-primary" href="'.e(url('floor')).'">Browse directory</a></div>';
+ }
+ 
  $venues=all('SELECT v.*,p.name parent_name FROM venues v LEFT JOIN venues p ON p.id=v.parent_id ORDER BY v.level_no,v.name');
+ if(adminTaskIs('list')){
  tbl(['Space','Level','Capacity','Facilities','Status','Action'],array_map(fn($v)=>[e($v['name']).'<br><span class="small text-muted">'.e($v['code']).($v['parent_name']?' / subdivision of '.e($v['parent_name']):'').'</span>',e($v['level_no']),e($v['capacity']),e($v['facilities']),b($v['status']),isAdmin()?'<a href="'.e(url('venue',['edit'=>$v['id']])).'">Edit</a> '.postButton('archive_venue','Archive','btn btn-sm btn-outline-danger',['id'=>$v['id']]):'—'],$venues));
+ }
+ 
+ if(adminTaskIs('layouts')){
  $layouts=all('SELECT l.*,v.name venue_name FROM venue_layouts l JOIN venues v ON v.id=l.venue_id ORDER BY l.id DESC');
  panel('Saved venue layouts');tbl(['Venue','Layout','Capacity','Status','Action'],array_map(fn($r)=>[e($r['venue_name']),e($r['name']),e($r['capacity']),b($r['status']),isAdmin()?'<a href="'.e(url('venue',['edit_layout'=>$r['id']])).'">Edit</a> '.postButton('archive_layout','Delete / archive','btn btn-sm btn-outline-secondary',['id'=>$r['id']]):'—'],$layouts));endPanel();
+ }
+ 
+ if(adminTaskIs('blocks')){
  $blocks=all("SELECT b.*,v.name venue_name FROM venue_blocks b JOIN venues v ON v.id=b.venue_id WHERE b.status='active' ORDER BY b.start_at DESC LIMIT 50");
- panel('Venue unavailability');tbl(['Venue','From','To','Reason','Action'],array_map(fn($b)=>[e($b['venue_name']),e($b['start_at']),e($b['end_at']),e($b['reason']),isAdmin()?postButton('unblock','Remove block','btn btn-sm btn-outline-danger',['id'=>$b['id']]):'—'],$blocks));endPanel();
+ panel('Unavailable periods');tbl(['Venue','From','To','Reason','Action'],array_map(fn($b)=>[e($b['venue_name']),e($b['start_at']),e($b['end_at']),e($b['reason']),isAdmin()?postButton('unblock','Remove block','btn btn-sm btn-outline-danger',['id'=>$b['id']]):'—'],$blocks));endPanel();
+ }
+ 
  if(!isAdmin())return;
+ if(adminTaskIs('create')){
  $edit=isset($_GET['edit'])?one('SELECT * FROM venues WHERE id=?',[(int)$_GET['edit']]):null;
  $prefillName='';$prefillFloor=2;
  if(!$edit && isset($_GET['prefill'],$_GET['floor']) && is_string($_GET['prefill'])){
@@ -88,9 +101,17 @@ function venueView(): void {
  field('code','Space code','text',$edit['code']??($prefillName?siccProposedCode($prefillName,$prefillFloor):''));field('name','Space name','text',$edit['name']??$prefillName);field('level_no','Floor level','number',$edit['level_no']??$prefillFloor,'min="0"');field('capacity','Physical capacity (verified)','number',$edit['capacity']??'','min="1" required placeholder="Enter verified capacity"');
  choices('parent_id','Parent hall / no parent',['0'=>'None']+array_column(array_filter($venues,fn($r)=>!$edit||$r['id']!==$edit['id']),'name','id'),$edit['parent_id']??0);
  area('facilities','Facilities',$edit['facilities']??'');endForm($edit?'Update venue':'Create venue');endPanel();
+ }
+ 
+ if(adminTaskIs('layout_form')){
  $editLayout=isset($_GET['edit_layout'])?one('SELECT * FROM venue_layouts WHERE id=?',[(int)$_GET['edit_layout']]):null;
  panel($editLayout?'Update layout':'Create layout');startForm($editLayout?'update_layout':'create_layout',$editLayout?['id'=>$editLayout['id']]:[]);
  if(!$editLayout)choices('venue_id','Venue',array_column($venues,'name','id'));else echo '<p>Venue ID: '.e($editLayout['venue_id']).'</p>';
  field('name','Layout name','text',$editLayout['name']??'');field('capacity','Safe layout capacity','number',$editLayout['capacity']??100);endForm('Save layout');endPanel();
- panel('Block period for maintenance');startForm('block');choices('venue_id','Venue',array_column($venues,'name','id'));field('start_at','Start','datetime-local');field('end_at','End','datetime-local');field('reason','Reason');endForm('Block venue');endPanel();
+ }
+ 
+ if(adminTaskIs('block_form')){
+ panel('Block a venue');startForm('block');choices('venue_id','Venue',array_column($venues,'name','id'));field('start_at','Start','datetime-local');field('end_at','End','datetime-local');field('reason','Reason');endForm('Block venue');endPanel();
+ }
+ 
 }

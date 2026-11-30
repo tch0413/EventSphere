@@ -88,3 +88,48 @@ function loginWithPassword(string $login,string $password,string $portal): void 
  completeLogin($u);
  $_SESSION['login_portal']=$portal;
 }
+
+/** Only a server-side, expiring event ID may survive the sign-in flow. */
+function pendingBookingEvent(): ?int {
+ $pending=$_SESSION['booking_return']??null;
+ if(!is_array($pending)||($pending['expires']??0)<=time()||!is_int($pending['event_id']??null)||$pending['event_id']<1){unset($_SESSION['booking_return']);return null;}
+ return $pending['event_id'];
+}
+/** Pick an authorised workspace without trusting a client-supplied role. */
+function unifiedLoginRole(array $roles,bool $staffIdentifier,bool $booking): ?string {
+ if($staffIdentifier)return in_array('staff',$roles,true)?'staff':null;
+ if($booking && in_array('customer',$roles,true))return 'customer';
+ foreach(['admin','organiser','customer'] as $role)if(in_array($role,$roles,true))return $role;
+ return null;
+}
+function loginUnified(string $login,string $password): void {
+ $login=trim($login);$isEmail=filter_var($login,FILTER_VALIDATE_EMAIL)!==false;
+ if($isEmail)$login=strtolower($login);
+ // A single throttle namespace across all roles and identifier casing.
+ $throttle=strtolower($login);loginThrottleCheck($throttle,'unified');
+ $u=$isEmail?one('SELECT * FROM users WHERE email=?',[$login]):one('SELECT * FROM users WHERE staff_id=?',[$login]);
+ $role=null;
+ if($u && $u['status']==='active' && password_verify($password,$u['password_hash'])){
+  $expected=$isEmail?strtolower((string)$u['email']):(string)($u['staff_id']??'');
+  if(hash_equals($expected,$login))$role=unifiedLoginRole(array_column(all('SELECT role FROM user_roles WHERE user_id=?',[$u['id']]),'role'),!$isEmail,pendingBookingEvent()!==null);
+ }
+ if(!$role){loginThrottleFailure($throttle,'unified');throw new DomainException('Invalid credentials or account type.');}
+ loginThrottleSuccess($throttle,'unified');
+ unset($_SESSION['pending_uid'],$_SESSION['pending_mfa'],$_SESSION['pending_login_portal'],$_SESSION['mfa_challenge'],$_SESSION['challenge_nonce']);
+ if(one("SELECT id FROM mfa_factors WHERE user_id=? AND status='active'",[$u['id']])){
+  session_regenerate_id(true);$_SESSION['pending_uid']=(int)$u['id'];$_SESSION['pending_mfa']=time()+300;
+  $_SESSION['pending_login_portal']=$role;$_SESSION['mfa_attempts']=0;mfaBeginChallenge((int)$u['id']);return;
+ }
+ completeLogin($u);$_SESSION['login_portal']=$role;
+}
+function afterUnifiedLogin(): never {
+ $u=user();$eventId=pendingBookingEvent();
+ if($u && (int)$u['force_password_change']===1){go('account',['tab'=>'security']);}
+ if($u && $eventId && in_array('customer',$u['roles'],true)){
+  if(!$u['verified_at']){message('Verify your email before booking tickets.','warning');go('account');}
+  unset($_SESSION['booking_return']);$_SESSION['login_portal']='customer';go('booking',['event_id'=>$eventId]);
+ }
+ unset($_SESSION['booking_return']);
+ if($eventId)message('Only customer accounts can book tickets.','warning');
+ go('dashboard');
+}

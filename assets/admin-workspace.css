@@ -1,0 +1,52 @@
+/* Administrator-only presentation; no customer or authentication styles changed. */
+.admin-workspace{--admin-ink:#16283d;--admin-muted:#52647a;font-family:"DM Sans",system-ui,-apple-system,"Segoe UI",sans-serif;font-size:15px;line-height:1.55;color:var(--admin-ink)}
+.admin-workspace .customer-workspace{grid-template-columns:252px minmax(0,1fr);gap:24px}
+.admin-workspace .admin-sidebar{padding:14px 12px;border-radius:12px;box-shadow:none;scrollbar-width:thin}
+.admin-sidebar .customer-side-logo{margin-bottom:12px;padding-bottom:14px}
+.admin-nav-group{border-bottom:1px solid #e7edf3;padding:5px 0}
+.admin-nav-group:last-child{border:0}
+.admin-nav-group summary{cursor:pointer;padding:9px 10px;font-size:14px;line-height:1.4;font-weight:700;color:#273e54;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:8px;border-radius:7px}
+.admin-nav-group summary::-webkit-details-marker{display:none}
+.admin-nav-group summary:after{content:'›';font-size:19px;line-height:1;color:#566e85}
+.admin-nav-group[open] summary:after{transform:rotate(90deg)}
+.admin-nav-group summary:hover{background:#f1f5f9}
+.admin-nav-links{padding:1px 0 5px 8px}
+.admin-nav-links .customer-side-link{font-size:13px;min-height:37px;padding:8px 11px;margin:1px 0;font-weight:500;line-height:1.4;white-space:normal;overflow-wrap:anywhere;border-radius:7px}
+.admin-nav-links .customer-side-link.active{font-weight:700;border-left:3px solid #b38b4c;background:#e7eff6;padding-left:8px}
+.admin-workspace .admin-page-heading{margin:0 0 18px;padding:0 0 14px;border-bottom:1px solid #dbe3eb}
+.admin-workspace .admin-page-heading h1{font-size:clamp(25px,2vw,32px);font-weight:750;letter-spacing:-.035em;line-height:1.25;margin:0;color:var(--admin-ink)}
+.admin-task-nav{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 22px;padding:5px;background:#e9eef4;border-radius:9px;width:fit-content;max-width:100%}
+.admin-task-link{padding:9px 14px;border-radius:6px;font-weight:600;font-size:14px;text-decoration:none;color:#3d5269;line-height:1.35;min-height:40px;display:flex;align-items:center}
+.admin-task-link.active{background:#fff;color:#183d60;box-shadow:0 1px 4px #13273d18}
+.admin-task-link:hover{background:#f9fbfd;color:#183d60}
+.admin-back{display:inline-block;margin-bottom:12px;font-size:14px;font-weight:600}
+.admin-workspace .card{border-radius:12px;box-shadow:none!important}
+.admin-workspace .card-header{font-size:17px;font-weight:650;line-height:1.4;padding:15px 20px}
+.admin-workspace .card-body{padding:20px}
+.admin-workspace .form-label{font-size:14px;font-weight:650;color:#2e4359}
+.admin-workspace .form-control,.admin-workspace .form-select{font-size:15px;min-height:42px;border-radius:7px}
+.admin-workspace .btn{font-size:14px;font-weight:600;border-radius:7px}
+.admin-workspace .btn-sm{font-size:13px}
+.admin-workspace .table{font-size:14px}
+.admin-workspace .table th{font-size:12px;letter-spacing:.035em;color:#465c72}
+.admin-workspace .table td{padding:13px 12px;vertical-align:middle}
+.admin-workspace .text-muted{color:var(--admin-muted)!important}
+.admin-workspace .stat{font-size:30px;line-height:1.2}
+.admin-workspace a:focus-visible,.admin-workspace summary:focus-visible{outline:3px solid #ad8546;outline-offset:2px}
+@media(max-width:1199px){.admin-workspace .customer-workspace{grid-template-columns:220px minmax(0,1fr);gap:16px}}
+@media(max-width:991px){.admin-workspace .customer-workspace{display:block}.admin-workspace .admin-sidebar{max-height:none;overflow:visible}.admin-workspace .card-body{padding:16px}}
+
+.admin-compact-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 20px;align-items:start;max-width:960px}
+.admin-compact-form>.mb-3:has(textarea),.admin-compact-form>label,.admin-compact-form>p,.admin-compact-form>fieldset{grid-column:1/-1}
+.admin-compact-form>button{grid-column:1/-1;justify-self:start;min-width:140px}
+.admin-compact-form>input[type=hidden]{display:none}
+@media(max-width:650px){.admin-compact-form{grid-template-columns:1fr}}
+
+/* Dashboard drill-down cards are native links, including for keyboard users. */
+.admin-metric-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;margin-bottom:5px}
+.admin-workspace a.admin-metric-link{color:#16283d;text-decoration:none;transition:background-color .15s,border-color .15s}
+.admin-workspace a.admin-metric-link:hover,.admin-workspace a.admin-metric-link:focus-visible{background:#edf3f8;border-color:#8fa7bc;color:#16283d}
+.admin-metric-arrow{color:#365976;font-size:18px;line-height:1.2;flex-shrink:0}
+.admin-workspace .admin-quick-action{color:#25445f;background:#fff;border-color:#b9c6d1}
+.admin-workspace .admin-quick-action:hover,.admin-workspace .admin-quick-action:focus-visible,.admin-workspace .admin-quick-action:active{color:#fff;background:#213951;border-color:#213951;transform:none}
+@media(prefers-reduced-motion:reduce){.admin-workspace a.admin-metric-link,.admin-workspace .admin-quick-action{transition:none;transform:none}}

@@ -1,6 +1,6 @@
 # Manual verification and evidence checklist (Tickets4You SRS v3.0)
 
-Before taking screenshots, run `scripts/install.php`, `scripts/demo_seed.php`, and `tests/mysql_smoke.php` using XAMPP's PHP. Use fictional accounts and tickets only. Document input, expected result, actual result and screenshots per assessed CRUD process.
+Before taking screenshots, use an isolated local test database and fictional accounts and tickets. Run `scripts/install.php`, `scripts/demo_seed.php`, or `tests/mysql_smoke.php` only against that dedicated local database; never run install or migration scripts against the shared team database. Document input, expected result, actual result and screenshots per assessed CRUD process.
 
 | Module | Create | Retrieve | Update | Delete / archive and negative test |
 |---|---|---|---|---|
@@ -12,6 +12,21 @@ Before taking screenshots, run `scripts/install.php`, `scripts/demo_seed.php`, a
 | EVT | Submit proposal, Admin approve to Draft event | Public published event, private queue | Edit permitted application/event details, publish/cancel | Withdraw pending application, archive completed/cancelled event; publishing without category blocked. |
 | SES | Add sequential session | Event/session calendar | Reschedule and preserve valid tickets | Archive referenced session; block overlap or capacity below holds. |
 | SCH | Assign staff shift | Staff schedule | Move shift, validate overlap | Cancel shift; assert gate access immediately revoked outside remaining valid shifts. |
+
+## Event Management module verification
+
+Do not run `scripts/install.php` or any migration against the shared `eventsphere_db`. For browser tests, use a team-approved isolated database with fictional users, events, applications and tickets.
+
+1. In VS Code, open the project folder and use **Terminal → New Terminal**. Run `C:\xampp\php\php.exe -l modules\Event.php`, `C:\xampp\php\php.exe -l modules\Session.php`, and `C:\xampp\php\php.exe -l modules\Support.php`.
+2. Run `C:\xampp\php\php.exe tests\event_management_smoke.php` and the existing event smoke scripts (`event_application_phase2_smoke.php`, `event_details_smoke.php`, and `event_expansion_smoke.php`).
+3. Start Apache from XAMPP and open `http://localhost/T4Y_Integrated/index.php?page=login`. Sign in with an authorised Admin account, then open **Events & venues → Event directory**. Confirm the overview cards, event search, status filter, pagination, assigned venue, session count, and current status dropdown render.
+4. Open an event. Confirm organiser, venue, ticket capacity, sales summary, event/session status history, and per-session controls. Change a dropdown without submitting and confirm no database change occurs. Submit a permitted transition; check the confirmation, required reason for postponement/cancellation, audit entry, and notification.
+5. Submit an eligible fictional application. Review applicant contact, dates, venue capacity, attendance, staffing, and remarks. Approve once and confirm it creates a Draft event and initial session. Attempt a second approval or an application whose venue conflicts with an existing event; both must be rejected. Reject another application with a reason and confirm the reason appears in audit history and the applicant notification.
+6. Reschedule one session and then a multi-session event using future times. Confirm the reason and old/new times are in history, venue conflicts and internal session overlaps are rejected, and existing booking/ticket records retain their original session IDs.
+7. Cancel a fictional event with paid tickets. Confirm a reason is required, event and active session statuses become Cancelled, records remain present, a pending full-refund request is created for eligible paid tickets, and organisers/customers are notified. Confirm cancellation-refund approval remains in the existing Support workflow.
+8. Sign in as a non-admin user and try to submit Admin event/session actions directly. Confirm server-side role checks deny them. Archive a completed or cancelled record and confirm it remains available with its audit history.
+
+Session `ongoing` and `completed` statuses and dedicated event posters are not currently represented in the shared schema. Do not select or test those values until the schema proposal is approved and deployed to the isolated test database.
 
 ## Critical integrated flows
 

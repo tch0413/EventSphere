@@ -15,6 +15,8 @@ function tx(callable $fn): mixed {return $fn();}
 function notify(int $id,string $subject,string $body): void {global $mail;$mail[]=$body;}
 function audit(string $type,string $entity,int $id=0,string $detail=''): void {global $events;$events[]=$type;}
 function message(string $msg,string $kind='success'): void {}
+// This fixture represents an account operation without a pending booking return.
+function pendingBookingEvent(): ?int {return null;}
 function go(string $page='dashboard',array $args=[]): never {throw new RedirectForOtpTest($page);}
 function req(string $field,int $len=255): string {return trim((string)($_POST[$field]??''));}
 function one(string $sql,array $args=[]): ?array {global $otpRow;

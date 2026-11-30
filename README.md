@@ -22,8 +22,8 @@ See `docs/UI_UPGRADE.md` for the full application instructions.
 | JAY | Category Management | `modules/Category.php` |
 | IVAN | Customer Support & Disputes | `modules/Support.php` |
 | IVAN | Event Management | `modules/Event.php` |
-| YONG | Session Management | `modules/Session.php` |
-| YONG | Staff Scheduling Management | `modules/Scheduling.php` |
+| YONG | Event Request Module (Organiser) | `modules/Event.php` (organiser proposal workflow; Admin review remains with Event Management) |
+| YONG | Staff Task Management (Admin & Staff) | `modules/StaffTask.php` |
 
 Each file contains its own request handler and view rendering function. Shared code lives in `app/` and `shared/`. The four **proposed** unique features are separate files: `features/Rewards.php`, `features/RefundPolicy.php`, `features/Recommendations.php`, and `features/MFA.php`. Unique-feature tutor approval is still required under the SRS.
 
@@ -80,6 +80,7 @@ Each file contains its own request handler and view rendering function. Shared c
 6. **Booking Management:** a verified customer selects one session and ticket quantities. Reservation holds inventory for five minutes by default (configurable by event). The user simulates FPX/card/e-wallet success/failure; success issues **one signed unique ticket per unit**. Payment attempts, receipts, personal booking history and formal transfer are integrated. Admin can issue complimentary tickets to verified customers.
 7. **Customer Support:** customers open cases and request refunds per individual paid ticket. The system freezes the submitted estimate and marks tickets under review. Admin or event-authorised Finance staff approves/rejects; Booking records the **separate** simulated settlement state and only voids tickets on successful refund.
 8. **Staff Scheduling:** Admin creates/updates/cancels event/session shifts. The system prevents staff overlaps, including overnight periods. The shared QR gate checks current entrance permission and active shift with a 30-minute grace period.
+9. **Staff Task Management:** Admin assigns event/session tasks to active Staff accounts; Staff can view their own assignments, accept or start tasks, and mark work complete with an optional note. Shift scheduling remains on its existing route.
 
 The Home page shows public event listings; the Dashboard shows role-appropriate views. Note that a QR code graphic uses an optional client-side CDN library: the **signed ticket payload** and keyboard-compatible staff scanning form remain usable without it.
 

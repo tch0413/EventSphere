@@ -44,6 +44,8 @@ function externalMail(string $email,string $subject,string $body): void {
 }
 function audit(string $action,string $entity,int $id=0,string $details=''): void {global $audit;$audit[]=$action;}
 function message(string $text,string $type='success'): void {}
+// This fixture represents an account operation without a pending booking return.
+function pendingBookingEvent(): ?int {return null;}
 function go(string $page='dashboard',array $params=[]): never {throw new TestRedirect($page);}
 function verifyTest(bool $condition,string $label): void {
  if(!$condition){fwrite(STDERR,"FAIL $label\n");exit(1);} echo "PASS $label\n";

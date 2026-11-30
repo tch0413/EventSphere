@@ -27,10 +27,13 @@ function categoryView(): void {
  $u=requireRole('admin','organiser');$sql="SELECT c.*,s.label session_label,e.id event_id,e.title event_title FROM ticket_categories c JOIN event_sessions s ON s.id=c.session_id JOIN events e ON e.id=s.event_id";
  if(!isAdmin())$sql.=' WHERE e.id IN(SELECT event_id FROM event_organisers WHERE user_id='.(int)$u['id'].')';
  $cats=all($sql.' ORDER BY c.id DESC LIMIT 200');
+ if(adminTaskIs('list')){
  tbl(['Event / Session','Category','Type','Price','Quota','Status','Action'],array_map(fn($c)=>[e($c['event_title']).'<br>'.e($c['session_label']),e($c['name']).'<br><span class="small">'.e($c['eligibility']).'</span>',e($c['type']),money($c['price']),e($c['quota']),b($c['status']),isAdmin()?'<a href="'.e(url('category',['edit'=>$c['id']])).'">Edit</a> '.postButton('category_delete','Delete/archive','btn btn-sm btn-outline-danger',['id'=>$c['id']]):'—'],$cats));
- if(!isAdmin())return;
+ }
+ 
+ if(!isAdmin()||!adminTaskIs('create'))return;
  $edit=isset($_GET['edit'])?one('SELECT * FROM ticket_categories WHERE id=?',[(int)$_GET['edit']]):null;
  $ss=all('SELECT s.id,CONCAT(e.title," / ",s.label," (",s.capacity," seats)") AS name FROM event_sessions s JOIN events e ON e.id=s.event_id WHERE s.status="scheduled"');
- panel($edit?'Edit ticket category (only before sales)':'Create ticket category');startForm($edit?'category_update':'category_create',$edit?['id'=>$edit['id']]:[]);
- choices('session_id','Session',array_column($ss,'name','id'),$edit['session_id']??null);field('name','Category name','text',$edit['name']??'Standard');field('description','Description','text',$edit['description']??'');choices('type','Ticket type',['paid'=>'Paid','free'=>'Public free','complimentary'=>'Complimentary'],$edit['type']??'paid');field('price','Unit price (MYR)','number',$edit['price']??'25.00','step="0.01" min="0"');field('quota','Category quota','number',$edit['quota']??50,'min="1"');field('eligibility','Eligibility rule (e.g., student/ID check)','text',$edit['eligibility']??'');endForm('Save category');endPanel();
+ panel($edit?'Edit ticket type':'Create ticket type');startForm($edit?'category_update':'category_create',$edit?['id'=>$edit['id']]:[]);
+ choices('session_id','Session',array_column($ss,'name','id'),$edit['session_id']??null);field('name','Category name','text',$edit['name']??'Standard');field('description','Description','text',$edit['description']??'');choices('type','Ticket type',['paid'=>'Paid','free'=>'Public free','complimentary'=>'Complimentary'],$edit['type']??'paid');field('price','Unit price (MYR)','number',$edit['price']??'25.00','step="0.01" min="0"');field('quota','Category quota','number',$edit['quota']??50,'min="1"');field('eligibility','Eligibility rule (e.g., student/ID check)','text',$edit['eligibility']??'');endForm('Save ticket type');endPanel();
 }

@@ -196,6 +196,7 @@ function adminAnalyticsOverview(): void {
  $section=adminAnalyticsSection();echo '<nav class="admin-task-nav" aria-label="Analytics categories">';foreach(['sales'=>'Sales & refunds','attendance'=>'Attendance','breakdown'=>'Performance breakdown'] as $k=>$label)echo '<a class="admin-task-link'.($section===$k?' active':'').'"'.($section===$k?' aria-current="page"':'').' href="'.e(url('dashboard',['tab'=>'analytics','section'=>$k]+analyticsPeriodParams($period,$eventId))).'">'.e(tr($label)).'</a>';echo '</nav>';
  analyticsFilters($period,$eventId,'dashboard');
  echo '<div class="analytics-grid">';if($section==='breakdown'){foreach(array_keys(analyticsBreakdownDefinitions()) as $key)analyticsBreakdownCard($key,$period,$eventId);}else{foreach($section==='attendance'?['admissions']:['revenue','bookings','tickets','refunds'] as $key)analyticsChartCard($key,$period,$eventId);}echo '</div>';
+ if($section==='sales')refundAnalyticsOverview($period,$eventId);
  echo '<p class="analytics-footnote">'.e(tr('Figures use payment, ticket issuance, refund processing, and admission dates as appropriate.')).'</p>';
 }
 /** Read-only JSON endpoint called only when an Admin zooms/pans a time-series graph. */

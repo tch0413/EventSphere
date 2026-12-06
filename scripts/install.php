@@ -2,6 +2,10 @@
 declare(strict_types=1);
 if(PHP_SAPI!=='cli'){http_response_code(403);exit('CLI only');}
 require_once dirname(__DIR__).'/app/migrations.php';
+require_once dirname(__DIR__).'/app/security_hardening.php';
+// Refuse unsafe targets before reading credentials, creating a key or opening PDO.
+try { requireDevelopmentDatabaseAccess(); }
+catch (RuntimeException $e) { fwrite(STDERR,$e->getMessage().PHP_EOL); exit(1); }
 if(!extension_loaded('pdo_mysql')){fwrite(STDERR,"pdo_mysql is missing. Use XAMPP PHP with the extension enabled.\n");exit(1);}
 $adminEmail=cfg('T4Y_ADMIN_EMAIL');$adminPass=cfg('T4Y_ADMIN_PASSWORD');
 if(!filter_var($adminEmail,FILTER_VALIDATE_EMAIL)||strlen($adminPass)<12||!preg_match('/[A-Z]/',$adminPass)||!preg_match('/[a-z]/',$adminPass)||!preg_match('/\d/',$adminPass)||!preg_match('/[^A-Za-z0-9\s]/',$adminPass)){
@@ -37,7 +41,7 @@ try {
  if(!$user){
   if((int)scalar("SELECT COUNT(*) FROM user_roles WHERE role='admin'"))throw new RuntimeException('An Admin already exists. Use account management rather than re-running initial setup with another email.');
   tx(function()use($adminEmail,$adminPass,$pdo,&$id){
-  q("INSERT INTO users(full_name,email,phone,password_hash,verified_at) VALUES(?,?,?, ?,NOW())",[cfg('T4Y_ADMIN_NAME','EventSphere Demo Administrator'),strtolower($adminEmail),'+60000000000',password_hash($adminPass,PASSWORD_DEFAULT)]);
+  q("INSERT INTO users(full_name,email,phone,password_hash,verified_at) VALUES(?,?,?, ?,NOW())",[cfg('T4Y_ADMIN_NAME','EventSphere Demo Administrator'),strtolower($adminEmail),'+60000000000',securityPasswordHash($adminPass)]);
   $id=(int)$pdo->lastInsertId();q("INSERT INTO user_roles(user_id,role) VALUES(?,'admin')",[$id]);
   });
  }else{$id=(int)$user['id'];if(!(int)scalar("SELECT COUNT(*) FROM user_roles WHERE user_id=? AND role='admin'",[$id]))throw new RuntimeException('The selected Admin email already belongs to a non-Admin account. Use a fresh Admin email; no role was elevated.');}

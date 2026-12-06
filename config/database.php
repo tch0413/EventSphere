@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once dirname(__DIR__).'/config.php';
+require_once __DIR__.'/development.php';
 
 function databaseSettings(): array {
     $mode = cfg('DB_MODE','local');
@@ -42,6 +43,12 @@ function appKey(): string {
     return $key;
 }
 function connectDatabase(bool $selectDatabase=true): PDO {
+    if (defined('T4Y_OFFLINE_CHECK') && T4Y_OFFLINE_CHECK) throw new RuntimeException('Database connections are disabled during offline checks.');
+    if (PHP_SAPI!=='cli' && is_file(__DIR__.'/development.lock')) throw new RuntimeException('Development web database access is disabled pending authorised setup.');
+    if (PHP_SAPI==='cli') {
+        if (localWorkerInvocation()) requireLocalWorkerAccess($selectDatabase);
+        else requireDevelopmentDatabaseAccess();
+    }
     $s=databaseSettings();
     if (!extension_loaded('pdo_mysql')) throw new RuntimeException('pdo_mysql extension is required.');
     if (!$selectDatabase && $s['mode']!=='local') throw new RuntimeException('Shared database must be provisioned by its administrator.');

@@ -103,7 +103,7 @@ function analyticsSvg(array $series,string $unit,bool $large=false): string {
  $ceiling=$unit==='count'?max(1,(int)ceil($max/4)*4):max(1,ceil($max/4)*4);
  $n=count($series);$points=[];$xValues=[];$i=0;
  foreach($series as $bucket=>$value){$x=$left+($n>1?$i*$pw/($n-1):$pw/2);$y=$top+$ph-($value/$ceiling*$ph);$points[]=[$x,$y,$bucket,$value];$xValues[]=$x;$i++;}
- $svg='<svg class="t4y-analytics-svg" viewBox="0 0 '.$w.' '.$h.'" role="img" aria-label="'.e(tr('Chart showing historical values for selected period')).'">';
+ $svg='<svg xmlns="http://www.w3.org/2000/svg" class="t4y-analytics-svg" viewBox="0 0 '.$w.' '.$h.'" role="img" aria-label="'.e(tr('Chart showing historical values for selected period')).'">';
  for($line=0;$line<=4;$line++){$y=$top+$line*$ph/4;$value=$ceiling*(4-$line)/4;
   $svg.='<line x1="'.$left.'" y1="'.round($y,1).'" x2="'.($w-$right).'" y2="'.round($y,1).'" stroke="#e6ecf3" stroke-width="1"/>';
   $svg.='<text x="'.($left-10).'" y="'.round($y+4,1).'" text-anchor="end" class="t4y-chart-axis">'.e($unit==='money'?number_format($value,0):number_format((int)round($value))).'</text>';
@@ -170,7 +170,7 @@ function analyticsBreakdownSeries(string $chart,array $period,int $eventId=0): a
 function analyticsBarSvg(array $series,string $unit,bool $large=false): string {
  if(!$series)return '<p class="analytics-no-data">'.e(tr('No records in this period.')).'</p>';
  $w=760;$left=$large?245:196;$right=100;$top=18;$rowH=$large?42:36;$h=$top+count($series)*$rowH+20;$width=$w-$left-$right;
- $max=max(1,...array_values($series));$svg='<svg class="t4y-analytics-svg" viewBox="0 0 '.$w.' '.$h.'" role="img" aria-label="'.e(tr('Chart showing historical values for selected period')).'">';
+ $max=max(1,...array_values($series));$svg='<svg xmlns="http://www.w3.org/2000/svg" class="t4y-analytics-svg" viewBox="0 0 '.$w.' '.$h.'" role="img" aria-label="'.e(tr('Chart showing historical values for selected period')).'">';
  $i=0;foreach($series as $name=>$value){$y=$top+$i*$rowH;$length=round($value/$max*$width,1);$caption=tr($name);$short=function_exists('mb_strimwidth')?mb_strimwidth($caption,0,$large?32:25,'…','UTF-8'):substr($caption,0,$large?32:25);
   $svg.='<text class="t4y-chart-axis" x="'.($left-10).'" y="'.($y+19).'" text-anchor="end">'.e($short).'</text>';
   $svg.='<rect x="'.$left.'" y="'.$y.'" width="'.$width.'" height="25" rx="8" fill="#eef3f8"/>';

@@ -7,6 +7,7 @@ require_once __DIR__.'/core.php';
  * MySQL DDL can implicitly commit: a failed migration must be reviewed before any retry.
  */
 function migrateDatabase(bool $retryFailed=false): void {
+    requireDevelopmentDatabaseAccess();
     $pdo=db();
     $name=(string)$pdo->query('SELECT DATABASE()')->fetchColumn();
     if ($name!==databaseSettings()['name']) throw new RuntimeException('Database mismatch.');

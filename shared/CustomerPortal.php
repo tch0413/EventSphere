@@ -1,10 +1,12 @@
 <?php
 declare(strict_types=1);
+require_once dirname(__DIR__).'/app/demo_email_policy.php';
+require_once dirname(__DIR__).'/app/venue_booking_policy.php';
 /** Own the customer card bookmark action; do not alter Event Management's CRUD handler. */
 function customerPortalHandle(): void {
     if (!posted('customer_favourite')) return;
     $u = requireRole('customer');
-    must((bool)$u['verified_at'], 'Verify your email before saving events.');
+    must(emailActionAllowed($u), 'Verify your email before saving events.');
     $eventId = positive('event_id');
     must((bool)scalar("SELECT COUNT(*) FROM events e WHERE e.id=? AND e.status='published' AND (e.visible_before_sales=1 OR e.sales_start<=NOW()) AND EXISTS(SELECT 1 FROM event_sessions s WHERE s.event_id=e.id AND s.status='scheduled' AND s.start_at>NOW())",[$eventId]), 'Event is no longer available.');
     tx(function() use($u,$eventId): void {
@@ -26,7 +28,7 @@ function customerPortalView(string $page): void {
             $favourites = (int)scalar('SELECT COUNT(*) FROM favorites WHERE user_id=?', [$u['id']]);
             $first = trim(explode(' ', trim((string)$u['full_name']))[0] ?? '');
             echo '<section class="customer-welcome"><div><div class="customer-welcome-kicker">'.e(tr('YOUR SICC EXPERIENCE')).'</div><h2>'.e(tr('Welcome back')).($first!==''?', '.e($first):'').'<span class="customer-welcome-dot">.</span></h2>';
-            echo '<p>'.e(tr('Discover upcoming SICC events, reserve tickets and keep everything in one place.')).'</p><a class="btn btn-light" href="'.e(url('customer_bookings')).'">'.e(tr('My bookings')).' <span aria-hidden="true">↗</span></a></div><div class="customer-welcome-decoration" aria-hidden="true">T4Y</div></section>';
+            echo '<p>'.e(tr('Discover upcoming SICC events, reserve tickets and keep everything in one place.')).'</p><a class="btn btn-light" href="'.e(url('customer_bookings')).'">'.e(tr('My bookings')).' <span aria-hidden="true">↗</span></a></div><div class="customer-welcome-decoration" aria-hidden="true">'.e(APP_NAME).'</div></section>';
             echo '<div class="customer-stats"><a class="customer-stat" href="'.e(url('customer_bookings')).'"><span>'.e(tr('Upcoming bookings')).'</span><strong>'.e($upcoming).'</strong><small>'.e(tr('View bookings')).' ↗</small></a>';
             echo '<a class="customer-stat" href="'.e(url('customer_tickets')).'"><span>'.e(tr('Valid tickets')).'</span><strong>'.e($tickets).'</strong><small>'.e(tr('View my tickets')).' ↗</small></a>';
             echo '<a class="customer-stat" href="'.e(url('customer_favorites')).'"><span>'.e(tr('Saved events')).'</span><strong>'.e($favourites).'</strong><small>'.e(tr('View saved events')).' ↗</small></a></div>';
@@ -84,7 +86,7 @@ function customerEventCard(array $ev, bool $isSaved=false): void {
     echo '<div class="customer-event-categories"><strong>'.e(tr('Ticket categories')).'</strong><span>'.e($catList!==''?$catList:tr('Ticket options coming soon')).'</span></div>';
     echo '<div class="customer-event-price"><span>'.e(tr('Ticket price')).'</span><strong>'.e($price).'</strong></div>';
     echo '<div class="customer-event-actions"><a class="btn btn-outline-primary" href="'.e(url('event_details',['event_id'=>$ev['id']])).'">'.e(tr('View details')).'</a>';
-    if($min!==null)echo '<a class="btn btn-primary" href="'.e(url('booking',['event_id'=>$ev['id']])).'">'.e(tr('Book now')).' ↗</a>';
+    if($min!==null&&venueBookingAllowed((int)$ev['venue_id']))echo '<a class="btn btn-primary" href="'.e(url('booking',['event_id'=>$ev['id']])).'">'.e(tr('Book now')).' ↗</a>';
     echo postButton('customer_favourite',$isSaved?'♥':'♡','btn customer-favorite-button'.($isSaved?' is-saved':''),['event_id'=>$ev['id'],'return_to'=>in_array(($_GET['page']??''),['dashboard','customer_events','customer_favorites'],true)?(string)$_GET['page']:'customer_events']);
     echo '</div></div></article>';
 }

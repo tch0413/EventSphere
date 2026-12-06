@@ -16,6 +16,7 @@ $floors=siccFloorDirectory();
 checkUI(array_keys($floors)===[2,3,4,5],'SICC reference includes Levels 2–5');
 checkUI(array_map('count',$floors)===[2=>12,3=>10,4=>3,5=>15],'Floor counts reflect supplied directory');
 checkUI(array_sum(array_map('count',$floors))===40,'40 reference spaces supplied');
-checkUI(siccRoomAtFloor('Kianbalu I',5),'Supplied room spelling preserved');
+checkUI(siccRoomAtFloor('Kinabalu I',5),'Corrected Kinabalu I spelling');
+checkUI(!siccRoomAtFloor('Kianbalu I',5),'Misspelled name absent from directory');
 $codes=[];foreach($floors as $level=>$rooms)foreach($rooms as $room){$code=siccProposedCode($room,$level);checkUI(strlen($code)<=32 && preg_match('/^[A-Z0-9_-]+$/',$code)===1,'Valid code for '.$room);$codes[]=$code;}
 checkUI(count($codes)===count(array_unique($codes)),'All proposed venue codes unique');

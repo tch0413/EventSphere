@@ -1,6 +1,12 @@
 <?php
 declare(strict_types=1);
+// Never display stack traces or arguments in web responses.
+ini_set('display_errors','0');
+ini_set('log_errors','1');
+ini_set('zend.exception_ignore_args','1');
 require_once __DIR__.'/app/core.php';
+// An explicitly opted-in demonstration database must not be served remotely.
+if(demoEmailMarker()&&!demoEmailMode()){http_response_code(403);header('Content-Type: text/plain; charset=UTF-8');echo 'Private local demonstration only.';exit;}
 require_once __DIR__.'/app/auth.php';
 require_once __DIR__.'/app/domain.php';
 require_once __DIR__.'/app/i18n.php';
@@ -30,12 +36,19 @@ require_once __DIR__.'/shared/CustomerPortal.php';
 require_once __DIR__.'/shared/EventDetails.php';
 require_once __DIR__.'/shared/Export.php';
 
-sessionInit();
-localeCode();
-$page=(string)($_GET['page']??'home');
+securityHeaders();
+header('Cache-Control: no-store, private');
+header('Referrer-Policy: no-referrer');
+$page=is_string($_GET['page']??'home')?($_GET['page']??'home'):'';
 // Buffer the page shell so an exception cannot leave a second HTML document inside it.
 $viewBufferLevel=null;
 try {
+ sessionInit();localeCode();uamCheckEnvelope($page);
+ if(!empty($_SESSION['uam_session_expired'])){
+  unset($_SESSION['uam_session_expired']);
+  if(($_SERVER['REQUEST_METHOD']??'GET')==='GET'&&!in_array($page,['home','login','register','forgot','reset','verify','floor','event_details'],true))go('login');
+ }
+ authAssertRequestAllowed(user(),(string)($_SERVER['REQUEST_METHOD']??'GET'),$page,(string)($_POST['action']??''));
  if($_SERVER['REQUEST_METHOD']==='GET' && in_array($page,['home','event_details'],true))unset($_SESSION['booking_return']);
  // Preserve old portal bookmarks, but use one shared form for every role.
  if(in_array($page,['login_customer','login_organiser','login_staff','login_admin'],true) && $_SERVER['REQUEST_METHOD']==='GET')go('login');
@@ -51,8 +64,8 @@ try {
  }
  if($page==='event_category_image')eventCategoryImage();
  if($page==='analytics_data')adminAnalyticsData();
- // GET handlers for single-use email verification / ticket transfer / sign-out.
- if(in_array($page,['verify','logout'],true))uamHandle();
+ // Possession-based verification remains separate; logout is POST + CSRF only.
+ if($page==='verify' && $_SERVER['REQUEST_METHOD']==='GET')uamHandle();
  if($page==='transfer')bookingHandle();
  if($_SERVER['REQUEST_METHOD']==='POST'){
   verifyCsrf();
@@ -66,7 +79,7 @@ try {
   'home'=>'Upcoming SICC Events','floor'=>'SICC Floor Directory','register'=>'Register',
   'login'=>'Sign in','booking_signin'=>'Sign in to book','login_customer'=>'Customer sign in','login_organiser'=>'Organiser sign in',
   'login_staff'=>'Staff sign in','login_admin'=>'Administrator sign in','forgot'=>'Forgot password','reset'=>'Password recovery',
-  'account'=>'My Account','uam'=>'User Account Management','venue'=>'Venue Management',
+  'account'=>'My Account','logout'=>'Sign out','uam'=>'User Account Management','venue'=>'Venue Management',
   'events'=>'Event Management','session'=>'Session Management','category'=>'Ticket Category Management','event_category'=>'Event Category Management',
   'booking'=>'Booking / Tickets / Payments','support'=>'Customer Support & Disputes',
   'schedule'=>'Staff Scheduling','staff_tasks'=>'Staff Task Management','policy'=>'Refund Policy Interface','rewards'=>'Customer Rewards',
@@ -86,7 +99,7 @@ try {
   case 'event_details':eventDetailsView();break;
   case 'floor': floorDirectoryView();break;
   case 'booking_signin':case 'register':case 'login':case 'login_customer':case 'login_organiser':case 'login_staff':case 'login_admin':
-  case 'forgot':case 'reset':case 'account':case 'uam': uamView($page);break;
+  case 'forgot':case 'reset':case 'account':case 'uam':case 'logout': uamView($page);break;
   case 'venue':venueView();break;
   case 'events':eventView();break;
   case 'session':sessionView();break;
@@ -120,7 +133,15 @@ try {
   while(ob_get_level()>$viewBufferLevel)ob_end_clean();
   $viewBufferLevel=null;
  }
- http_response_code(http_response_code()>=400?http_response_code():422);
+ if($e instanceof LoginThrottled){http_response_code(429);header('Retry-After: '.$e->seconds);}
+ else http_response_code(http_response_code()>=400?http_response_code():422);
+ if(uamScopedRequest($page)){
+  try{uamRecover($page,$e);}catch(Throwable){uamUnexpected($page);}
+  return;
+ }
+ if($page==='mfa'&&!empty($_SESSION['pending_uid'])&&!user()){
+  layoutTop('Multi-Factor Authentication');mfaChallengeView(true,$e instanceof LoginThrottled?$e->seconds:0);layoutBottom();return;
+ }
  // Keep the selected sign-in page visible on wrong-role or wrong-password errors.
  // Credentials are never repeated back into HTML or stored in a flash message.
  if(in_array($page,['login','forgot'],true)){
@@ -129,16 +150,16 @@ try {
   echo '<div class="alert alert-warning" role="alert">'.e($e->getMessage()).'</div>';
   loginScreensView($page);layoutBottom();
  }else{
-  layoutTop('Unable to complete request');echo '<div class="alert alert-warning">'.e($e->getMessage()).'</div><p><a href="?page=home">Return to events</a> · <a href="javascript:history.back()">Go back</a></p>';layoutBottom();
+  layoutTop('Unable to complete request');echo '<div class="alert alert-warning">'.e($e->getMessage()).'</div><p><a href="?page=home">Return to events</a></p>';layoutBottom();
  }
 } catch(Throwable $e){
  if($viewBufferLevel!==null){
   while(ob_get_level()>$viewBufferLevel)ob_end_clean();
   $viewBufferLevel=null;
  }
- error_log('[T4Y] '.$e->getMessage().' at '.$e->getFile().':'.$e->getLine());
+ if(uamScopedRequest($page)){uamUnexpected($page);return;}
+ error_log('[T4Y] Unhandled application error; details suppressed to protect private authentication payloads.');
  http_response_code(500);layoutTop('Application error');
  echo '<div class="alert alert-danger">A server or database error occurred. Check the PHP error log and the installation instructions.</div>';
- if(cfg('T4Y_DEBUG','0')==='1')echo '<pre>'.e($e->getMessage()).'</pre>';
  layoutBottom();
 }

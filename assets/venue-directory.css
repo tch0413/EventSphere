@@ -1,0 +1,22 @@
+.ven-directory,.ven-detail{max-width:1200px;margin-inline:auto;color:#14243d}.ven-filters{display:grid;grid-template-columns:minmax(180px,2fr) repeat(2,minmax(130px,1fr));gap:1rem;margin-block:1.5rem}.ven-filters label{display:block;font-weight:700;margin-bottom:.4rem}.ven-actions{display:flex;flex-wrap:wrap;gap:1rem;align-items:center;margin-block:1rem}.ven-filters .ven-actions{grid-column:1/-1;margin:0}.ven-note{border-left:4px solid #b89146;padding:.8rem;background:#fffaf0}.ven-table-wrap{max-width:100%;overflow-x:auto}.ven-table-wrap table{min-width:700px}.ven-table-wrap td,.ven-table-wrap th{overflow-wrap:anywhere;max-width:24rem}.ven-image{max-width:800px;margin-block:1rem}.ven-image img{width:100%;height:auto;max-height:480px;object-fit:contain;background:#f1f3f6}.ven-image figcaption{font-size:.9rem;margin-top:.5rem}.ven-image-placeholder{padding:2rem;background:#f1f3f6}.ven-facts{display:grid;grid-template-columns:minmax(160px,1fr) 2fr;gap:.7rem}.ven-facts dd{overflow-wrap:anywhere}.ven-detail h2{overflow-wrap:anywhere;margin-top:1rem}.ven-directory :focus-visible,.ven-detail :focus-visible,.floor-filter:focus-visible{outline:3px solid #9a6c17;outline-offset:3px}.room-detail-link{display:block;padding:.7rem 1rem}.floor-tabs a{text-decoration:none}.ven-detail,.ven-directory{min-width:0}@media(max-width:600px){.ven-filters,.ven-facts{grid-template-columns:1fr}.ven-facts dd{margin-bottom:1rem}.ven-actions a,.ven-actions button{min-height:44px;display:inline-flex;align-items:center}.ven-image img{max-height:none}}@media(prefers-reduced-motion:reduce){.venue-detail-modal.fade .modal-dialog{transition:none}}
+/* V04–V10 guided editor; no changes to other module forms. */
+.ven-editor {max-width: 64rem; margin-inline: auto;}
+.ven-form-grid {display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 1.25rem; margin-block: 1rem;}
+.ven-form-grid label {display: block; font-weight: 600; margin-bottom: .4rem;}
+.ven-form-grid small {display: block; margin-top: .35rem;}
+.ven-editor .btn {min-height: 44px; margin-block: .35rem;}
+.ven-editor [aria-invalid="true"] {border: 2px solid #a32222;}
+.ven-editor :focus-visible {outline: 3px solid #ad7b08; outline-offset: 3px;}
+.ven-editor dd {overflow-wrap: anywhere;}
+@media(max-width: 600px) {.ven-form-grid {grid-template-columns: minmax(0,1fr);}}
+.ven-availability {max-width: 1200px; min-width: 0; margin-inline: auto;}
+.va-calendar {list-style: none; padding: 0; display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); gap: .45rem;}
+.va-calendar li {border: 1px solid #b1bac7; border-radius: .4rem; background: #fff; overflow-wrap: anywhere;}
+.va-calendar a {display: flex; flex-direction: column; gap: .35rem; min-height: 90px; padding: .6rem; color: #14243d; text-decoration: none;}
+.va-calendar .va-busy {border-left: 5px solid #9b7209; background: #fff8e7;}
+.va-calendar a[aria-current=date] {outline: 3px solid #14243d; outline-offset: -3px;}
+.va-calendar a:focus-visible {outline: 3px solid #946800; outline-offset: 2px;}
+.va-calendar span {font-size: .85rem;}
+.ven-editor input[type=checkbox] {min-width: 20px; min-height: 20px;}
+@media(max-width: 700px) {.va-calendar {grid-template-columns: 1fr;}.va-calendar a {flex-direction: row; justify-content: space-between; min-height: 48px;}.va-calendar time {white-space: nowrap;}}
+.va-match-tag {font-size: .8rem; text-decoration: underline;}

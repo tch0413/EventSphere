@@ -15,7 +15,7 @@ check(str_contains($html,'data-date-confirm')&&str_contains($html,'Confirm selec
 check(str_contains($html,'preferred_start')&&str_contains($html,'2026-12-01T12:00'),'Preselected date survives edit');
 ob_start();eventApplicationStaffFields('Entrance Staff: 2; Booking Staff: 3');$html=ob_get_clean();
 check(str_contains($html,'staff_types[]')&&str_contains($html,'staff_quantities[entrance]')&&str_contains($html,'value="2"'),'Staff type selection includes quantities for existing proposals');
-ob_start();eventApplicationVenueSelector([['id'=>7,'name'=>'Kadamaian','capacity'=>300,'level_no'=>5,'facilities'=>'Projector and microphones']],null);$html=ob_get_clean();
+ob_start();eventApplicationVenueSelector([['id'=>7,'name'=>'Kadamaian','code'=>'KAD','status'=>'active','parent_id'=>null,'capacity'=>300,'level_no'=>5,'facilities'=>'Projector and microphones']],null);$html=ob_get_clean();
 check(str_contains($html,'data-bs-target="#applicationVenueModal"')&&str_contains($html,'Level 5'),'Venue has in-page details modal and floor information');
 check(str_contains($html,'name="preferred_venue_id"')&&str_contains($html,'Capacity up to 300'),'Venue selection uses actual configured capacity');
 ob_start();uamResearchFields([]);$html=ob_get_clean();

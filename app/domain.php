@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/venue_booking_policy.php';
 function resolvePolicy(?int $eventId,?int $categoryId): ?array {
  // Category override > event override > platform default. Published versions are immutable.
  return one('SELECT * FROM refund_policy_versions WHERE (category_id=? AND category_id IS NOT NULL) OR (category_id IS NULL AND event_id=? AND event_id IS NOT NULL) OR (category_id IS NULL AND event_id IS NULL) ORDER BY CASE WHEN category_id IS NOT NULL THEN 3 WHEN event_id IS NOT NULL THEN 2 ELSE 1 END DESC, published_at DESC,id DESC LIMIT 1',[$categoryId,$eventId]);
@@ -50,7 +51,8 @@ function inventory(int $sessionId,?int $categoryId=null): array {
 }
 function eventPublishable(int $eventId): bool {
  $e=one('SELECT * FROM events WHERE id=?',[$eventId]);if(!$e||!$e['sales_start']||!$e['sales_end']||strtotime($e['sales_start'])>=strtotime($e['sales_end']))return false;
- return (int)scalar("SELECT COUNT(*) FROM event_sessions s WHERE s.event_id=? AND s.status='scheduled' AND s.capacity>0 AND EXISTS(SELECT 1 FROM ticket_categories c WHERE c.session_id=s.id AND c.status='active')",[$eventId])>0;
+ if(!venueBookingAllowed((int)$e['venue_id']))return false;
+ return (int)scalar("SELECT COUNT(*) FROM event_sessions s WHERE s.event_id=? AND s.venue_id=(SELECT venue_id FROM events WHERE id=s.event_id) AND s.status='scheduled' AND s.capacity>0 AND EXISTS(SELECT 1 FROM ticket_categories c WHERE c.session_id=s.id AND c.status='active')",[$eventId])>0;
 }
 function eventIsOnSale(array $s): bool {
  $now=time();return $s['event_status']==='published' && $s['status']==='scheduled' && strtotime($s['sales_start']??'')<=$now && strtotime($s['sales_end']??'')>=$now && strtotime($s['start_at'])>$now;

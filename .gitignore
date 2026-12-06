@@ -11,3 +11,6 @@
 *.sql.bak
 *.dump
 /backups/
+/storage/development/
+
+/config/development.lock

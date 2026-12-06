@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once dirname(__DIR__).'/app/security_hardening.php';
 
 function staffTaskTransitions(string $status): array {
  return match($status){
@@ -14,8 +15,8 @@ function staffTaskTransitionAllowed(string $current,string $next): bool {
 }
 function staffTaskPostText(string $field,int $max,bool $required=false): string {
  $raw=$_POST[$field]??'';
- must(is_string($raw),'Invalid task '.$field.'.');
- $value=trim($raw);
+ must(is_string($raw)&&strlen($raw)<=$max,'Invalid task '.$field.'.');
+ $value=securityPlainText($raw);
  must((!$required||$value!=='')&&strlen($value)<=$max,'Enter a valid task '.$field.' (maximum '.$max.' characters).');
  return $value;
 }

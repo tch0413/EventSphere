@@ -37,11 +37,12 @@ reject(fn()=>eventStaffingPlan(['staff_types'=>['entrance'],'staff_quantities'=>
 reject(fn()=>eventStaffingPlan(['staff_types'=>['unknown']]),'Invalid staff category','unknown category');
 reject(fn()=>eventStaffingPlan(['staff_types'=>['entrance','booking','finance'],'staff_quantities'=>['entrance'=>100,'booking'=>100,'finance'=>1]]),'Maximum 200','total staff upper limit');
 $draft=eventApplicationDraft(array_replace($valid,['preferred_venue_id'=>'','staff_types'=>['entrance'],'staff_quantities'=>['entrance'=>'0']]));check($draft['title']===$valid['title']&&$draft['preferred_venue_id']===''&&$draft['staff_quantities']['entrance']==='0','draft preservation');
-$venue=['id'=>7,'capacity'=>100,'status'=>'active','parent_id'=>9];$blocked=false;$booked=false;$calls=[];
+$venue=['id'=>7,'name'=>'Mabul','code'=>'MABUL','capacity'=>100,'status'=>'active','parent_id'=>9];$blocked=false;$booked=false;$calls=[];
 function one(string $sql,array $params=[]):?array {global $venue,$blocked,$booked,$calls;$calls[]=[$sql,$params];if(str_contains($sql,'FROM venues'))return $venue;if(str_contains($sql,'venue_blocks'))return $blocked?['id'=>1]:null;if(str_contains($sql,'event_sessions'))return $booked?['id'=>2]:null;throw new RuntimeException('Unexpected SQL');}
 function all(string $sql,array $params=[]):array{return [['id'=>11]];}
 $verify=fn()=>eventApplicationCheckVenue(7,100,'2026-12-01 10:00:00','2026-12-01 12:00:00');
 $verify();check($calls[1][1]===[7,9,11,'2026-12-01 12:00:00','2026-12-01 10:00:00']&&str_contains($calls[2][0],'setup_minutes'),'venue check includes parent/children, setup and teardown');
+$venue['name']='Car Porch';reject($verify,'not available for event booking','non-event venue');$venue['name']='Mabul';
 $venue['capacity']=99;reject($verify,'capacity','undersized venue');$venue['capacity']=100;
 $venue['status']='inactive';reject($verify,'no longer available','inactive venue');$venue['status']='active';
 $blocked=true;reject($verify,'already booked or blocked','venue block');$blocked=false;

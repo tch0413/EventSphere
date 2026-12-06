@@ -1,4 +1,33 @@
 'use strict';
+// Rebuild only the chart vocabulary. Never insert server markup directly into the live DOM.
+function buildSafeAnalyticsSvg(markup) {
+  const ns = 'http://www.w3.org/2000/svg';
+  if (typeof markup !== 'string' || markup.length > 2000000 || /<!DOCTYPE|<!ENTITY/i.test(markup)) throw new Error('Invalid chart');
+  const doc = new DOMParser().parseFromString(markup, 'image/svg+xml');
+  const root = doc.documentElement;
+  const allowed = new Set(['svg','line','text','polygon','polyline','circle','title','rect']);
+  const attrs = new Set(['class','viewBox','role','aria-label','x','y','x1','x2','y1','y2','cx','cy','r','width','height','rx','points','fill','opacity','stroke','stroke-width','stroke-linecap','stroke-linejoin','text-anchor']);
+  if (!root || root.localName !== 'svg' || root.namespaceURI !== ns || doc.getElementsByTagName('parsererror').length) throw new Error('Invalid chart');
+  let count = 0;
+  const copy = (node, depth) => {
+    if (++count > 20000 || depth > 8 || node.namespaceURI !== ns || !allowed.has(node.localName) || (depth > 0 && node.localName === 'svg')) throw new Error('Invalid chart element');
+    const out = document.createElementNS(ns,node.localName);
+    for (const a of node.attributes) {
+      if (a.name === 'xmlns' && a.value === ns && depth === 0) continue;
+      if (a.namespaceURI || !attrs.has(a.name) || /url\s*\(|javascript:|data:/i.test(a.value)) throw new Error('Invalid chart attribute');
+      if ((a.name === 'fill' || a.name === 'stroke') && !/^(none|#[0-9a-f]{3,8})$/i.test(a.value)) throw new Error('Invalid chart color');
+      out.setAttribute(a.name,a.value);
+    }
+    for (const child of node.childNodes) {
+      if (child.nodeType === 1) out.appendChild(copy(child,depth+1));
+      else if (child.nodeType === 3 && ['text','title'].includes(node.localName)) out.appendChild(document.createTextNode(child.nodeValue));
+      else if (child.nodeType !== 3 || child.nodeValue.trim()) throw new Error('Invalid chart content');
+    }
+    return out;
+  };
+  return copy(root,0);
+}
+
 // Confirm actions that already opt into confirmation. No hidden form submissions.
 document.querySelectorAll('form[data-confirm]').forEach(form=>form.addEventListener('submit',event=>{
   if(!window.confirm(form.dataset.confirm))event.preventDefault();
@@ -52,14 +81,14 @@ if(venueModal&&venueDataset){
   const room=key?roomDetails[key]:null;
   if(!room)return;
   byId('venueModalName').textContent=room.name;
-  byId('venueModalLevel').textContent=`Level ${room.level} · Sabah International Convention Centre`;
+  byId('venueModalLevel').textContent=`${room.level_label || 'Level'} ${room.level} · Sabah International Convention Centre`;
   byId('venueModalCategory').textContent=room.category;
   byId('venueModalDescription').textContent=room.description;
   byId('venueModalUses').textContent=room.uses;
-  byId('venueModalLocation').textContent=`Level ${room.level}, SICC`;
-  byId('venueModalCapacity').textContent=Array.isArray(room.estimate)
+  byId('venueModalLocation').textContent=`${room.level_label || 'Level'} ${room.level}, SICC`;
+  byId('venueModalCapacity').textContent=room.capacity_label || (Array.isArray(room.estimate)
     ? `Approx. ${room.estimate[0].toLocaleString()}–${room.estimate[1].toLocaleString()} people`
-    : 'Not estimated (outdoor)';
+    : 'Not estimated (outdoor)');
   const media=byId('venueModalImage');
   media.replaceChildren();
   if(room.image){
@@ -67,6 +96,7 @@ if(venueModal&&venueDataset){
    photo.src=room.image;
    photo.alt=room.name;
    photo.decoding='async';
+   photo.addEventListener('error',()=>{const note=document.createElement('p');note.textContent=room.image_error || 'Image unavailable.';media.replaceChildren(note);},{once:true});
    media.appendChild(photo);
   }else{
    const placeholder=document.createElement('div');
@@ -182,7 +212,7 @@ document.querySelectorAll('[data-analytics-zoom]').forEach(root => {
       if (thisRequest !== serial) return;
       // SVG markup is returned only by the same-origin Admin-only PHP renderer,
       // which escapes every dynamic value before including it in the SVG.
-      plot.innerHTML = data.svg;
+      plot.replaceChildren(buildSafeAnalyticsSvg(data.svg));
       if (total) total.textContent = data.total;
       table.replaceChildren();
       (data.rows || []).forEach(row => {

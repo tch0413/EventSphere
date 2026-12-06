@@ -5,23 +5,33 @@ require_once dirname(__DIR__).'/app/core.php';
 // Execute every minute through Windows Task Scheduler. No real SMTP is required in the prototype.
 function writeOutbox(string $prefix,int $id,string $recipient,string $subject,string $body): void {
  if(cfg('T4Y_EMAIL_FORCE_FAIL')==='1')throw new RuntimeException('Simulated transient mail transport failure');
+ if(realpath(dirname(__DIR__).'/storage')!==realpath(dirname(__DIR__)).DIRECTORY_SEPARATOR.'storage')throw new RuntimeException('Private storage path must not be redirected.');
  $folder=dirname(__DIR__).'/storage/email_outbox';if(!is_dir($folder))mkdir($folder,0700,true);
+ if(realpath($folder)!==realpath(dirname(__DIR__)).DIRECTORY_SEPARATOR.'storage'.DIRECTORY_SEPARATOR.'email_outbox')throw new RuntimeException('Private outbox path must not be redirected.');
+ $body=authOpenMail($recipient,$subject,$body);
  $text="TO: $recipient\nSUBJECT: $subject\n\n$body\n";
  $file=$folder.'/'.$prefix.'_'.$id.'.txt';
+ if(is_link($file) || (file_exists($file) && realpath($file)!==realpath($folder).DIRECTORY_SEPARATOR.basename($file)))throw new RuntimeException('Private delivery file must not be redirected.');
  if(file_put_contents($file,$text,LOCK_EX)===false)throw new RuntimeException('Cannot write private development outbox');
  @chmod($file,0600);
 }
 function deliveryFailure(string $table,array $r,Throwable $error): void {
  $attempts=(int)$r['attempts']+1;$delays=[60,300,900,3600];$next=$attempts>=5?null:date('Y-m-d H:i:s',time()+($delays[$attempts-1]??3600));
  if($table==='notifications'){
-  q('UPDATE notifications SET attempts=?,email_status=?,next_attempt_at=?,last_error=? WHERE id=?',[$attempts,$attempts>=5?'permanent':'failed',$next,mbSafe($error->getMessage(),200),$r['id']]);
+  q('UPDATE notifications SET attempts=?,email_status=?,next_attempt_at=?,last_error=? WHERE id=?',[$attempts,$attempts>=5?'permanent':'failed',$next,'Local delivery failed; review private transport configuration.',$r['id']]);
   if($attempts>=5 && $r['subject']!=='Email delivery permanently failed'){
    foreach(all("SELECT u.id FROM users u JOIN user_roles r ON r.user_id=u.id AND r.role='admin' WHERE u.status='active'") as $admin)
     notify((int)$admin['id'],'Email delivery permanently failed','Notification #'.$r['id'].' exhausted 4 retry intervals. Review the Admin delivery monitor.');
   }
- }else q('UPDATE external_mail SET attempts=?,status=?,next_attempt_at=?,last_error=? WHERE id=?',[$attempts,$attempts>=5?'failed':'queued',$next,$error->getMessage(),$r['id']]);
+ }else q('UPDATE external_mail SET attempts=?,status=?,next_attempt_at=?,last_error=? WHERE id=?',[$attempts,$attempts>=5?'failed':'queued',$next,'Local delivery failed; review private transport configuration.',$r['id']]);
 }
 try {
+ if (($_SERVER['argv'][1] ?? '') === '--check-local-operational') {
+  if (!localWorkerInvocation()) throw new RuntimeException('Invalid operational worker invocation.');
+  $identity=one('SELECT DATABASE() AS db_name, CURRENT_USER() AS db_account');
+  echo 'PASS: Local worker connected to '.$identity['db_name'].' as '.$identity['db_account']."; no job writes performed.\n";
+  exit(0);
+ }
  $expired=q("UPDATE booking_orders SET status='expired' WHERE status IN ('pending','failed') AND hold_expires_at<=NOW()")->rowCount();
  $n=0;
  foreach(all("SELECT n.*,u.email FROM notifications n JOIN users u ON u.id=n.user_id WHERE n.email_status IN ('queued','failed') AND n.next_attempt_at<=NOW() AND n.attempts<5 ORDER BY n.id LIMIT 200") as $r){
@@ -39,4 +49,4 @@ try {
   if(!(int)scalar('SELECT COUNT(*) FROM notifications WHERE user_id=? AND subject=?',[$r['user_id'],$subject]))notify((int)$r['user_id'],$subject,'Your SICC event session begins at '.$r['start_at'].' MYT. Check your e-tickets.');
  }
  echo 'Expired holds '.$expired.', outbox deliveries '.$n.', reminders checked '.count($reminders)."\n";
-} catch(Throwable $e){fwrite(STDERR,'Background job error: '.$e->getMessage()."\n");exit(1);}
+} catch(Throwable $e){fwrite(STDERR,"Background job failed. Review private transport/database configuration.\n");exit(1);}

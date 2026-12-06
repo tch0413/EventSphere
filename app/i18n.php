@@ -1,5 +1,8 @@
 <?php
 declare(strict_types=1);
+require_once dirname(__DIR__).'/config.php';
+require_once __DIR__.'/uam_i18n.php';
+require_once __DIR__.'/uam_phase02_i18n.php';
 function localeCode(): string {
  $supported=['en','ms','zh-CN','zh-TW'];
  $choice=$_GET['lang']??null;
@@ -12,6 +15,47 @@ function localeName(?string $code=null): string {
  return $names[$code??localeCode()]??'English';
 }
 function tr(string $label): string {
+ // VEN page titles and shared navigation use tr(), while their page bodies use scoped dictionaries.
+ $venueTitles=[
+  'Event booking'=>['ms'=>'Tempahan acara','zh-CN'=>'活动预订','zh-TW'=>'活動預訂'],
+  'Requestable'=>['ms'=>'Boleh dimohon','zh-CN'=>'可申请','zh-TW'=>'可申請'],
+  'Not requestable'=>['ms'=>'Tidak boleh dimohon','zh-CN'=>'不可申请','zh-TW'=>'不可申請'],
+  'Directory only · Not requestable'=>['ms'=>'Direktori sahaja · Tidak boleh dimohon','zh-CN'=>'仅供查阅 · 不可申请','zh-TW'=>'僅供查閱 · 不可申請'],
+  'This space is not available for event booking. Choose another event venue.'=>['ms'=>'Ruang ini tidak boleh ditempah untuk acara. Pilih tempat acara lain.','zh-CN'=>'此空间不可用于活动预订。请选择其他活动场地。','zh-TW'=>'此空間不可用於活動預訂。請選擇其他活動場地。'],
+  'Venue directory'=>['ms'=>'Direktori tempat','zh-CN'=>'场地目录','zh-TW'=>'場地目錄'],
+  'Venue availability'=>['ms'=>'Ketersediaan tempat','zh-CN'=>'场地可用时段','zh-TW'=>'場地可用時段'],
+  'Venue layouts'=>['ms'=>'Susun atur tempat','zh-CN'=>'场地布局','zh-TW'=>'場地佈局'],
+  'Add venue'=>['ms'=>'Tambah tempat','zh-CN'=>'添加场地','zh-TW'=>'新增場地'],
+  'Edit venue'=>['ms'=>'Edit tempat','zh-CN'=>'编辑场地','zh-TW'=>'編輯場地'],
+  'Venue mismatch — contact the event administrator.'=>['ms'=>'Tempat tidak sepadan — hubungi pentadbir acara.','zh-CN'=>'场地不匹配，请联系活动管理员。','zh-TW'=>'場地不符，請聯絡活動管理員。'],
+  'Session not found. Return to the session list.'=>['ms'=>'Sesi tidak ditemui. Kembali ke senarai sesi.','zh-CN'=>'未找到场次，请返回场次列表。','zh-TW'=>'找不到場次，請返回場次清單。'],
+  'This event is inactive. Return to the session list.'=>['ms'=>'Acara ini tidak aktif. Kembali ke senarai sesi.','zh-CN'=>'此活动未启用，请返回场次列表。','zh-TW'=>'此活動未啟用，請返回場次清單。'],
+  'Use the venue assigned to the event. Contact the event administrator if it needs to change.'=>['ms'=>'Gunakan tempat yang ditetapkan untuk acara. Hubungi pentadbir acara jika tempat perlu diubah.','zh-CN'=>'请使用该活动指定的场地。如需更改，请联系活动管理员。','zh-TW'=>'請使用該活動指定的場地。如需更改，請聯絡活動管理員。'],
+ ];
+ if(isset($venueTitles[$label][localeCode()]))return $venueTitles[$label][localeCode()];
+ $phase02=uamPhase02Translation($label,localeCode());if($phase02!==null)return $phase02;
+ $uam=uamTranslation($label,localeCode());if($uam!==null)return $uam;
+ // Exact legacy keys remain accepted; only these display labels are rebranded.
+ $brandAliases=[
+  'Tickets4You · SICC-only events'=>'{app} · SICC-only events',
+  'MY TICKETS4YOU'=>'My {app}',
+  'WELCOME TO TICKETS4YOU'=>'Welcome to {app}',
+  'Welcome to Tickets4You'=>'Welcome to {app}',
+  'New to Tickets4You?'=>'New to {app}?',
+  'Tickets4You login portal'=>'{app} login portal',
+  'Sign in to your Tickets4You account.'=>'Sign in to your {app} account.',
+ ];
+ $label=$brandAliases[$label]??$label;
+ $brandLabels=[
+  '{app} · SICC-only events'=>['en'=>'{app} · SICC-only events','ms'=>'{app} · Acara SICC sahaja','zh-CN'=>'{app} · 仅限 SICC 活动','zh-TW'=>'{app} · 僅限 SICC 活動'],
+  'My {app}'=>['en'=>'My {app}','ms'=>'{app} Saya','zh-CN'=>'我的 {app}','zh-TW'=>'我的 {app}'],
+  'Welcome to {app}'=>['en'=>'Welcome to {app}','ms'=>'Selamat datang ke {app}','zh-CN'=>'欢迎使用 {app}','zh-TW'=>'歡迎使用 {app}'],
+  'New to {app}?'=>['en'=>'New to {app}?','ms'=>'Baharu di {app}?','zh-CN'=>'初次使用 {app}？','zh-TW'=>'首次使用 {app}？'],
+  '{app} login portal'=>['en'=>'{app} login portal','ms'=>'Portal log masuk {app}','zh-CN'=>'{app} 登录入口','zh-TW'=>'{app} 登入入口'],
+  'Sign in to your {app} account.'=>['en'=>'Sign in to your {app} account.','ms'=>'Log masuk ke akaun {app} anda.','zh-CN'=>'登录您的 {app} 账户。','zh-TW'=>'登入您的 {app} 帳戶。'],
+  '{app} homepage'=>['en'=>'{app} homepage','ms'=>'Laman utama {app}','zh-CN'=>'{app} 主页','zh-TW'=>'{app} 首頁'],
+ ];
+ if(isset($brandLabels[$label]))return str_replace('{app}',APP_NAME,$brandLabels[$label][localeCode()]);
  $dict=[
   'Staff Task Management'=>['ms'=>'Pengurusan Tugasan Kakitangan','zh-CN'=>'员工任务管理','zh-TW'=>'員工任務管理'],
   'Staff tasks'=>['ms'=>'Tugasan kakitangan','zh-CN'=>'员工任务','zh-TW'=>'員工任務'],
@@ -341,7 +385,6 @@ function tr(string $label): string {
   'Choose valid dates (maximum 730 days).'=>['ms'=>'Pilih tarikh sah (maksimum 730 hari).','zh-CN'=>'请选择有效日期（最多 730 天）。','zh-TW'=>'請選擇有效日期（最多 730 天）。'],
   'Unknown chart.'=>['ms'=>'Graf tidak dikenali.','zh-CN'=>'未知图表。','zh-TW'=>'未知圖表。'],
   'No records yet.'=>['ms'=>'Belum ada rekod.','zh-CN'=>'暂无记录。','zh-TW'=>'暫無紀錄。'],
-  'Tickets4You · SICC-only events'=>['ms'=>'Tickets4You · Acara SICC sahaja','zh-CN'=>'Tickets4You · 仅限 SICC 活动','zh-TW'=>'Tickets4You · 僅限 SICC 活動'],
   'Academic prototype · Simulated payments · Not an official SICC service'=>['ms'=>'Prototaip akademik · Pembayaran simulasi · Bukan perkhidmatan rasmi SICC','zh-CN'=>'学术原型 · 模拟付款 · 非 SICC 官方服务','zh-TW'=>'學術原型 · 模擬付款 · 非 SICC 官方服務'],
   'Save'=>['ms'=>'Simpan','zh-CN'=>'保存','zh-TW'=>'儲存'],
   'Add'=>['ms'=>'Tambah','zh-CN'=>'添加','zh-TW'=>'新增'],
@@ -444,7 +487,6 @@ function tr(string $label): string {
   'Customer menu'=>['ms'=>'Menu pelanggan','zh-CN'=>'客户菜单','zh-TW'=>'客戶選單'],
   'Customer navigation'=>['ms'=>'Navigasi pelanggan','zh-CN'=>'客户导航','zh-TW'=>'客戶導覽'],
   'Customer account'=>['ms'=>'Akaun pelanggan','zh-CN'=>'客户账户','zh-TW'=>'客戶帳戶'],
-  'MY TICKETS4YOU'=>['ms'=>'TICKETS4YOU SAYA','zh-CN'=>'我的 TICKETS4YOU','zh-TW'=>'我的 TICKETS4YOU'],
   'CUSTOMER SPACE'=>['ms'=>'RUANG PELANGGAN','zh-CN'=>'客户空间','zh-TW'=>'客戶空間'],
   'MAIN MENU'=>['ms'=>'MENU UTAMA','zh-CN'=>'主菜单','zh-TW'=>'主選單'],
   'MY EXPERIENCE'=>['ms'=>'PENGALAMAN SAYA','zh-CN'=>'我的体验','zh-TW'=>'我的體驗'],
@@ -558,7 +600,6 @@ function tr(string $label): string {
   'Forgot password?'=>['ms'=>'Lupa kata laluan?','zh-CN'=>'忘记密码？','zh-TW'=>'忘記密碼？'],
   'How would you like to sign in?'=>['ms'=>'Bagaimana anda mahu log masuk?','zh-CN'=>'您想如何登录？','zh-TW'=>'您想如何登入？'],
   'Choose the portal that matches your account.'=>['ms'=>'Pilih portal yang sepadan dengan akaun anda.','zh-CN'=>'选择与您的账户对应的登录入口。','zh-TW'=>'選擇與您的帳戶對應的登入入口。'],
-  'WELCOME TO TICKETS4YOU'=>['ms'=>'SELAMAT DATANG KE TICKETS4YOU','zh-CN'=>'欢迎使用 TICKETS4YOU','zh-TW'=>'歡迎使用 TICKETS4YOU'],
   'SECURE ACCOUNT ACCESS'=>['ms'=>'AKSES AKAUN SELAMAT','zh-CN'=>'安全账户访问','zh-TW'=>'安全帳戶存取'],
   'Customer'=>['ms'=>'Pelanggan','zh-CN'=>'客户','zh-TW'=>'客戶'],
   'Organiser'=>['ms'=>'Penganjur','zh-CN'=>'主办方','zh-TW'=>'主辦方'],
@@ -587,7 +628,6 @@ function tr(string $label): string {
   'You are already signed in.'=>['ms'=>'Anda telah log masuk.','zh-CN'=>'您已登录。','zh-TW'=>'您已登入。'],
   'Go to dashboard'=>['ms'=>'Pergi ke papan pemuka','zh-CN'=>'前往仪表板','zh-TW'=>'前往儀表板'],
   'Your access is limited to your authorised role.'=>['ms'=>'Akses anda terhad kepada peranan yang dibenarkan.','zh-CN'=>'您的权限限于已授权角色。','zh-TW'=>'您的權限限於已授權角色。'],
-  'New to Tickets4You?'=>['ms'=>'Baharu di Tickets4You?','zh-CN'=>'初次使用 Tickets4You？','zh-TW'=>'首次使用 Tickets4You？'],
   'Organiser access is granted after approval.'=>['ms'=>'Akses penganjur diberikan selepas kelulusan.','zh-CN'=>'主办方权限须经审批。','zh-TW'=>'主辦方權限須經審批。'],
   'Use the Staff ID issued by an administrator.'=>['ms'=>'Gunakan ID Kakitangan yang diberikan pentadbir.','zh-CN'=>'请使用管理员发放的员工编号。','zh-TW'=>'請使用管理員發放的員工編號。'],
   'Restricted to authorised administrators.'=>['ms'=>'Terhad kepada pentadbir yang dibenarkan.','zh-CN'=>'仅供获授权管理员使用。','zh-TW'=>'僅供已授權管理員使用。'],

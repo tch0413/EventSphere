@@ -63,7 +63,7 @@ function adminWorkspaceActive(?array $u,string $page): bool {
 function adminSidebar(string $page): void {
  $sections=adminTaskGroups();
  $current=$page==='dashboard'?adminDashboardTab():adminTaskCurrent($page);
- $parents=['create'=>'list','layout_form'=>'layouts','block_form'=>'blocks','details'=>'list','status'=>'list','translations'=>'list','sessions'=>'list','detail'=>'list','order_tickets'=>'tickets','order_payments'=>'payments','manage'=>'list','decision'=>'refunds','template'=>'list','publish'=>'list','promo_create'=>'promotions','bundle_create'=>'bundles','ticket_refund'=>'refunds'];
+ $parents=['create'=>'list','layout_form'=>'layouts','block_form'=>'blocks','details'=>'list','status'=>'list','translations'=>'list','sessions'=>'list','detail'=>'list','order_tickets'=>'tickets','order_payments'=>'payments','manage'=>'list','decision'=>'refunds','template'=>'list','publish'=>'list','promo_create'=>'promotions','promo_edit'=>'promotions','bundle_create'=>'bundles','ticket_refund'=>'refunds'];
  // 'create' is a first-class staff task, so don't map it to list on that route.
  $activeTask=($page==='uam'&&$current==='create')?'create':($parents[$current]??$current);
  echo '<div class="customer-mobile-menu"><button class="btn btn-outline-primary" type="button" data-bs-toggle="collapse" data-bs-target="#adminSidebar" aria-controls="adminSidebar" aria-expanded="false">☰ '.e(tr('Admin navigation')).'</button></div>';
@@ -135,7 +135,7 @@ function layoutTop(string $title): void {
   if(!$customerShell){echo topNavLink('home','Explore events',$page);echo topNavLink('floor','Floor directory',$page);}
   if($u){
    if(!$customerShell){echo topNavLink('dashboard','Dashboard',$page);echo navDropdown('My space',['booking'=>'Bookings','support'=>'Support','notifications'=>'Notices','rewards'=>'Rewards','account'=>'Account'],$page,'spaceNavigation');}
-   if(!$customerShell&&hasRole('organiser'))echo navDropdown('Management',['events'=>'Event requests','venue'=>'Venues','session'=>'Sessions','category'=>'Categories'],$page,'managementNavigation');
+   if(!$customerShell&&hasRole('organiser'))echo navDropdown('Management',['events'=>'Event requests','venue'=>'Venues','session'=>'Sessions','category'=>'Categories','rewards'=>'Promotional campaigns'],$page,'managementNavigation');
    if(!$customerShell&&hasRole('staff'))echo topNavLink('staff_tasks','My tasks',$page).topNavLink('checkin','Check-in',$page);
    if(function_exists('eventCategoryAccess')&&eventCategoryAccess($u))echo topNavLink('event_category','Event categories',$page);
   }else echo '<a class="nav-link d-sm-none" href="'.e(url('login')).'">'.e(tr('Sign in')).'</a><a class="nav-link" href="'.e(url('register')).'">'.e(tr('Get started')).'</a>';
@@ -166,7 +166,7 @@ function choices(string $key,string $label,array $options,mixed $current=null): 
  echo '<div class="mb-3"><label class="form-label" for="f_'.e($key).'">'.e(tr($label)).'</label><select class="form-select" id="f_'.e($key).'" name="'.e($key).'">';
  foreach($options as $id=>$name)echo '<option value="'.e($id).'" '.((string)$current===(string)$id?'selected':'').'>'.e(tr((string)$name)).'</option>'; echo '</select></div>';
 }
-function startForm(string $action,array $hidden=[]): void {$compact=adminTaskEnabled()&&in_array($action,['create_venue','update_venue','create_layout','update_layout','block','session_create','session_update','category_create','category_update','shift_create','shift_update','staff_create','staff_task_create','staff_task_update','promo_create','policy_publish','event_update'],true);echo '<form method="post"'.($compact?' class="admin-compact-form"':'').'>'.csrfInput().'<input type="hidden" name="action" value="'.e($action).'">';foreach($hidden as $k=>$v)echo '<input type="hidden" name="'.e($k).'" value="'.e($v).'">';}
+function startForm(string $action,array $hidden=[]): void {$compact=adminTaskEnabled()&&in_array($action,['create_venue','update_venue','create_layout','update_layout','block','session_create','session_update','category_create','category_update','shift_create','shift_update','staff_create','staff_task_create','staff_task_update','promo_create','promo_update','policy_publish','event_update'],true);echo '<form method="post"'.($compact?' class="admin-compact-form"':'').'>'.csrfInput().'<input type="hidden" name="action" value="'.e($action).'">';foreach($hidden as $k=>$v)echo '<input type="hidden" name="'.e($k).'" value="'.e($v).'">';}
 function endForm(string $label='Save'): void {echo '<button class="btn btn-primary">'.e(tr($label)).'</button></form>';}
 function tbl(array $headers,array $rows): void {
  echo '<div class="table-responsive"><table class="table table-hover align-middle"><thead><tr>';

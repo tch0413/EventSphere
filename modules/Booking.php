@@ -12,7 +12,46 @@ function proportionalDiscounts(array $prices,int $discount): array {
  foreach(array_keys($remainders) as $i){if($remaining--<=0)break;$result[$i]++;}
  ksort($result);return array_values($result);
 }
-function promoByCode(string $code,int $eventId,int $subtotal): array {
+function bookingPromotionDiscountCents(array $promotion,int $eligibleSpend): int {
+ must($eligibleSpend>0,'Promotions require an eligible paid ticket subtotal.');
+ must(cents($promotion['minimum_spend']??'0')<=$eligibleSpend,'Promotion minimum spend not met.');
+ if($promotion['type']==='percentage'){
+  $percent=(float)$promotion['value'];
+  must($percent>=1&&$percent<=10,'Campaign percentage is outside the permitted 1–10% range.');
+  if(($promotion['campaign_category']??'')==='creator')must($percent>=3&&$percent<=5,'Creator campaign percentage is outside the permitted 3–5% range.');
+  $discount=(int)round($eligibleSpend*$percent/100,0,PHP_ROUND_HALF_UP);
+ }else{
+  must($promotion['type']==='fixed','Invalid campaign discount type.');
+  $discount=cents($promotion['value']);
+ }
+ if(($promotion['maximum_discount']??null)!==null)$discount=min($discount,cents($promotion['maximum_discount']));
+ return min($eligibleSpend,max(0,$discount));
+}
+function bookingEventCategoryId(int $eventId): ?int {
+ $id=scalar('SELECT ec.id FROM events e JOIN event_categories ec ON LOWER(TRIM(ec.name))=LOWER(TRIM(e.category_tag)) WHERE e.id=? LIMIT 1',[$eventId]);
+ return $id===false||$id===null?null:(int)$id;
+}
+function bookingAutomaticPromotion(int $eventId,?int $eventCategoryId,int $paidSubtotal,int $userId): array {
+ if(!function_exists('promotionSchemaReady')||!promotionSchemaReady()||$paidSubtotal<=0)return [null,0];
+ $rows=all("SELECT * FROM promotions WHERE active=1 AND application_mode='automatic' AND starts_at<=NOW() AND ends_at>NOW() AND (event_id IS NULL OR event_id=?) AND (event_category_id IS NULL OR event_category_id=?) ORDER BY id",[$eventId,$eventCategoryId]);
+ $best=null;$bestDiscount=0;
+ foreach($rows as $promotion){
+  if(!promotionRulesEligible($promotion,$eventId,$eventCategoryId,$paidSubtotal,time()))continue;
+  if(!promotionUsesAvailable($promotion,$userId))continue;
+  $discount=bookingPromotionDiscountCents($promotion,$paidSubtotal);
+  if($discount>$bestDiscount){$best=$promotion;$bestDiscount=$discount;}
+ }
+ return [$best,$bestDiscount];
+}
+function promoByCode(string $code,int $eventId,int $subtotal,?int $userId=null,?int $eventCategoryId=null): array {
+ if(function_exists('promotionSchemaReady')&&promotionSchemaReady()){
+  must($userId!==null,'Customer identity is required for promotion validation.');
+  $digest=promotionCodeHash($code);
+  $p=one("SELECT * FROM promotions WHERE code_hash=? AND active=1 AND starts_at<=NOW() AND ends_at>NOW() AND (event_id IS NULL OR event_id=?) AND (event_category_id IS NULL OR event_category_id=?)",[$digest,$eventId,$eventCategoryId]);
+  must((bool)$p&&promotionRulesEligible($p,$eventId,$eventCategoryId,$subtotal,time(),true),'Promo not found, expired or ineligible.');
+  must(promotionUsesAvailable($p,$userId),'Promotion redemption limit reached.');
+  return [$p,bookingPromotionDiscountCents($p,$subtotal)];
+ }
  $digest=hash_hmac('sha256',strtoupper(trim($code)),secret());
  $p=one("SELECT * FROM promotions WHERE code_hash=? AND active=1 AND starts_at<=NOW() AND ends_at>NOW() AND (event_id IS NULL OR event_id=?)",[$digest,$eventId]);
  must((bool)$p,'Promo not found, expired or ineligible.');
@@ -112,19 +151,27 @@ function bookingHandle(): void {
    must(($bundleId?1:0)+($promoCode!==''?1:0)+($points>0?1:0)<=1,'Only one discount type (bundle, promo or points) may apply.');
    $bundle=null;if($bundleId){$bundle=one('SELECT * FROM bundle_offers WHERE id=? AND session_id=? AND active=1',[$bundleId,$sessionId]);must((bool)$bundle,'Bundle unavailable.');$quantities=[];foreach(all('SELECT category_id,qty FROM bundle_components WHERE bundle_id=?',[$bundleId]) as $component)$quantities[(int)$component['category_id']]=(int)$component['qty'];}
    $totalQty=array_sum($quantities);must($totalQty>=1&&$totalQty<=(int)$info['max_per_order'],'Quantity must be 1–'.$info['max_per_order'].' across all categories and bundle components.');
-   ksort($quantities);$cats=[];$subtotal=0;$fee=0;
+   ksort($quantities);$cats=[];$subtotal=0;$paidSubtotal=0;$fee=0;
    foreach($quantities as $id=>$qty){
     $c=one("SELECT * FROM ticket_categories WHERE id=? AND session_id=? AND status='active' FOR UPDATE",[$id,$sessionId]);
     must((bool)$c && $c['type']!=='complimentary','Ticket category unavailable for public checkout.');
     must($qty<=inventory($sessionId,$id)['available'],'Not enough tickets available in category '.$c['name'].'.');
-    $cats[$id]=$c;$subtotal+=cents($c['price'])*$qty;
+    $cats[$id]=$c;$subtotal+=cents($c['price'])*$qty;if($c['type']==='paid')$paidSubtotal+=cents($c['price'])*$qty;
     if($c['type']==='paid')$fee+=cents($info['fee_per_ticket'])*$qty;
    }
    must($totalQty<=inventory($sessionId)['available'],'Session has insufficient available tickets.');
    $discount=0;$discountSource=null;$discountRef=null;
    if($bundle){$price=cents($bundle['price']);must($price<=$subtotal,'Bundle price cannot exceed regular category subtotal.');$discount=$subtotal-$price;$discountSource='bundle';$discountRef=$bundleId;}
-   elseif($promoCode!==''){$pr=promoByCode($promoCode,(int)$info['event_id'],$subtotal);$discount=$pr[1];$discountSource='promo';$discountRef=(int)$pr[0]['id'];}
+   elseif($promoCode!==''){
+    $eventCategoryId=function_exists('promotionSchemaReady')&&promotionSchemaReady()?bookingEventCategoryId((int)$info['event_id']):null;
+    $pr=promoByCode($promoCode,(int)$info['event_id'],$paidSubtotal,(int)$u['id'],$eventCategoryId);$discount=$pr[1];$discountSource='promo';$discountRef=(int)$pr[0]['id'];
+   }
    elseif($points>0){$program=one('SELECT * FROM reward_programs WHERE active=1 ORDER BY id LIMIT 1');must((bool)$program,'Rewards not enabled');must(rewardsBalance((int)$u['id'])>=$points,'Insufficient loyalty points.');$discount=min($subtotal,(int)round($points*(float)$program['redeem_myr_per_point']*100,0,PHP_ROUND_HALF_UP));must($discount>0,'Points do not produce a discount.');$discountSource='points';$discountRef=$points;}
+   else{
+    $eventCategoryId=function_exists('promotionSchemaReady')&&promotionSchemaReady()?bookingEventCategoryId((int)$info['event_id']):null;
+    [$automatic,$automaticDiscount]=bookingAutomaticPromotion((int)$info['event_id'],$eventCategoryId,$paidSubtotal,(int)$u['id']);
+    if($automatic){$discount=$automaticDiscount;$discountSource='promo';$discountRef=(int)$automatic['id'];}
+   }
    $total=$subtotal-$discount+$fee;
    $ref='T4Y-'.date('ymd').'-'.strtoupper(substr(token(6),0,10));
    q('INSERT INTO booking_orders(booking_ref,user_id,session_id,subtotal,discount_total,fee_total,grand_total,discount_source,discount_ref,hold_expires_at) VALUES(?,?,?,?,?,?,?,?,?,DATE_ADD(NOW(),INTERVAL ? MINUTE))',[$ref,$u['id'],$sessionId,myr($subtotal),myr($discount),myr($fee),myr($total),$discountSource,$discountRef,(int)$info['hold_minutes']]);
@@ -188,14 +235,20 @@ function bookingHandle(): void {
    if($state==='failed'){q("UPDATE booking_orders SET status='failed' WHERE id=?",[$orderId]);audit('payment_failed','booking_orders',$orderId);return 'Simulated payment failed; retry before original hold deadline.';}
    // Lock purchaser and any promotion to serialize reward entitlement and redemption checks.
    one('SELECT id FROM users WHERE id=? FOR UPDATE',[$u['id']]);
+   $items=all('SELECT bi.*,c.type FROM booking_items bi JOIN ticket_categories c ON c.id=bi.category_id WHERE bi.order_id=? ORDER BY bi.id',[$orderId]);
+   $paidSubtotal=0;foreach($items as $item)if($item['type']==='paid')$paidSubtotal+=cents($item['unit_price'])*(int)$item['qty'];
+   $eventCategoryId=function_exists('promotionSchemaReady')&&promotionSchemaReady()?bookingEventCategoryId((int)$s['event_id']):null;
    if($o['discount_source']==='points'){
     $redeemed=(int)$o['discount_ref'];must(rewardsBalance((int)$u['id'])>=$redeemed,'Insufficient loyalty points at payment time.');
    }elseif($o['discount_source']==='promo'){
     $promo=one('SELECT * FROM promotions WHERE id=? FOR UPDATE',[$o['discount_ref']]);
-    must((bool)$promo && $promo['active'] && strtotime($promo['starts_at'])<=time() && strtotime($promo['ends_at'])>time(),'Promo no longer valid at payment confirmation.');
-    must((int)scalar('SELECT COUNT(*) FROM promo_redemptions WHERE promotion_id=?',[$promo['id']])<(int)$promo['max_uses'],'Promo redemptions exhausted at confirmation.');
+    must((bool)$promo&&$promo['active']&&strtotime($promo['starts_at'])<=time()&&strtotime($promo['ends_at'])>time(),'Promo no longer valid at payment confirmation.');
+    if(function_exists('promotionSchemaReady')&&promotionSchemaReady()){
+     must(promotionRulesEligible($promo,(int)$s['event_id'],$eventCategoryId,$paidSubtotal,time()),'Promotion eligibility changed before payment confirmation.');
+     must(promotionUsesAvailable($promo,(int)$u['id']),'Promotion redemption limit reached at confirmation.');
+     must(bookingPromotionDiscountCents($promo,$paidSubtotal)===cents($o['discount_total']),'Promotion value changed after reservation. Create a new booking.');
+    }else must((int)scalar('SELECT COUNT(*) FROM promo_redemptions WHERE promotion_id=?',[$promo['id']])<(int)$promo['max_uses'],'Promo redemptions exhausted at confirmation.');
    }
-   $items=all('SELECT bi.*,c.type FROM booking_items bi JOIN ticket_categories c ON c.id=bi.category_id WHERE bi.order_id=? ORDER BY bi.id',[$orderId]);
    $prices=[];$units=[];
    foreach($items as $item)for($i=0;$i<(int)$item['qty'];$i++){$prices[]=cents($item['unit_price']);$units[]=$item;}
    $discounts=proportionalDiscounts($prices,cents($o['discount_total']));
@@ -271,8 +324,9 @@ function bookingView(): void {
    foreach($cats as $c){$available=inventory((int)$s['id'],(int)$c['id'])['available'];echo '<tr><td>'.e($c['name']).'<div class="small text-muted">'.e($c['eligibility']).'</div></td><td>'.e($c['type']).'</td><td>'.money($c['price']).'</td><td>'.($available?e($available):'<span class="badge text-bg-secondary">Sold out</span>').'</td>';if($canReserve)echo '<td><input aria-label="Quantity '.e($c['name']).'" class="form-control" type="number" name="qty['.e($c['id']).']" min="0" max="'.min(100,(int)$ev['max_per_order'],$available).'" value="0" style="max-width:90px"'.(!$available?' readonly':'').'></td>';echo '</tr>';}
    echo '</tbody></table></div>';
    if($canReserve){
-    echo '<p class="small text-muted">Choose at most one: promo code, loyalty points, or a same-session bundle offer. Only confirmed payments issue tickets.</p>';
-    field('promo_code','Optional promo code');field('redeem_points','Optional loyalty points to redeem','number',0,'min="0"');
+    echo '<p class="small text-muted">Enter a manual promo code, or leave it blank to apply the best eligible automatic campaign. Promo codes apply only to paid tickets. Choose at most one discount: promotion, loyalty points, or bundle.</p>';
+    field('promo_code','Optional promo code');
+    field('redeem_points','Optional loyalty points to redeem','number',0,'min="0"');
     $bundles=all('SELECT id,name,price FROM bundle_offers WHERE session_id=? AND active=1',[$s['id']]);
     choices('bundle_id','Optional bundle offer',['0'=>'None (use category quantities)']+array_column(array_map(fn($b)=>['id'=>$b['id'],'label'=>$b['name'].' · '.money($b['price'])],$bundles),'label','id'));
     endForm('Reserve selected tickets');

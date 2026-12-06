@@ -313,3 +313,12 @@ a{color:#254d6d}a:hover{color:#142f4c}button,a,input,select,textarea{touch-actio
 .footer-inner>div{min-width:0}.footer-line{overflow-wrap:anywhere}
 @media(max-width:575px){.brand-lockup{max-width:100%;gap:7px}.brand-divider,.brand-subtitle{display:none}.brand-monogram{font-size:1.2rem}.footer-inner strong{letter-spacing:-.035em}}
 @media(min-width:576px) and (max-width:767px){.brand-subtitle small{max-width:110px;white-space:normal}}
+
+/* Promotional campaign management */
+.promotion-preview{display:grid;gap:5px;padding:19px 22px;border:1px solid #e6d5b2;border-radius:14px;background:linear-gradient(115deg,#fffaf0,#fff);box-shadow:0 6px 20px rgba(100,75,35,.06)}
+.promotion-preview-kicker{font-size:.64rem;letter-spacing:.15em;font-weight:800;color:#9a7138}
+.promotion-preview strong{font-family:'Manrope',sans-serif;font-size:1.15rem;color:#17283d}
+.promotion-preview [data-promotion-preview-discount]{font-weight:800;color:#725426}
+.promotion-preview small{color:#647188}
+.promotion-filters{padding:14px;border:1px solid var(--line);border-radius:13px;background:#fff}
+@media(max-width:575px){.promotion-preview{padding:16px}.promotion-filters .btn{flex:1}}

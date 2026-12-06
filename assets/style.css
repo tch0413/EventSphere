@@ -72,8 +72,7 @@ a{color:#254d6d}a:hover{color:#142f4c}button,a,input,select,textarea{touch-actio
 /* Public homepage only */
 .main-shell-home{max-width:none!important;width:100%;padding:0 0 64px}
 .sicc-home-hero{position:relative;isolation:isolate;display:flex;align-items:center;min-height:clamp(470px,57vw,650px);padding:76px max(24px,calc((100vw - 1140px)/2 + 12px));overflow:hidden;background:#101e32;color:#fff}
-.sicc-home-hero__image{position:absolute;z-index:-2;inset:0;background:linear-gradient(110deg,#172b43 0%,#263d55 53%,#53606c 100%)}
-.sicc-home-hero__image:before{content:"";position:absolute;inset:0 0 0 43%;opacity:.4;background:repeating-linear-gradient(90deg,transparent 0 54px,rgba(239,217,169,.16) 55px 56px),linear-gradient(180deg,transparent 0 62%,rgba(7,18,32,.65) 63% 64%,transparent 65%),linear-gradient(135deg,transparent 0 54%,rgba(215,180,116,.22) 54.2% 54.5%,transparent 54.7%)}
+.sicc-home-hero__image{position:absolute;z-index:-2;inset:0;background:#101e32 url("images/sicc-hero.jpg") center 48%/cover no-repeat}
 .sicc-home-hero:after{content:"";position:absolute;z-index:-1;inset:0;background:linear-gradient(90deg,rgba(16,30,50,.97) 0%,rgba(16,30,50,.89) 42%,rgba(16,30,50,.52) 72%,rgba(16,30,50,.44) 100%)}
 .sicc-home-hero__copy{width:min(720px,100%);animation:sicc-home-enter .7s ease-out both}
 .sicc-home-hero__eyebrow{margin:0 0 19px;color:#efd9a9;font-size:.73rem;font-weight:800;letter-spacing:.18em}
@@ -82,7 +81,6 @@ a{color:#254d6d}a:hover{color:#142f4c}button,a,input,select,textarea{touch-actio
 .sicc-home-hero__description{max-width:570px;margin:0 0 31px;color:#e3e8ee;font-size:1.02rem;line-height:1.75}
 .sicc-home-hero__button,.sicc-about__button{display:inline-flex;align-items:center;justify-content:center;gap:12px;background:#d6ad60;border:1px solid #d6ad60;color:#101e32;font-weight:800;padding:13px 22px}
 .sicc-home-hero__button:hover,.sicc-about__button:hover{background:#efd9a9;border-color:#efd9a9;color:#101e32}
-.sicc-home-hero__asset-note{position:absolute;z-index:1;right:max(24px,calc((100vw - 1140px)/2 + 12px));bottom:24px;padding:7px 10px;border:1px solid rgba(255,255,255,.28);border-radius:7px;background:rgba(16,30,50,.82);color:#f3f5f7;font-size:.66rem;font-weight:700;letter-spacing:.035em}
 .sicc-home-content{width:min(1140px,100%);margin:0 auto;padding:0 12px}
 .sicc-upcoming{padding-top:76px;scroll-margin-top:28px}
 .sicc-section-heading{display:flex;align-items:end;justify-content:space-between;gap:24px;margin-bottom:26px}
@@ -113,18 +111,15 @@ a{color:#254d6d}a:hover{color:#142f4c}button,a,input,select,textarea{touch-actio
 @keyframes sicc-home-enter{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
 @media(max-width:991px){
  .sicc-home-hero{min-height:500px;padding-top:68px;padding-bottom:68px}
- .sicc-home-hero__image:before{left:25%}
  .sicc-event-track>.sicc-event-card{flex-basis:calc((100% - 22px)/2)}
 }
 @media(max-width:575px){
  .main-shell-home{padding-bottom:42px}
  .sicc-home-hero{min-height:470px;padding:58px 24px}
  .sicc-home-hero:after{background:linear-gradient(90deg,rgba(16,30,50,.96),rgba(16,30,50,.78))}
- .sicc-home-hero__image:before{left:0;opacity:.27}
  .sicc-home-hero__eyebrow{max-width:280px;font-size:.64rem;line-height:1.6}
  .sicc-home-hero h1{font-size:clamp(2.25rem,10vw,3.15rem)}
  .sicc-home-hero__description{font-size:.92rem}
- .sicc-home-hero__asset-note{right:18px;bottom:15px;left:18px;width:max-content;max-width:calc(100% - 36px);font-size:.61rem}
  .sicc-upcoming{padding-top:52px;scroll-margin-top:18px}
  .sicc-section-heading{align-items:flex-start;gap:14px}
  .sicc-section-heading h2{font-size:1.55rem}

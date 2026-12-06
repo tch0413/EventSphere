@@ -74,13 +74,15 @@ a{color:#254d6d}a:hover{color:#142f4c}button,a,input,select,textarea{touch-actio
 .sicc-home-hero{position:relative;isolation:isolate;display:flex;align-items:center;min-height:clamp(470px,57vw,650px);padding:76px max(24px,calc((100vw - 1140px)/2 + 12px));overflow:hidden;background:#101e32;color:#fff}
 .sicc-home-hero__image{position:absolute;z-index:-2;inset:0;background:#101e32 url("images/sicc-hero.jpg") center 48%/cover no-repeat}
 .sicc-home-hero:after{content:"";position:absolute;z-index:-1;inset:0;background:linear-gradient(90deg,rgba(16,30,50,.97) 0%,rgba(16,30,50,.89) 42%,rgba(16,30,50,.52) 72%,rgba(16,30,50,.44) 100%)}
-.sicc-home-hero__copy{width:min(720px,100%);animation:sicc-home-enter .7s ease-out both}
+.sicc-home-hero__copy{width:min(720px,100%)}
 .sicc-home-hero__eyebrow{margin:0 0 19px;color:#efd9a9;font-size:.73rem;font-weight:800;letter-spacing:.18em}
-.sicc-home-hero h1{max-width:690px;margin:0 0 22px;color:#fff;font-size:clamp(2.35rem,4.2vw,4.15rem);font-weight:800;line-height:1.13;letter-spacing:-.055em}
+.sicc-home-hero h1{max-width:690px;margin:0 0 22px;color:#fff;font-size:clamp(2.35rem,4.2vw,4.15rem);font-weight:800;line-height:1.13;letter-spacing:-.055em;animation:sicc-home-enter .65s ease-out .16s both}
 .sicc-home-hero h1 span{color:#d6ad60}
-.sicc-home-hero__description{max-width:570px;margin:0 0 31px;color:#e3e8ee;font-size:1.02rem;line-height:1.75}
+.sicc-home-hero__description{max-width:570px;margin:0 0 31px;color:#e3e8ee;font-size:1.02rem;line-height:1.75;animation:sicc-home-enter .65s ease-out .34s both}
 .sicc-home-hero__button,.sicc-about__button{display:inline-flex;align-items:center;justify-content:center;gap:12px;background:#d6ad60;border:1px solid #d6ad60;color:#101e32;font-weight:800;padding:13px 22px}
-.sicc-home-hero__button:hover,.sicc-about__button:hover{background:#efd9a9;border-color:#efd9a9;color:#101e32}
+.sicc-home-hero__button{transition:transform .28s ease,box-shadow .28s ease,background-color .28s ease,border-color .28s ease}
+.sicc-home-hero__button span,.sicc-about__button span{display:inline-block;transition:transform .28s ease}
+.sicc-home-hero__button{animation:sicc-home-enter .65s ease-out .52s both}
 .sicc-home-content{width:min(1140px,100%);margin:0 auto;padding:0 12px}
 .sicc-upcoming{padding-top:76px;scroll-margin-top:28px}
 .sicc-section-heading{display:flex;align-items:end;justify-content:space-between;gap:24px;margin-bottom:26px}
@@ -91,20 +93,34 @@ a{color:#254d6d}a:hover{color:#142f4c}button,a,input,select,textarea{touch-actio
 .sicc-carousel-arrow:hover:not(:disabled){border-color:#101e32;background:#101e32;color:#fff}
 .sicc-carousel-arrow:disabled{opacity:.42;cursor:not-allowed}
 .sicc-event-carousel{overflow:hidden}
-.sicc-event-track{display:flex;gap:22px;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;scrollbar-width:none;padding:2px 2px 20px;outline-offset:5px}
+.sicc-event-track{display:flex;align-items:stretch;gap:22px;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;scrollbar-width:none;padding:12px 12px 20px;outline-offset:5px}
 .sicc-event-track::-webkit-scrollbar{display:none}
 .sicc-event-track>.sicc-event-card{flex:0 0 calc((100% - 44px)/3);min-width:0;scroll-snap-align:start}
-.sicc-event-card{height:auto;min-height:100%;display:flex;flex-direction:column}
-.sicc-event-card .event-art{min-height:188px}
+.sicc-event-card{height:auto;align-self:stretch;display:flex;flex-direction:column;transform:translateY(0);transition:transform .25s ease,box-shadow .25s ease,border-color .25s ease}
+.sicc-event-card .event-art{min-height:0;aspect-ratio:16/9;padding:16px}
 .sicc-event-card .event-art[role=group]{isolation:isolate}
+.sicc-event-card .event-art:before{content:"";position:absolute;inset:0;z-index:-1;background:inherit;transform:scale(1);transition:transform .25s ease}
 .sicc-event-card .event-category{width:max-content;max-width:85%;overflow-wrap:anywhere}
 .sicc-event-card .event-art-wordmark{z-index:-1}
 .sicc-poster-placeholder{position:absolute;bottom:15px;left:20px;z-index:1;color:rgba(255,255,255,.78);font-size:.67rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
-.sicc-event-card .card-body{flex:1}
-.sicc-event-card .event-title{overflow-wrap:anywhere}
-.sicc-event-card .event-description{min-height:3.2em}
-.sicc-event-card .event-card-footer{margin-top:auto}
+.sicc-event-info{position:absolute;inset:0;z-index:2;pointer-events:none}
+.sicc-event-info__toggle{position:absolute;top:10px;right:10px;display:flex;align-items:center;justify-content:center;width:34px;height:34px;border:1px solid rgba(255,255,255,.75);border-radius:50%;background:rgba(16,30,50,.84);color:#fff;font-size:1rem;font-weight:800;line-height:1;list-style:none;cursor:pointer;pointer-events:auto}
+.sicc-event-info__toggle::-webkit-details-marker{display:none}
+.sicc-event-info__toggle:hover,.sicc-event-info__toggle:focus-visible{border-color:#efd9a9;background:#d7b474;color:#101e32}
+.sicc-event-info__description{position:absolute;inset:42% 0 0;display:-webkit-box;overflow:hidden;padding:9px 16px 10px;background:rgba(16,30,50,.94);border-top:1px solid rgba(215,180,116,.7);color:#f3f5f7;font-size:.79rem;line-height:1.45;-webkit-box-orient:vertical;-webkit-line-clamp:3;line-clamp:3;opacity:0;visibility:hidden;transform:translateY(6px);transition:opacity .25s ease,transform .25s ease,visibility 0s linear .25s;pointer-events:none}
+.sicc-event-card:focus-within .sicc-event-info__description,.sicc-event-info[open] .sicc-event-info__description{opacity:1;visibility:visible;transform:translateY(0);transition-delay:0s}
+.sicc-event-card .card-body{flex:1;display:flex;flex-direction:column;padding:13px 18px 10px}
+.sicc-event-card .event-date{white-space:nowrap}
+.sicc-event-card .event-title{display:-webkit-box;min-height:2.8em;margin:5px 0 8px;overflow:hidden;overflow-wrap:anywhere;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2}
+.sicc-event-card .event-location{margin-top:auto;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.sicc-event-card .event-card-footer{margin-top:auto;padding:0 18px 16px}
 .sicc-event-card .event-card-footer .btn{flex:1;text-align:center;white-space:nowrap}
+.sicc-event-card .event-card-footer .btn{transition:transform .25s ease,box-shadow .25s ease,background-color .25s ease,border-color .25s ease,color .25s ease}
+.sicc-event-card .event-card-footer .btn:focus-visible{position:relative;z-index:2}
+.sicc-event-card:focus-within{transform:translateY(-5px);border-color:#d7b474;box-shadow:0 14px 30px rgba(17,36,55,.14)!important;z-index:1}
+.sicc-event-card:focus-within .event-art:before{transform:scale(1.05)}
+.sicc-event-card .event-card-footer .btn:focus-visible{transform:translateY(-2px)}
+.sicc-home-hero__button:focus-visible{box-shadow:0 0 0 4px rgba(215,180,116,.32),0 10px 24px rgba(215,180,116,.3)}
 .sicc-about{display:flex;align-items:center;justify-content:space-between;gap:26px;margin-top:55px;padding:28px 30px;border:1px solid #e3e8ed;border-radius:17px;background:#fff;box-shadow:0 10px 30px rgba(17,36,55,.05)}
 .sicc-about h2{font-size:1.35rem}
 .sicc-about__button{flex-shrink:0;padding:11px 16px}
@@ -126,10 +142,28 @@ a{color:#254d6d}a:hover{color:#142f4c}button,a,input,select,textarea{touch-actio
  .sicc-section-heading p{max-width:340px;font-size:.82rem}
  .sicc-carousel-controls{gap:6px}
  .sicc-carousel-arrow{width:37px;height:37px}
- .sicc-event-track{gap:14px}
+ .sicc-event-track{gap:30px;padding-right:18px;padding-left:18px}
  .sicc-event-track>.sicc-event-card{flex-basis:100%}
- .sicc-event-card .event-art{min-height:165px}
+ .sicc-event-card .event-card-footer{padding-right:13px;padding-left:13px}
  .sicc-about{align-items:flex-start;flex-direction:column;margin-top:37px;padding:23px 20px}
+}
+@media(hover:hover){
+ .sicc-home-hero__button:hover{transform:translateY(-2px);box-shadow:0 8px 24px rgba(215,180,116,.35)}
+ .sicc-home-hero__button:hover span,.sicc-about__button:hover span{transform:translateX(4px)}
+ .sicc-event-card:hover{transform:translateY(-5px);border-color:#d7b474;box-shadow:0 14px 30px rgba(17,36,55,.14)!important;z-index:1}
+ .sicc-event-card:hover .sicc-event-info__description{opacity:1;visibility:visible;transform:translateY(0);transition-delay:0s}
+ .sicc-event-card:hover .event-art:before{transform:scale(1.05)}
+ .sicc-event-card .event-card-footer .btn:hover{transform:translateY(-2px);box-shadow:0 6px 15px rgba(17,36,55,.13)}
+}
+@media(hover:none){
+ .sicc-event-card:hover:not(:focus-within){transform:none;border-color:var(--line);box-shadow:var(--shadow)!important}
+}
+@media(prefers-reduced-motion:reduce){
+ .sicc-home-hero h1,.sicc-home-hero__description,.sicc-home-hero__button{animation:none}
+ .sicc-event-card:hover,.sicc-event-card:focus-within{transform:none}
+ .sicc-event-card:hover .event-art:before,.sicc-event-card:focus-within .event-art:before{transform:none}
+ .sicc-home-hero__button:hover,.sicc-event-card .event-card-footer .btn:hover,.sicc-event-card .event-card-footer .btn:focus-visible{transform:none}
+ .sicc-home-hero__button:hover span,.sicc-about__button:hover span{transform:none}
 }
 .event-poster-placeholder strong{font-family:'Manrope',sans-serif;font-size:1.5rem;line-height:1;letter-spacing:-.08em;color:rgba(255,255,255,.55)}
 .event-poster-placeholder small{font-size:.58rem;color:#d4dce4}

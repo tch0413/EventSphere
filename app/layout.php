@@ -141,7 +141,7 @@ function layoutTop(string $title): void {
   }else echo '<a class="nav-link d-sm-none" href="'.e(url('login')).'">'.e(tr('Sign in')).'</a><a class="nav-link" href="'.e(url('register')).'">'.e(tr('Get started')).'</a>';
  }
  echo '</div></div></div></nav></header>';
- echo '<main class="main-content" id="main-content"><div class="container-xl main-shell'.(($customerShell||$adminShell)?' main-shell-customer':'').($adminShell?' admin-workspace':'').'">';
+ echo '<main class="main-content" id="main-content"><div class="container-xl main-shell'.(($customerShell||$adminShell)?' main-shell-customer':'').($adminShell?' admin-workspace':'').($page==='home'&&!$customerShell&&!$adminShell?' main-shell-home':'').'">';
  if($customerShell||$adminShell){echo '<div class="customer-workspace">';if($customerShell)customerSidebar($page,$u);else adminSidebar($page);echo '<div class="customer-workspace-content">';}
  if($page!=='home'&&!(!$u&&$page==='login')&&!$mfaChallenge){
   if($adminShell){echo '<div class="page-heading admin-page-heading"><div><h1>'.e(tr($title)).'</h1></div></div>';if(!in_array($title,['Unable to complete request','Application error'],true))adminTaskToolbar($page);}

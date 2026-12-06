@@ -68,6 +68,74 @@ a{color:#254d6d}a:hover{color:#142f4c}button,a,input,select,textarea{touch-actio
 .event-management-filters input,.event-management-filters select{min-height:39px}
 .event-poster-placeholder{display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;gap:7px;min-width:106px;min-height:91px;padding:10px;border-radius:9px;background:linear-gradient(145deg,#1d344c,#3a526a);color:#fff;overflow:hidden}
 .event-poster-placeholder span{max-width:100%;font-size:.64rem;font-weight:800;text-transform:uppercase;letter-spacing:.08em;overflow-wrap:anywhere;color:#f0d9a8}
+
+/* Public homepage only */
+.main-shell-home{max-width:none!important;width:100%;padding:0 0 64px}
+.sicc-home-hero{position:relative;isolation:isolate;display:flex;align-items:center;min-height:clamp(470px,57vw,650px);padding:76px max(24px,calc((100vw - 1140px)/2 + 12px));overflow:hidden;background:#101e32;color:#fff}
+.sicc-home-hero__image{position:absolute;z-index:-2;inset:0;background:linear-gradient(110deg,#172b43 0%,#263d55 53%,#53606c 100%)}
+.sicc-home-hero__image:before{content:"";position:absolute;inset:0 0 0 43%;opacity:.4;background:repeating-linear-gradient(90deg,transparent 0 54px,rgba(239,217,169,.16) 55px 56px),linear-gradient(180deg,transparent 0 62%,rgba(7,18,32,.65) 63% 64%,transparent 65%),linear-gradient(135deg,transparent 0 54%,rgba(215,180,116,.22) 54.2% 54.5%,transparent 54.7%)}
+.sicc-home-hero:after{content:"";position:absolute;z-index:-1;inset:0;background:linear-gradient(90deg,rgba(16,30,50,.97) 0%,rgba(16,30,50,.89) 42%,rgba(16,30,50,.52) 72%,rgba(16,30,50,.44) 100%)}
+.sicc-home-hero__copy{width:min(720px,100%);animation:sicc-home-enter .7s ease-out both}
+.sicc-home-hero__eyebrow{margin:0 0 19px;color:#efd9a9;font-size:.73rem;font-weight:800;letter-spacing:.18em}
+.sicc-home-hero h1{max-width:690px;margin:0 0 22px;color:#fff;font-size:clamp(2.35rem,4.2vw,4.15rem);font-weight:800;line-height:1.13;letter-spacing:-.055em}
+.sicc-home-hero h1 span{color:#d6ad60}
+.sicc-home-hero__description{max-width:570px;margin:0 0 31px;color:#e3e8ee;font-size:1.02rem;line-height:1.75}
+.sicc-home-hero__button,.sicc-about__button{display:inline-flex;align-items:center;justify-content:center;gap:12px;background:#d6ad60;border:1px solid #d6ad60;color:#101e32;font-weight:800;padding:13px 22px}
+.sicc-home-hero__button:hover,.sicc-about__button:hover{background:#efd9a9;border-color:#efd9a9;color:#101e32}
+.sicc-home-hero__asset-note{position:absolute;z-index:1;right:max(24px,calc((100vw - 1140px)/2 + 12px));bottom:24px;padding:7px 10px;border:1px solid rgba(255,255,255,.28);border-radius:7px;background:rgba(16,30,50,.82);color:#f3f5f7;font-size:.66rem;font-weight:700;letter-spacing:.035em}
+.sicc-home-content{width:min(1140px,100%);margin:0 auto;padding:0 12px}
+.sicc-upcoming{padding-top:76px;scroll-margin-top:28px}
+.sicc-section-heading{display:flex;align-items:end;justify-content:space-between;gap:24px;margin-bottom:26px}
+.sicc-section-heading h2,.sicc-about h2{margin:9px 0 8px;color:#101e32;font-size:clamp(1.65rem,3vw,2.4rem);font-weight:800;line-height:1.2}
+.sicc-section-heading p,.sicc-about p{margin:0;color:#647188;font-size:.94rem}
+.sicc-carousel-controls{display:flex;gap:9px;flex-shrink:0}
+.sicc-carousel-arrow{display:inline-flex;width:43px;height:43px;align-items:center;justify-content:center;border:1px solid #d8dee5;border-radius:50%;background:#fff;color:#101e32;font-size:1.25rem;font-weight:700;transition:background-color .2s ease,border-color .2s ease,color .2s ease}
+.sicc-carousel-arrow:hover:not(:disabled){border-color:#101e32;background:#101e32;color:#fff}
+.sicc-carousel-arrow:disabled{opacity:.42;cursor:not-allowed}
+.sicc-event-carousel{overflow:hidden}
+.sicc-event-track{display:flex;gap:22px;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;scrollbar-width:none;padding:2px 2px 20px;outline-offset:5px}
+.sicc-event-track::-webkit-scrollbar{display:none}
+.sicc-event-track>.sicc-event-card{flex:0 0 calc((100% - 44px)/3);min-width:0;scroll-snap-align:start}
+.sicc-event-card{height:auto;min-height:100%;display:flex;flex-direction:column}
+.sicc-event-card .event-art{min-height:188px}
+.sicc-event-card .event-art[role=group]{isolation:isolate}
+.sicc-event-card .event-category{width:max-content;max-width:85%;overflow-wrap:anywhere}
+.sicc-event-card .event-art-wordmark{z-index:-1}
+.sicc-poster-placeholder{position:absolute;bottom:15px;left:20px;z-index:1;color:rgba(255,255,255,.78);font-size:.67rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
+.sicc-event-card .card-body{flex:1}
+.sicc-event-card .event-title{overflow-wrap:anywhere}
+.sicc-event-card .event-description{min-height:3.2em}
+.sicc-event-card .event-card-footer{margin-top:auto}
+.sicc-event-card .event-card-footer .btn{flex:1;text-align:center;white-space:nowrap}
+.sicc-about{display:flex;align-items:center;justify-content:space-between;gap:26px;margin-top:55px;padding:28px 30px;border:1px solid #e3e8ed;border-radius:17px;background:#fff;box-shadow:0 10px 30px rgba(17,36,55,.05)}
+.sicc-about h2{font-size:1.35rem}
+.sicc-about__button{flex-shrink:0;padding:11px 16px}
+@keyframes sicc-home-enter{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
+@media(max-width:991px){
+ .sicc-home-hero{min-height:500px;padding-top:68px;padding-bottom:68px}
+ .sicc-home-hero__image:before{left:25%}
+ .sicc-event-track>.sicc-event-card{flex-basis:calc((100% - 22px)/2)}
+}
+@media(max-width:575px){
+ .main-shell-home{padding-bottom:42px}
+ .sicc-home-hero{min-height:470px;padding:58px 24px}
+ .sicc-home-hero:after{background:linear-gradient(90deg,rgba(16,30,50,.96),rgba(16,30,50,.78))}
+ .sicc-home-hero__image:before{left:0;opacity:.27}
+ .sicc-home-hero__eyebrow{max-width:280px;font-size:.64rem;line-height:1.6}
+ .sicc-home-hero h1{font-size:clamp(2.25rem,10vw,3.15rem)}
+ .sicc-home-hero__description{font-size:.92rem}
+ .sicc-home-hero__asset-note{right:18px;bottom:15px;left:18px;width:max-content;max-width:calc(100% - 36px);font-size:.61rem}
+ .sicc-upcoming{padding-top:52px;scroll-margin-top:18px}
+ .sicc-section-heading{align-items:flex-start;gap:14px}
+ .sicc-section-heading h2{font-size:1.55rem}
+ .sicc-section-heading p{max-width:340px;font-size:.82rem}
+ .sicc-carousel-controls{gap:6px}
+ .sicc-carousel-arrow{width:37px;height:37px}
+ .sicc-event-track{gap:14px}
+ .sicc-event-track>.sicc-event-card{flex-basis:100%}
+ .sicc-event-card .event-art{min-height:165px}
+ .sicc-about{align-items:flex-start;flex-direction:column;margin-top:37px;padding:23px 20px}
+}
 .event-poster-placeholder strong{font-family:'Manrope',sans-serif;font-size:1.5rem;line-height:1;letter-spacing:-.08em;color:rgba(255,255,255,.55)}
 .event-poster-placeholder small{font-size:.58rem;color:#d4dce4}
 .event-poster-large{min-width:210px;min-height:245px;padding:20px}

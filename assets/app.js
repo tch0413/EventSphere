@@ -449,3 +449,34 @@ document.querySelectorAll('form input[name="action"][value="event_reschedule"]')
   const button=form.querySelector('button[type="submit"]');if(button)button.disabled=true;
  });
 });
+
+document.querySelectorAll('[data-sicc-carousel]').forEach(carousel=>{
+ const track=carousel.querySelector('[data-sicc-track]');
+ const previous=carousel.parentElement?.querySelector('[data-carousel-prev]');
+ const next=carousel.parentElement?.querySelector('[data-carousel-next]');
+ if(!track||!previous||!next)return;
+ const slides=[...track.children];
+ const update=()=>{
+  const maxScroll=track.scrollWidth-track.clientWidth;
+  previous.disabled=track.scrollLeft<=3;
+  next.disabled=track.scrollLeft>=maxScroll-3;
+ };
+ const move=direction=>{
+  const slide=slides[0];
+  if(!slide)return;
+  const gap=parseFloat(getComputedStyle(track).columnGap)||0;
+  const amount=slide.getBoundingClientRect().width+gap;
+  if(window.matchMedia('(prefers-reduced-motion: reduce)').matches)track.scrollLeft+=amount*direction;
+  else track.scrollBy({left:amount*direction,behavior:'smooth'});
+ };
+ previous.addEventListener('click',()=>move(-1));
+ next.addEventListener('click',()=>move(1));
+ track.addEventListener('scroll',update,{passive:true});
+ track.addEventListener('keydown',event=>{
+  if(event.target!==track)return;
+  if(event.key==='ArrowLeft'){event.preventDefault();move(-1);}
+  if(event.key==='ArrowRight'){event.preventDefault();move(1);}
+ });
+ window.addEventListener('resize',update);
+ update();
+});

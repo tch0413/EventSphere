@@ -4,3 +4,13 @@ RewriteRule ^(config|app|modules|features|shared|database|storage|backups|script
 RewriteRule ^(config\.php|\.env(?:\..*)?|README\.md)$ - [F,L,NC]
 
 RewriteRule (^|/)\.git(/|$) - [F,L,NC]
+
+# Bound oversized requests and prevent incidental source/backup disclosure.
+LimitRequestBody 8388608
+RewriteRule (^|/)\.(?!well-known(?:/|$)) - [F,L,NC]
+RewriteRule \.(sql|bak|zip|log|key|pem|ini|ps1|phar)(?:$|/) - [F,L,NC]
+<IfModule mod_headers.c>
+ Header always set X-Content-Type-Options "nosniff"
+ Header always set X-Frame-Options "DENY"
+ Header always set Referrer-Policy "no-referrer"
+</IfModule>

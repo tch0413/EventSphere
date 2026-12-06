@@ -37,33 +37,40 @@ function verifyFactorCode(array $factor,string $code): bool {
 function recoveryFactorCode(int $factorId,string $raw): bool {
  foreach(all('SELECT id,code_hash FROM mfa_recovery_codes WHERE factor_id=? AND used_at IS NULL',[$factorId]) as $r){
   if(password_verify($raw,$r['code_hash'])){
-   q('UPDATE mfa_recovery_codes SET used_at=NOW() WHERE id=? AND used_at IS NULL',[$r['id']]);return true;
+   return q('UPDATE mfa_recovery_codes SET used_at=NOW() WHERE id=? AND used_at IS NULL',[$r['id']])->rowCount()===1;
   }
  }return false;
 }
 function mfaBeginChallenge(int $userId): void {
- $nonce=token(24);q('INSERT INTO mfa_challenges(user_id,challenge_hash,expires_at) VALUES(?,?,DATE_ADD(NOW(),INTERVAL 5 MINUTE))',[$userId,hash('sha256',$nonce)]);
- $_SESSION['mfa_challenge']=(int)db()->lastInsertId();$_SESSION['challenge_nonce']=$nonce;
+ tx(function()use($userId){
+  $u=authLockAccount($userId);authAccountThrottleCheck($userId);
+  must(hash_equals(authCredentialFingerprint($u),(string)($_SESSION['pending_auth_fingerprint']??'')),'Credentials changed. Sign in again.');
+  q('UPDATE mfa_challenges SET expires_at=NOW() WHERE user_id=? AND verified_at IS NULL',[$userId]);
+  $nonce=token(24);q('INSERT INTO mfa_challenges(user_id,challenge_hash,expires_at) VALUES(?,?,DATE_ADD(NOW(),INTERVAL 5 MINUTE))',[$userId,hash('sha256',$nonce)]);
+  $_SESSION['mfa_challenge']=(int)db()->lastInsertId();$_SESSION['challenge_nonce']=$nonce;
+ });
 }
 function mfaHandle(): void {
  $a=(string)($_POST['action']??'');if(!in_array($a,['mfa_start','mfa_activate','mfa_login','mfa_disable','mfa_regenerate'],true))return;
  if($a==='mfa_login'){
+  must(!user(),'Sign out before starting another sign-in.');
   must(!empty($_SESSION['pending_uid'])&&($_SESSION['pending_mfa']??0)>time(),'MFA challenge has expired. Sign in again.');
   $id=(int)$_SESSION['pending_uid'];$code=req('code',80);
-  $success=tx(function()use($id,$code){
+  loginSourceBudget();authAccountThrottleCheck($id);
+  $portal=(string)($_SESSION['pending_login_portal']??'');
+  $success=tx(function()use($id,$code,$portal){
+   $u=authLockAccount($id);
+   must(hash_equals(authCredentialFingerprint($u),(string)($_SESSION['pending_auth_fingerprint']??'')),'Credentials changed. Sign in again.');
+   must(in_array($portal,['customer','organiser','staff','admin'],true) && (bool)scalar('SELECT COUNT(*) FROM user_roles WHERE user_id=? AND role=?',[$id,$portal]),'Sign-in role is no longer available.');
    $ch=one('SELECT * FROM mfa_challenges WHERE id=? AND user_id=? FOR UPDATE',[(int)($_SESSION['mfa_challenge']??0),$id]);
    must((bool)$ch && hash_equals($ch['challenge_hash'],hash('sha256',(string)($_SESSION['challenge_nonce']??''))) && !$ch['verified_at'] && strtotime($ch['expires_at'])>time() && (int)$ch['attempts']<5,'MFA challenge expired or locked. Sign in again.');
    q('UPDATE mfa_challenges SET attempts=attempts+1 WHERE id=?',[$ch['id']]);
    $factor=one("SELECT * FROM mfa_factors WHERE user_id=? AND status='active' FOR UPDATE",[$id]);must((bool)$factor,'Authenticator not found.');
    $valid=verifyFactorCode($factor,$code)||recoveryFactorCode((int)$factor['id'],$code);
-   if($valid)q('UPDATE mfa_challenges SET verified_at=NOW() WHERE id=?',[$ch['id']]);
+   if($valid){q('UPDATE mfa_challenges SET verified_at=NOW() WHERE id=?',[$ch['id']]);completeLogin($u,true);$_SESSION['login_portal']=$portal;}
    return $valid;
   });
-  if(!$success)throw new DomainException('Invalid or expired authenticator/recovery code.');
-  $u=one('SELECT * FROM users WHERE id=?',[$id]);must((bool)$u && $u['status']==='active','Account unavailable.');
-  $portal=(string)($_SESSION['pending_login_portal']??'');
-  must(in_array($portal,['customer','organiser','staff','admin'],true) && (bool)scalar('SELECT COUNT(*) FROM user_roles WHERE user_id=? AND role=?',[$id,$portal]),'Sign-in role is no longer available.');
-  completeLogin($u);$_SESSION['login_portal']=$portal;
+  if(!$success){authAccountThrottleFailure($id);authAccountThrottleCheck($id);throw new DomainException('Invalid or expired authenticator/recovery code.');}
   unset($_SESSION['pending_login_portal'],$_SESSION['challenge_nonce'],$_SESSION['mfa_challenge']);
   message('Authenticator verified.');afterUnifiedLogin();
  }
@@ -72,15 +79,21 @@ function mfaHandle(): void {
   must(password_verify((string)($_POST['current_password']??''),$u['password_hash']),'Password re-verification failed.');
   $factor=one('SELECT * FROM mfa_factors WHERE user_id=?',[$u['id']]);must(!$factor||$factor['status']!=='active','MFA is already active.');
   $secret=base32Encode(random_bytes(20));
-  q("INSERT INTO mfa_factors(user_id,encrypted_secret,status) VALUES(?,?,'pending') ON DUPLICATE KEY UPDATE encrypted_secret=VALUES(encrypted_secret),status='pending'",[$u['id'],encryptFactor($secret)]);
+  tx(function()use($u,$secret){
+   authLockAccount((int)$u['id'],$u);
+   $current=one('SELECT * FROM mfa_factors WHERE user_id=? FOR UPDATE',[$u['id']]);must(!$current||$current['status']!=='active','MFA is already active.');
+   q("INSERT INTO mfa_factors(user_id,encrypted_secret,status) VALUES(?,?,'pending') ON DUPLICATE KEY UPDATE encrypted_secret=VALUES(encrypted_secret),status='pending',last_accepted_step=NULL",[$u['id'],encryptFactor($secret)]);
+  });
   $_SESSION['mfa_setup_visible_until']=time()+300;audit('mfa_setup_begin','users',(int)$u['id']);message('Enter this setup key in your authenticator and verify its 6-digit code.');go('mfa');
  }
  if($a==='mfa_activate'){
   must(($_SESSION['mfa_setup_visible_until']??0)>time(),'Repeat recent password verification to finish enrolment.');
-  $factor=one("SELECT * FROM mfa_factors WHERE user_id=? AND status='pending' FOR UPDATE",[$u['id']]);must((bool)$factor,'No pending authenticator.');
-  tx(function()use($factor,$u){
+  tx(function()use($u){
+   authLockAccount((int)$u['id'],$u);
+   $factor=one("SELECT * FROM mfa_factors WHERE user_id=? AND status='pending' FOR UPDATE",[$u['id']]);must((bool)$factor,'No pending authenticator.');
    must(verifyFactorCode($factor,req('code',6)),'Authenticator code invalid or expired.');
    q("UPDATE mfa_factors SET status='active',enabled_at=NOW() WHERE id=?",[$factor['id']]);
+   q('UPDATE mfa_challenges SET expires_at=NOW() WHERE user_id=? AND verified_at IS NULL',[$u['id']]);
    q('DELETE FROM mfa_recovery_codes WHERE factor_id=?',[$factor['id']]);
    $codes=[];for($i=0;$i<8;$i++){$raw=strtoupper(token(6));$codes[]=$raw;q('INSERT INTO mfa_recovery_codes(factor_id,code_hash) VALUES(?,?)',[$factor['id'],password_hash($raw,PASSWORD_DEFAULT)]);}
    $_SESSION['recovery_codes']=$codes;audit('mfa_activated','users',(int)$u['id']);
@@ -89,27 +102,39 @@ function mfaHandle(): void {
  if($a==='mfa_regenerate'||$a==='mfa_disable'){
   must(password_verify((string)($_POST['current_password']??''),$u['password_hash']),'Incorrect current password.');
   tx(function()use($u,$a){
+   authLockAccount((int)$u['id'],$u);
    $factor=one("SELECT * FROM mfa_factors WHERE user_id=? AND status='active' FOR UPDATE",[$u['id']]);must((bool)$factor,'No active factor.');
    $code=req('code',80);must(verifyFactorCode($factor,$code)||recoveryFactorCode((int)$factor['id'],$code),'Invalid authenticator/recovery code.');
+   q('UPDATE mfa_challenges SET expires_at=NOW() WHERE user_id=? AND verified_at IS NULL',[$u['id']]);
    if($a==='mfa_disable'){
     q("UPDATE mfa_factors SET status='disabled' WHERE id=?",[$factor['id']]);q('DELETE FROM mfa_recovery_codes WHERE factor_id=?',[$factor['id']]);audit('mfa_removed','users',(int)$u['id']);
    }else{
     q('DELETE FROM mfa_recovery_codes WHERE factor_id=?',[$factor['id']]);$codes=[];for($i=0;$i<8;$i++){$raw=strtoupper(token(6));$codes[]=$raw;q('INSERT INTO mfa_recovery_codes(factor_id,code_hash) VALUES(?,?)',[$factor['id'],password_hash($raw,PASSWORD_DEFAULT)]);}$_SESSION['recovery_codes']=$codes;audit('mfa_recovery_rotated','users',(int)$u['id']);
    }
-  });message('MFA security settings updated.');go('mfa');
+  });if($a==='mfa_disable')unset($_SESSION['recovery_codes'],$_SESSION['mfa_setup_visible_until']);message('MFA security settings updated.');go('mfa');
  }
 }
-function mfaView(): void {
- if(!empty($_SESSION['pending_uid'])){
-  panel('Second-factor login challenge');echo '<p>Enter a 6-digit authenticator code or a single-use recovery code. Protected pages remain locked until success.</p>';
-  startForm('mfa_login');field('code','Authenticator / recovery code','text','','autocomplete="one-time-code"');endForm('Verify second factor');endPanel();return;
+/** Presentation only: the original challenge handler owns all authentication decisions. */
+function mfaChallengeView(bool $failed=false, int $retrySeconds=0): void {
+ $expired=(int)($_SESSION['pending_mfa']??0)<=time();
+ echo '<section class="es-mfa-stage"><div class="es-mfa-card"><div class="es-mfa-mark" aria-hidden="true"><svg viewBox="0 0 48 48" fill="none"><path d="M24 5 40 12v12c0 9-7 16-16 20C15 40 8 33 8 24V12L24 5Z" stroke="currentColor" stroke-width="2.4"/><path d="m17 24 5 5 10-11" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></div><p class="es-mfa-kicker">'.e(APP_NAME).' · SICC</p><h1>'.e(esUiText('Verify your identity')).'</h1>';
+ if($expired){echo '<p class="es-mfa-alert" role="alert">'.e(esUiText('Verification expired. Sign in again.')).'</p>';}
+ else{
+  echo '<p class="es-mfa-copy">'.e(esUiText('Enter your 6-digit authenticator code.')).'</p>';
+  if($failed)echo '<div class="es-mfa-alert" role="alert">'.e($retrySeconds>0?str_replace('{seconds}',(string)$retrySeconds,tr('Too many sign-in attempts. Try again in {seconds} seconds.')):esUiText('Verification failed. Check your code or sign in again.')).'</div>';
+  startForm('mfa_login');
+  echo '<label for="f_code" class="form-label">'.e(esUiText('Verification or recovery code')).'</label><input id="f_code" class="form-control es-mfa-code" name="code" type="text" required maxlength="80" autocomplete="one-time-code" autocapitalize="off" spellcheck="false" aria-describedby="es-mfa-help"'.($failed?' aria-invalid="true"':'').'><p id="es-mfa-help" class="es-mfa-help">'.e(esUiText('You can also use an unused recovery code.')).'</p><button class="btn btn-primary es-mfa-submit" type="submit">'.e(esUiText('Verify and continue')).'</button></form>';
  }
+ echo '<a class="es-mfa-back" href="'.e(url('login')).'">← '.e(tr('Back to sign in')).'</a></div></section>';
+}
+function mfaView(): void {
+ if(!empty($_SESSION['pending_uid'])){mfaChallengeView();return;}
  $u=requireLogin();$factor=one('SELECT * FROM mfa_factors WHERE user_id=?',[$u['id']]);
  if(isset($_SESSION['recovery_codes'])){
   $codes=$_SESSION['recovery_codes'];unset($_SESSION['recovery_codes']);panel('Save these recovery codes now — shown once');echo '<div class="code-token">'.e(implode(' | ',$codes)).'</div><p>Each code may be used once. Do not share them.</p>';endPanel();
  }
  if($factor && $factor['status']==='pending' && ($_SESSION['mfa_setup_visible_until']??0)>time()){
-  $key=decryptFactor($factor['encrypted_secret']);$uri='otpauth://totp/Tickets4You:'.rawurlencode($u['email']).'?secret='.$key.'&issuer=Tickets4You&digits=6&period=30';
+  $key=decryptFactor($factor['encrypted_secret']);$uri='otpauth://totp/'.rawurlencode(APP_NAME).':'.rawurlencode($u['email']).'?secret='.$key.'&issuer='.rawurlencode(APP_NAME).'&digits=6&period=30';
   panel('Authenticator enrolment');echo '<p>Manually enter this setup key into your authenticator application:</p><div class="code-token">'.e($key).'</div><p class="small text-muted">Provisioning URI: '.e($uri).'</p>';
   startForm('mfa_activate');field('code','6-digit code','text');endForm('Activate MFA');endPanel();return;
  }

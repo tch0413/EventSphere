@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once dirname(__DIR__).'/app/venue_booking_policy.php';
 /** Read-only public SICC event information. All booking actions remain in Booking.php. */
 function eventDetailsView(): void {
     $raw = $_GET['event_id'] ?? null;
@@ -29,7 +30,7 @@ function eventDetailsView(): void {
         $start=strtotime((string)$s['start_at']);$end=strtotime((string)$s['end_at']);
         $catRows=all("SELECT id,name,description,type,price,eligibility FROM ticket_categories
                        WHERE session_id=? AND status='active' AND type!='complimentary' ORDER BY price ASC,id",[(int)$s['id']]);
-        $onSale=eventIsOnSale(array_merge($s,[
+        $onSale=venueSessionBookingAllowed((int)$s['id'])&&eventIsOnSale(array_merge($s,[
           'event_status'=>$event['status'],'sales_start'=>$event['sales_start'],'sales_end'=>$event['sales_end']
         ]));
         $available=inventory((int)$s['id'])['available'];

@@ -13,6 +13,8 @@ function eventText(int $id,string $title,string $description): array {return [$t
 function one(string $sql,array $params=[]): ?array {
   global $visible;
   if(!$visible)return null;
+  if(str_contains($sql,'assigned_venue_id'))return ['venue_id'=>2,'assigned_venue_id'=>2];
+  if(str_contains($sql,'FROM venues WHERE id='))return ['id'=>2,'name'=>'Kinabatangan I','code'=>'KIN-I','status'=>'active','capacity'=>120,'parent_id'=>null];
   return ['id'=>4,'status'=>'published','venue_name'=>'Kinabatangan I','venue_level'=>2,'venue_facilities'=>'DEMO ONLY simulated capacity',
           'category_tag'=>'Technology','title'=>'Fictional Demo','description'=>'Text with <script> injection ignored',
           'sales_start'=>'2026-11-01 09:00:00','sales_end'=>'2027-11-23 09:00:00','max_per_order'=>4,'hold_minutes'=>5,'fee_per_ticket'=>'2.00'];

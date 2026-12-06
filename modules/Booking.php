@@ -1,5 +1,7 @@
 <?php
 declare(strict_types=1);
+require_once dirname(__DIR__).'/app/demo_email_policy.php';
+require_once dirname(__DIR__).'/app/venue_booking_policy.php';
 require_once __DIR__.'/BookingPayment.php';
 function proportionalDiscounts(array $prices,int $discount): array {
  $subtotal=array_sum($prices);must($discount>=0&&$discount<=$subtotal,'Invalid allocated discount.');
@@ -54,6 +56,14 @@ function bookingRevision(array $items,array $requested,array $available,int $ses
  must($qtyTotal<=$sessionAvailable+$oldTotal,'Session has insufficient available tickets.');
  return ['subtotal'=>$subtotal,'fee'=>$fee,'total'=>$subtotal+$fee,'qty'=>$qtyTotal];
 }
+/** Reservation holds and account closure serialize on the same user row. */
+function bookingLockPurchaser(int $id): void {
+ $current=one('SELECT * FROM users WHERE id=? FOR UPDATE',[$id]);
+ must($current&&$current['status']==='active'&&emailActionAllowed($current)&&!(int)$current['force_password_change'],'Your account is no longer eligible to reserve tickets. Sign in again or contact support.');
+ $key=$_SESSION['login_key']??null;
+ must((int)($_SESSION['uid']??0)===$id&&is_string($key)&&$key!==''&&hash_equals((string)($current['current_session_hash']??''),hash('sha256',$key)),'Your sign-in session changed. Sign in again before reserving tickets.');
+ must((bool)one("SELECT user_id FROM user_roles WHERE user_id=? AND role='customer' FOR UPDATE",[$id]),'Customer role required. Sign in with an eligible account.');
+}
 function bookingHandle(): void {
  $a=(string)($_POST['action']??'');$page=(string)($_GET['page']??'');
  if($page==='transfer'&&isset($_GET['token'])){
@@ -66,7 +76,7 @@ function bookingHandle(): void {
    q('UPDATE tickets SET token_nonce=?,holder_email=? WHERE id=?',[token(16),$tr['recipient_email'],$t['id']]);
    q('UPDATE ticket_transfers SET accepted_at=NOW() WHERE id=?',[$tr['id']]);
    $guest=token(24);q('INSERT INTO guest_ticket_access(ticket_id,token_hash,expires_at) VALUES(?,?,DATE_ADD(NOW(),INTERVAL 120 DAY))',[$t['id'],hash('sha256',$guest)]);
-   externalMail($tr['recipient_email'],'Tickets4You ticket transfer accepted','Your ticket: '.mailLink('guest',$guest));
+   externalMail($tr['recipient_email'],APP_NAME.' ticket transfer accepted','Your ticket: '.mailLink('guest',$guest));
    $owner=one('SELECT o.user_id FROM booking_items bi JOIN booking_orders o ON o.id=bi.order_id WHERE bi.id=?',[$t['booking_item_id']]);if($owner)notify((int)$owner['user_id'],'Official ticket transfer accepted','Ticket '.$t['ticket_code'].' transferred successfully. Its old QR payload has been invalidated; the original purchaser remains responsible for applicable refunds.');
    audit('ticket_transfer_accepted','tickets',(int)$t['id']);return $guest;
   });message('Ticket transfer accepted; former QR invalidated. Guest-access link queued by email.');go('guest',['token'=>$guestToken]);
@@ -76,8 +86,8 @@ function bookingHandle(): void {
   tx(function()use($catId,$uid,$qty){
    $c=one("SELECT c.*,s.event_id,s.capacity,s.status session_status,e.max_per_order FROM ticket_categories c JOIN event_sessions s ON s.id=c.session_id JOIN events e ON e.id=s.event_id WHERE c.id=? AND c.type='complimentary' AND c.status='active'",[$catId]);
    must((bool)$c && $c['session_status']==='scheduled' && $qty<=(int)$c['max_per_order'],'Invalid complimentary allocation or order maximum.');
-   one('SELECT id FROM event_sessions WHERE id=? FOR UPDATE',[$c['session_id']]);
-   $recipient=one("SELECT * FROM users WHERE id=? AND verified_at IS NOT NULL AND status='active'",[$uid]);must((bool)$recipient,'Recipient must be a verified active T4Y customer.');
+   one('SELECT id FROM event_sessions WHERE id=? FOR UPDATE',[$c['session_id']]);must(venueSessionBookingAllowed((int)$c['session_id']),venueBookingMessage());
+   $recipient=one("SELECT u.* FROM users u JOIN user_roles r ON r.user_id=u.id AND r.role='customer' WHERE u.id=? AND u.status='active'",[$uid]);must((bool)$recipient&&emailActionAllowed($recipient),'Recipient must be an eligible active '.APP_NAME.' customer.');
    must($qty<=inventory((int)$c['session_id'],(int)$catId)['available'],'Complimentary allocation exhausted.');
    $ref='COMP-'.strtoupper(substr(token(9),0,16));
    q("INSERT INTO booking_orders(booking_ref,user_id,session_id,status,hold_expires_at,paid_at) VALUES(?,?,?,'paid',NOW(),NOW())",[$ref,$uid,$c['session_id']]);
@@ -93,6 +103,8 @@ function bookingHandle(): void {
   $sessionId=positive('session_id');
   tx(function()use($u,$sessionId){
    $s=one('SELECT * FROM event_sessions WHERE id=? FOR UPDATE',[$sessionId]);must((bool)$s,'Unknown session.');
+   bookingLockPurchaser((int)$u['id']);
+   must(venueSessionBookingAllowed($sessionId),venueBookingMessage());
    $info=sessionBookingInfo($sessionId);must($info && eventIsOnSale($info),'Sales are not open for this published session.');
    $quantities=array_filter(bookingQuantities($_POST['qty']??[]));
    $bundleId=isset($_POST['bundle_id'])?nonnegative('bundle_id'):0;$promoCode=optional('promo_code',100);$points=isset($_POST['redeem_points'])?nonnegative('redeem_points'):0;
@@ -133,6 +145,7 @@ function bookingHandle(): void {
    must((bool)$o&&(int)$o['user_id']===(int)$u['id'],'Booking access denied.');
    $attempts=(int)scalar('SELECT COUNT(*) FROM payment_transactions WHERE order_id=?',[$id]);
    must(bookingEditable($o,$attempts,time()),'Only an active undiscounted hold before its first payment attempt can be edited.');
+   must(venueSessionBookingAllowed((int)$o['session_id']),venueBookingMessage());
    $info=sessionBookingInfo((int)$o['session_id']);must($info&&eventIsOnSale($info),'Sales are closed; cancel the hold or complete the existing checkout if permitted.');
    $items=all('SELECT * FROM booking_items WHERE order_id=? ORDER BY category_id FOR UPDATE',[$id]);
    must(hash_equals(bookingCheckoutVersion($o,$items),req('checkout_version',64)),'Booking changed. Reopen the checkout and try again.');
@@ -167,6 +180,7 @@ function bookingHandle(): void {
    }
    $checkoutItems=all('SELECT * FROM booking_items WHERE order_id=? ORDER BY id',[$orderId]);
    must(hash_equals(bookingCheckoutVersion($o,$checkoutItems),req('checkout_version',64)),'Booking changed. Reopen checkout before paying.');
+   must(venueSessionBookingAllowed((int)$o['session_id']),venueBookingMessage());
    $s=sessionBookingInfo((int)$o['session_id']);must($s&&$s['event_status']==='published'&&$s['status']==='scheduled'&&strtotime($s['start_at'])>time(),'Event unavailable.');
    [$method,$provider,$result]=bookingPaymentSelection($_POST,cents($o['grand_total']));
    $state=$result==='success'?'success':'failed';
@@ -195,7 +209,7 @@ function bookingHandle(): void {
    $program=one('SELECT * FROM reward_programs WHERE active=1 ORDER BY id LIMIT 1');
    if($program && cents($o['grand_total'])>0){$earned=(int)floor((cents($o['subtotal'])-cents($o['discount_total']))/100*(float)$program['points_per_myr']);
     if($earned>0)q('INSERT INTO reward_ledger(user_id,order_id,points_delta,entry_type,reference_key) VALUES(?,?,?,?,?)',[$u['id'],$orderId,$earned,'earn','earn-'.$orderId]);}
-   notify((int)$u['id'],'Booking confirmed: '.$o['booking_ref'],'Tickets issued. Access your individual QR tickets in your Tickets4You dashboard.');
+   notify((int)$u['id'],'Booking confirmed: '.$o['booking_ref'],'Tickets issued. Access your individual QR tickets in your '.APP_NAME.' dashboard.');
    audit('booking_paid','booking_orders',$orderId);
    return 'Simulated payment successful. Individual QR tickets issued.';
   });message($notice);go('booking',['order_id'=>$orderId]);
@@ -218,7 +232,7 @@ function bookingHandle(): void {
    q('UPDATE ticket_transfers SET expires_at=NOW() WHERE ticket_id=? AND accepted_at IS NULL',[$tid]);
    $raw=token();$expiration=min(strtotime($s['start_at']),time()+48*3600);
    q('INSERT INTO ticket_transfers(ticket_id,recipient_email,token_hash,expires_at) VALUES(?,?,?,?)',[$tid,$email,hash('sha256',$raw),date('Y-m-d H:i:s',$expiration)]);
-   externalMail($email,'Accept Tickets4You ticket transfer','Accept the transfer using this single-use verified-email link: '.mailLink('transfer',$raw));audit('ticket_transfer_invited','tickets',$tid);
+   externalMail($email,'Accept '.APP_NAME.' ticket transfer','Accept the transfer using this single-use verified-email link: '.mailLink('transfer',$raw));audit('ticket_transfer_invited','tickets',$tid);
   });message('A single-use transfer acceptance email has been queued.');go('booking');
  }
 }
@@ -242,14 +256,14 @@ function bookingHistoryForm(string $page,array $filters): void {
 function bookingView(): void {
  $u=user();$id=(int)($_GET['order_id']??0);$eventId=(int)($_GET['event_id']??0);
  if($eventId){
-  $ev=one("SELECT * FROM events WHERE id=? AND status='published'",[$eventId]);must((bool)$ev,'Event not open to public.');
+  $ev=one("SELECT * FROM events WHERE id=? AND status='published'",[$eventId]);must((bool)$ev,'Event not open to public.');must(venueBookingAllowed((int)$ev['venue_id']),venueBookingMessage());
   [$eventTitle,$eventDescription]=eventText((int)$ev['id'],$ev['title'],$ev['description']);echo '<h2 class="h5">'.e($eventTitle).'</h2><p>'.e($eventDescription).'</p><p class="small">Per-order limit: '.e($ev['max_per_order']).' · Checkout hold: '.e($ev['hold_minutes']).' minutes · Event fee: '.money($ev['fee_per_ticket']).' per paid ticket.</p>';
   $ss=all("SELECT * FROM event_sessions WHERE event_id=? AND status='scheduled' AND end_at>NOW() ORDER BY start_at",[$eventId]);
   foreach($ss as $s){panel($s['label'].' · '.$s['start_at'].' MYT');
    echo '<p>Approved allocation: '.e($s['capacity']).' · Availability (live): '.inventory((int)$s['id'])['available'].'</p>';
    $cats=all("SELECT * FROM ticket_categories WHERE session_id=? AND status='active' AND type!='complimentary'",[$s['id']]);
    if(!$cats){echo '<p>No public ticket categories yet.</p>';endPanel();continue;}
-   $info=sessionBookingInfo((int)$s['id']);$open=$info&&eventIsOnSale($info);$canReserve=$u&&!empty($u['verified_at'])&&!(int)$u['force_password_change']&&in_array('customer',$u['roles'],true)&&$open&&inventory((int)$s['id'])['available']>0;
+   $info=sessionBookingInfo((int)$s['id']);$open=$info&&venueSessionBookingAllowed((int)$s['id'])&&eventIsOnSale($info);$canReserve=$u&&emailActionAllowed($u)&&!(int)$u['force_password_change']&&in_array('customer',$u['roles'],true)&&$open&&inventory((int)$s['id'])['available']>0;
    if(!$open)echo '<p class="alert alert-info">Ticket sales are currently closed.</p>';
    elseif(!inventory((int)$s['id'])['available'])echo '<p class="alert alert-warning">Sold out.</p>';
    if($canReserve){startForm('reserve',['session_id'=>$s['id']]);}
@@ -262,7 +276,7 @@ function bookingView(): void {
     $bundles=all('SELECT id,name,price FROM bundle_offers WHERE session_id=? AND active=1',[$s['id']]);
     choices('bundle_id','Optional bundle offer',['0'=>'None (use category quantities)']+array_column(array_map(fn($b)=>['id'=>$b['id'],'label'=>$b['name'].' · '.money($b['price'])],$bundles),'label','id'));
     endForm('Reserve selected tickets');
-   }elseif($u&&$open&&in_array('customer',$u['roles'],true)&&empty($u['verified_at']))echo '<a href="'.e(url('account')).'">Verify your email to reserve.</a>';
+   }elseif($u&&$open&&in_array('customer',$u['roles'],true)&&!emailActionAllowed($u))echo '<a href="'.e(url('account')).'">Verify your email to reserve.</a>';
    elseif($u&&$open&&!in_array('customer',$u['roles'],true))echo '<p>Only customer accounts can book tickets.</p>';
    endPanel();
   }return;
@@ -306,8 +320,9 @@ function bookingView(): void {
  }
  if(adminTaskEnabled()&&(adminTaskIs('tickets')||adminTaskIs('payments'))){adminTaskRecordList(adminTaskCurrent('booking'));return;}
  if(isAdmin()&&adminTaskIs('complimentary')){
-  $comp=all("SELECT c.id,CONCAT(e.title,' / ',s.label,' / ',c.name) label FROM ticket_categories c JOIN event_sessions s ON s.id=c.session_id JOIN events e ON e.id=s.event_id WHERE c.type='complimentary' AND c.status='active'");
-  $recipients=all("SELECT u.id,u.full_name FROM users u JOIN user_roles r ON r.user_id=u.id AND r.role='customer' WHERE u.verified_at IS NOT NULL AND u.status='active'");
+  $comp=all("SELECT c.id,s.id session_id,CONCAT(e.title,' / ',s.label,' / ',c.name) label FROM ticket_categories c JOIN event_sessions s ON s.id=c.session_id JOIN events e ON e.id=s.event_id WHERE c.type='complimentary' AND c.status='active'");
+  $comp=array_values(array_filter($comp,fn($c)=>venueSessionBookingAllowed((int)$c['session_id'])));
+  $recipients=all("SELECT u.id,u.full_name FROM users u JOIN user_roles r ON r.user_id=u.id AND r.role='customer' WHERE u.status='active'".(demoEmailMode()?'':' AND u.verified_at IS NOT NULL'));
   panel('Issue complimentary tickets');startForm('comp_issue');
   choices('category_id','Complimentary category',array_column($comp,'label','id'));
   choices('recipient_id','Verified customer recipient',array_column($recipients,'full_name','id'));

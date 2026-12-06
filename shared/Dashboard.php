@@ -6,7 +6,7 @@ function adminMetricCards(array $metrics,array $destinations=[]): void {
   $destination=$destinations[$name]??null;
   echo '<div class="col-6 col-xl-3">';
   if($destination)echo '<a class="card h-100 admin-metric-link" href="'.e($destination).'">';else echo '<div class="card h-100">';
-  echo '<div class="card-body"><div class="admin-metric-heading"><span class="small text-muted">'.e(tr($name)).'</span>'.($destination?'<span class="admin-metric-arrow" aria-hidden="true">→</span>':'').'</div><div class="stat">'.e($value).'</div></div>';
+  echo '<div class="card-body"><div class="es-metric-icon">'.esUiIcon(match($name){'Events','Published events'=>'calendar','Pending proposals'=>'clock','Bookings'=>'ticket','Active users'=>'users',default=>'chart'}).'</div><div class="admin-metric-heading"><span class="small text-muted">'.e(tr($name)).'</span>'.($destination?'<span class="admin-metric-arrow" aria-hidden="true">→</span>':'').'</div><div class="stat">'.e($value).'</div></div>';
   echo ($destination?'</a>':'</div>').'</div>';
  }
  echo '</div>';
@@ -49,25 +49,40 @@ function dashboardView(): void {
    'Bookings'=>(int)scalar('SELECT COUNT(*) FROM booking_orders'),
    'Active users'=>(int)scalar("SELECT COUNT(*) FROM users WHERE status='active'"),
   ];
+  echo '<div class="es-overview-intro"><div><p>'.e(esUiText('Your SICC operations at a glance.')).'</p></div><span class="es-date">'.esUiIcon('calendar').e((new DateTimeImmutable('now',new DateTimeZone(APP_TZ)))->format('Y-m-d')).' · MYT</span></div>';
   adminMetricCards($metrics,[
    'Events'=>adminTaskLink('events','list'),
    'Pending proposals'=>adminTaskLink('events','requests',['application_status'=>'awaiting_review']),
    'Bookings'=>adminTaskLink('booking','list'),
    'Active users'=>adminTaskLink('uam','list',['status'=>'active']),
   ]);
+  // Read-only agenda: published/ongoing events and future scheduled sessions only.
+  $agenda=all("SELECT s.id,e.id event_id,e.title,v.name venue_name,s.start_at FROM event_sessions s JOIN events e ON e.id=s.event_id JOIN venues v ON v.id=s.venue_id WHERE s.status='scheduled' AND e.status IN ('published','ongoing') AND s.start_at>=? ORDER BY s.start_at,s.id LIMIT 5",[(new DateTimeImmutable('now',new DateTimeZone(APP_TZ)))->format('Y-m-d H:i:s')]);
+  echo '<div class="es-overview-grid"><section class="card es-agenda"><div class="es-panel-head"><h2>'.esUiIcon('calendar').e(esUiText('Upcoming sessions')).'</h2><a href="'.e(adminTaskLink('session','list')).'">'.e(esUiText('View all')).' →</a></div><p class="es-panel-note">'.e(esUiText('Next five scheduled sessions · MYT')).'</p>';
+  if(!$agenda)echo '<div class="es-agenda-empty">'.esUiIcon('calendar').'<strong>'.e(esUiText('No upcoming sessions')).'</strong><a href="'.e(adminTaskLink('session','list')).'">'.e(tr('Event sessions')).' →</a></div>';
+  else {echo '<ul class="es-agenda-list">';foreach($agenda as $r){echo '<li><span class="es-agenda-date"><strong>'.e(substr((string)$r['start_at'],8,2)).'</strong><small>'.e(substr((string)$r['start_at'],0,7)).'</small></span><span class="es-agenda-info"><strong>'.e($r['title']).'</strong><small>'.e($r['venue_name']).'</small></span><time datetime="'.e(str_replace(' ','T',(string)$r['start_at'])).'+08:00">'.e(substr((string)$r['start_at'],11,5)).'</time><a class="es-agenda-link" href="'.e(adminTaskLink('events','details',['id'=>$r['event_id']])).'" aria-label="'.e(tr('Event details').' · '.$r['title']).'">→</a></li>';}echo '</ul>';}
+  echo '</section><div class="es-overview-side"><section class="es-next-session"><span class="es-next-kicker">'.esUiIcon('clock').e(esUiText('Next session')).'</span>';
+  if($agenda){$next=$agenda[0];echo '<strong class="es-next-time">'.e(substr((string)$next['start_at'],11,5)).'</strong><p>'.e(substr((string)$next['start_at'],0,10)).' · '.e($next['title']).'</p><small>'.e($next['venue_name']).'</small>';}
+  else echo '<strong class="es-next-time">—</strong><p>'.e(esUiText('No upcoming sessions')).'</p>';
+  echo '<a href="'.e(adminTaskLink('session','list')).'">'.e(tr('Event sessions')).' →</a></section>';
   panel('Quick actions');
-  echo '<div class="row g-3">';
-  foreach([['events','requests','Review event applications'],['uam','list','Find user accounts'],['venue','list','View venues'],['staff_tasks','list','View staff tasks'],['schedule','list','View staff shifts']] as [$route,$task,$label]){
-   echo '<div class="col-12 col-sm-6"><a class="btn btn-outline-primary admin-quick-action w-100 text-start py-3" href="'.e(adminTaskLink($route,$task)).'">'.e(tr($label)).' <span class="float-end" aria-hidden="true">→</span></a></div>';
+  echo '<div class="es-quick-grid">';
+  foreach([['events','requests','Review event applications','calendar'],['uam','list','Find user accounts','users'],['venue','list','View venues','building'],['staff_tasks','list','View staff tasks','check'],['schedule','list','View staff shifts','clock']] as [$route,$task,$label,$icon]){
+   echo '<a class="btn btn-outline-primary admin-quick-action" href="'.e(adminTaskLink($route,$task)).'">'.esUiIcon($icon).'<span>'.e(tr($label)).'</span></a>';
   }
-  echo '</div>';endPanel();
+  echo '</div>';endPanel();echo '</div></div>';
   return;
  }
  if(hasRole('organiser')){
   $events=all('SELECT e.id,e.title,e.status FROM events e JOIN event_organisers o ON o.event_id=e.id WHERE o.user_id=? ORDER BY e.id DESC',[$u['id']]);
-  panel('My authorised organiser events');$rows=[];foreach($events as $ev){$count=(int)scalar('SELECT COUNT(*) FROM tickets t JOIN booking_items bi ON bi.id=t.booking_item_id JOIN booking_orders o ON o.id=bi.order_id JOIN event_sessions s ON s.id=o.session_id WHERE s.event_id=?',[$ev['id']]);
-   $rows[]=[e($ev['title']),b($ev['status']),e($count),'<a href="'.e(url('events',['id'=>$ev['id']])).'">'.e(tr('Manage event')).'</a>'];}
-  tbl(['Event','Status','Issued tickets','Action'],$rows);endPanel();
+  $rows=[];$issued=0;foreach($events as $ev){$count=(int)scalar('SELECT COUNT(*) FROM tickets t JOIN booking_items bi ON bi.id=t.booking_item_id JOIN booking_orders o ON o.id=bi.order_id JOIN event_sessions s ON s.id=o.session_id WHERE s.event_id=?',[$ev['id']]);
+   $issued+=$count;$rows[]=[e($ev['title']),b($ev['status']),e($count),'<a class="btn btn-sm btn-outline-primary" href="'.e(url('events',['id'=>$ev['id']])).'">'.e(tr('Manage event')).' →</a>'];}
+  echo '<section class="customer-welcome es-organiser-welcome"><div><div class="customer-welcome-kicker">'.e(tr('Organiser')).' · SICC</div><h2>'.e(tr('Welcome back')).', '.e(explode(' ',trim((string)$u['full_name']))[0]).'<span class="customer-welcome-dot">.</span></h2><a class="btn btn-light" href="'.e(url('events')).'">'.e(tr('Event requests')).' ↗</a></div><div class="customer-welcome-decoration" aria-hidden="true">SICC</div></section>';
+  echo '<div class="customer-stats es-organiser-metrics">';
+  foreach([['Events',count($events),'calendar'],['Published events',count(array_filter($events,fn($ev)=>$ev['status']==='published')),'check'],['Issued tickets',$issued,'ticket']] as [$label,$number,$icon])echo '<div class="customer-stat"><span>'.esUiIcon($icon).' '.e(tr($label)).'</span><strong>'.e($number).'</strong></div>';
+  echo '</div>';panel('My authorised organiser events');
+  if(!$rows)echo '<p class="text-muted">'.e(esUiText('No assigned events yet')).'</p><a class="btn btn-outline-primary" href="'.e(url('events')).'">'.e(tr('Event requests')).' →</a>';
+  else tbl(['Event','Status','Issued tickets','Action'],$rows);endPanel();
  }
  if(hasRole('staff')){
   $shifts=all("SELECT s.*,e.title event_title FROM staff_shifts s JOIN events e ON e.id=s.event_id WHERE s.staff_user_id=? AND s.status='scheduled' ORDER BY s.start_at DESC LIMIT 20",[$u['id']]);

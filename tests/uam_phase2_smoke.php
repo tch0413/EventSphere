@@ -12,7 +12,7 @@ t2($consented['consent']&&$consented['age_band']==='18-24'&&count($consented['in
 t2(fails(fn()=>uamResearchInput(['analytics_consent'=>'1','age_band'=>'under18'])),'Under-18 analytics opt-in rejected');
 t2(fails(fn()=>uamResearchInput(['analytics_consent'=>'1','age_band'=>'18-24','interests'=>['unknown']])), 'Unknown interest rejected');
 t2(fails(fn()=>uamResearchInput(['analytics_consent'=>'1','age_band'=>'18-24','region'=>str_repeat('a',100)])), 'Oversize region rejected');
-uamPasswordPolicy('SafePassword123');t2(fails(fn()=>uamPasswordPolicy('short')),'Password rule enforced');
+uamPasswordPolicy('SafePassword123!');t2(fails(fn()=>uamPasswordPolicy('short')),'Password rule enforced');
 $plan=eventStaffingPlan(['staff_types'=>['entrance','finance'],'staff_quantities'=>['entrance'=>'2','finance'=>'4']]);
 t2($plan==='Entrance Staff: 2; Finance Staff: 4','Structured staffing serializes to existing database field');
 t2(eventStaffingPlan([])==='No additional staff requested','No staff requested is valid');

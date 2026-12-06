@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 const APP_NAME = 'EventSphere';
+const APP_PROJECT_TITLE = 'SICC Integrated Event Management System';
+const APP_CLIENT_NAME = 'Sabah International Convention Centre (SICC)';
 const APP_TZ = 'Asia/Kuching';
 date_default_timezone_set(APP_TZ);
 // Environment variables take precedence; the ignored local file works in both Apache and CLI.

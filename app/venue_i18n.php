@@ -1,0 +1,56 @@
+<?php
+declare(strict_types=1);
+require_once __DIR__.'/venue_content_i18n.php';
+function venueTranslation(string $label,string $locale):?string {
+ static $dictionary=null;
+ if($dictionary===null){$dictionary=[];$rows=<<<'TEXT'
+Operational venue directory|Direktori tempat operasi|运营场地目录|營運場地目錄
+Please log in first.|Sila log masuk dahulu.|请先登录。|請先登入。
+You do not have permission for this page.|Anda tidak mempunyai kebenaran untuk halaman ini.|您无权访问此页面。|您無權存取此頁面。
+Venue filters|Penapis tempat|场地筛选|場地篩選
+Search name or code|Cari nama atau kod|搜索名称或代码|搜尋名稱或代碼
+Record status|Status rekod|记录状态|紀錄狀態
+Configured operational capacity|Kapasiti operasi yang direkodkan|已配置的运营容量|已設定的營運容量
+Estimated planning capacity|Anggaran kapasiti perancangan|规划容量估算|規劃容量估算
+Configured capacity is the recorded operational limit, not proof of current SICC approval. Confirm the approved layout and event capacity before use.|Kapasiti yang direkodkan ialah had operasi dalam sistem, bukan bukti kelulusan semasa SICC. Sahkan susun atur dan kapasiti acara yang diluluskan sebelum digunakan.|配置容量是系统记录的运营上限，并非 SICC 当前批准的证明。使用前请确认获批的布局和活动容量。|設定容量是系統記錄的營運上限，並非 SICC 目前核准的證明。使用前請確認獲准的佈局與活動容量。
+Status describes this venue record only. It does not show real-time availability or confirm a booking.|Status hanya menerangkan rekod tempat ini. Ia tidak menunjukkan ketersediaan masa nyata atau mengesahkan tempahan.|状态仅描述此场地记录，不表示实时可用情况，也不确认预订。|狀態僅描述此場地紀錄，不表示即時可用情況，也不確認預訂。
+Apply filters|Gunakan penapis|应用筛选|套用篩選
+Matching venues|Tempat sepadan|匹配场地|相符場地
+Matching spaces|Ruang sepadan|匹配空间|相符空間
+Venue results|Hasil tempat|场地结果|場地結果
+Parent venue|Tempat induk|上级场地|上層場地
+Not recorded|Tidak direkodkan|未记录|未記錄
+Read only|Baca sahaja|只读|唯讀
+Browse floor directory|Lihat direktori aras|浏览楼层目录|瀏覽樓層目錄
+Recorded unavailable periods|Tempoh tidak tersedia yang direkodkan|已记录的不可用时段|已記錄的不可用時段
+Back to venue directory|Kembali ke direktori tempat|返回场地目录|返回場地目錄
+View planning information|Lihat maklumat perancangan|查看规划信息|查看規劃資訊
+This venue was not found. Return to the directory and choose another record.|Tempat ini tidak ditemui. Kembali ke direktori dan pilih rekod lain.|未找到此场地。请返回目录并选择其他记录。|找不到此場地。請返回目錄並選擇其他紀錄。
+Check the venue filters and try again.|Semak penapis tempat dan cuba lagi.|请检查场地筛选条件并重试。|請檢查場地篩選條件並重試。
+No matching venues. Change or reset the filters.|Tiada tempat sepadan. Tukar atau tetapkan semula penapis.|没有匹配的场地。请更改或重置筛选。|沒有相符的場地。請更改或重設篩選。
+Venue information could not be loaded. Try again or contact the administrator.|Maklumat tempat tidak dapat dimuatkan. Cuba lagi atau hubungi pentadbir.|无法加载场地信息。请重试或联系管理员。|無法載入場地資訊。請重試或聯絡管理員。
+Image unavailable. Use the venue details or contact SICC.|Imej tidak tersedia. Rujuk butiran tempat atau hubungi SICC.|图片不可用。请参阅场地详情或联系 SICC。|圖片無法顯示。請參閱場地詳情或聯絡 SICC。
+Reference image only; not a verified floor plan or current room condition.|Imej rujukan sahaja; bukan pelan aras yang disahkan atau keadaan bilik semasa.|图片仅供参考，并非经核实的平面图或当前房间状况。|圖片僅供參考，並非經核實的平面圖或目前房間狀況。
+Venue details|Butiran tempat|场地详情|場地詳情
+Close venue details|Tutup butiran tempat|关闭场地详情|關閉場地詳情
+About this venue|Mengenai tempat ini|关于此场地|關於此場地
+Estimated guest capacity|Anggaran kapasiti tetamu|预计宾客容量|預估賓客容量
+Location|Lokasi|位置|位置
+Suggested uses|Kegunaan dicadangkan|建议用途|建議用途
+Back to floor directory|Kembali ke direktori aras|返回楼层目录|返回樓層目錄
+Approx.|Anggaran|约|約
+people|orang|人|人
+Not estimated (outdoor)|Tiada anggaran (luar bangunan)|未估算（室外）|未估算（室外）
+Outdoor · capacity not estimated|Luar bangunan · kapasiti tidak dianggarkan|室外 · 容量未估算|室外 · 容量未估算
+No matching spaces found. Try another search or level.|Tiada ruang sepadan. Cuba carian atau aras lain.|未找到匹配空间。请尝试其他关键词或楼层。|找不到相符空間。請嘗試其他關鍵字或樓層。
+Planning estimates are not certified or approved attendance limits. Final venue capacity, seating configuration and availability must be confirmed by SICC before booking.|Anggaran perancangan bukan had kehadiran yang diperakui atau diluluskan. Kapasiti akhir, susun atur tempat duduk dan ketersediaan mesti disahkan oleh SICC sebelum tempahan.|规划估算并非经认证或批准的入场人数上限。预订前须由 SICC 确认最终场地容量、座位布局及可用情况。|規劃估算並非經認證或核准的入場人數上限。預訂前須由 SICC 確認最終場地容量、座位佈局及可用情況。
+Estimated guest ranges are illustrative planning figures only, not SICC-approved capacities. Actual safe occupancy depends on the room layout and SICC approval. Illustrations are not verified room photographs.|Julat tetamu hanyalah anggaran perancangan, bukan kapasiti yang diluluskan SICC. Penghunian selamat bergantung pada susun atur dan kelulusan SICC. Ilustrasi bukan foto bilik yang disahkan.|宾客人数范围仅为规划示例，并非 SICC 批准的容量。安全容纳人数取决于布局和 SICC 批准。图像并非经核实的房间照片。|賓客人數範圍僅為規劃示例，並非 SICC 核准的容量。安全容納人數取決於佈局與 SICC 核准。圖像並非經核實的房間照片。
+All statuses|Semua status|所有状态|所有狀態
+Active|Aktif|启用|啟用
+Inactive|Tidak aktif|停用|停用
+Archived|Diarkibkan|已归档|已封存
+TEXT;
+ foreach(explode("\n",$rows) as $row){$parts=explode('|',trim($row));if(count($parts)===4)$dictionary[$parts[0]]=array_combine(['ms','zh-CN','zh-TW'],array_slice($parts,1));}
+ }
+ return $dictionary[$label][$locale]??venueContentTranslation($label,$locale);
+}

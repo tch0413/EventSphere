@@ -2,7 +2,7 @@
 declare(strict_types=1);
 /** No third-party PDF runtime needed; simple ASCII Type1 export for reports and ticket reference summaries. */
 function pdfOutput(string $file,string $heading,array $lines): never {
- $lines=array_merge([$heading,'Tickets4You / SICC · Educational prototype','Generated '.date('Y-m-d H:i:s').' MYT',''], $lines);
+ $lines=array_merge([$heading,APP_NAME.' / SICC · Educational prototype','Generated '.date('Y-m-d H:i:s').' MYT',''], $lines);
  $ops=['BT','/F1 10 Tf','45 780 Td','13 TL'];
  foreach(array_slice($lines,0,53) as $line){
   $ascii=iconv('UTF-8','ASCII//TRANSLIT//IGNORE',mbSafe((string)$line,130));$ascii=$ascii===false?'?':$ascii;
@@ -41,7 +41,7 @@ function exportHandle(string $page): void {
    $orders=(int)scalar('SELECT COUNT(*) FROM booking_orders o JOIN event_sessions s ON s.id=o.session_id WHERE s.event_id=?',[$ev['id']]);
    $issued=(int)scalar('SELECT COUNT(*) FROM tickets t JOIN booking_items bi ON bi.id=t.booking_item_id JOIN booking_orders o ON o.id=bi.order_id JOIN event_sessions s ON s.id=o.session_id WHERE s.event_id=?',[$ev['id']]);
    $lines[]=$ev['title'].' | '.$ev['status'].' | orders '.$orders.' | tickets '.$issued;
-  }pdfOutput('t4y_event_report.pdf','Event status and ticket report',$lines);
+  }pdfOutput('eventsphere_event_report.pdf','Event status and ticket report',$lines);
  }
 }
 function guestTicketView(): void {

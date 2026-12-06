@@ -33,6 +33,7 @@ function one(string $sql,array $params=[]): ?array {
  if(str_contains($sql,'auth_login_attempts'))return $mockThrottle[$params[0]]??null;
  if(str_contains($sql,'mfa_factors'))return null;
  foreach($testUsers as $user){
+  if(str_contains($sql,'FROM users WHERE id=?') && (int)$user['id']===(int)$params[0])return $user;
   if(str_contains($sql,'WHERE email=? OR staff_id=?') && ($user['email']===$params[0]||$user['staff_id']!==null&&$user['staff_id']===$params[1]))return $user;
   if(str_contains($sql,'WHERE email=?') && $user['email']===$params[0])return $user;
   if(str_contains($sql,'WHERE staff_id=?') && $user['staff_id']===$params[0])return $user;
@@ -64,7 +65,7 @@ $cases=[
  ['customer@example.test','CustomerPassword25','admin',false],
 ];
 foreach($cases as [$login,$pw,$portal,$shouldPass]){
- $_SESSION=[];$success=false;
+ $_SESSION=[];$mockThrottle=[];$success=false;
  try{loginWithPassword($login,$pw,$portal);$success=true;}catch(DomainException $e){}
  if($success!==$shouldPass)throw new RuntimeException('Role authentication mismatch: '.$portal.' / '.$login);
  if($success && ($_SESSION['login_portal']??null)!==$portal)throw new RuntimeException('Wrong session portal recorded.');
@@ -81,10 +82,23 @@ $unifiedCases=[
  ['customer@example.test','WrongPassword',null,false],
 ];
 foreach($unifiedCases as [$id,$pw,$role,$booking]){
- $_SESSION=[];if($booking)$_SESSION['booking_return']=['event_id'=>42,'expires'=>time()+60];
+ $_SESSION=[];$mockThrottle=[];if($booking)$_SESSION['booking_return']=['event_id'=>42,'expires'=>time()+60];
  $success=false;try{loginUnified($id,$pw);$success=true;}catch(DomainException $e){}
  if($success!==($role!==null)||($success&&$_SESSION['login_portal']!==$role))throw new RuntimeException('Unified authentication mismatch: '.$id);
 }
+// Real handler integration against the same mock: preserve state between failures.
+$_SESSION=[];$mockThrottle=[];
+for($n=1;$n<=3;$n++){
+ try{loginUnified('customer@example.test','WrongPassword');throw new RuntimeException('Wrong password accepted');}
+ catch(LoginThrottled $e){if($n!==3||$e->seconds!==60)throw new RuntimeException('Incorrect escalation');}
+ catch(DomainException $e){if($n===3)throw new RuntimeException('Third failure not locked');}
+}
+try{loginUnified('CUSTOMER@example.test','CustomerPassword25');throw new RuntimeException('Active lock bypassed');}catch(LoginThrottled $e){}
+foreach($mockThrottle as &$row)if($row['blocked_until'])$row['blocked_until']=date('Y-m-d H:i:s',time()-1);unset($row);
+try{loginUnified('customer@example.test','WrongPassword');throw new RuntimeException('Fourth failure accepted');}catch(LoginThrottled $e){if($e->seconds!==90)throw new RuntimeException('Wrong fourth failure lock');}
+foreach($mockThrottle as &$row)if($row['blocked_until'])$row['blocked_until']=date('Y-m-d H:i:s',time()-1);unset($row);
+loginUnified('customer@example.test','CustomerPassword25');if(!empty($mockThrottle))throw new RuntimeException('Successful login did not clear counter');
+echo "PASS unified handler progressive lock and successful reset\n";
 $_SESSION=['booking_return'=>['event_id'=>42,'expires'=>time()-1]];
 if(pendingBookingEvent()!==null||isset($_SESSION['booking_return']))throw new RuntimeException('Expired booking return not removed');
 echo 'PASS '.count($unifiedCases).' shared-login cases and expired booking return (mock database, no MFA).'."\n";

@@ -24,4 +24,14 @@ function uamSaveResearch(int $userId,array $data): void {
   [$userId,$data['age_band'],$data['gender'],$data['region'],$data['occupation'],json_encode($data['interests'],JSON_THROW_ON_ERROR)]);
 }
 function uamPasswordOtpHash(int $uid,string $code): string {return hash_hmac('sha256','uam_password:'.$uid.':'.$code,secret());}
-function uamPasswordPolicy(string $password): void {if(strlen($password)<10||strlen($password)>200||!preg_match('/[A-Za-z]/',$password)||!preg_match('/\d/',$password))throw new DomainException('Password must have 10–200 characters, including letters and numbers.');}
+function uamPasswordMaxBytes(): int {return in_array('argon2id',password_algos(),true)?200:72;}
+/** Count Unicode code points; ASCII punctuation is the supported special-character set. */
+function uamPasswordRequirements(string $password): array {
+ return ['length'=>preg_match_all('/./us',$password)>=12,
+  'special'=>preg_match('/[\x21-\x2f\x3a-\x40\x5b-\x60\x7b-\x7e]/',$password)===1,
+  'number'=>preg_match('/[0-9]/',$password)===1,
+  'uppercase'=>preg_match('/[A-Z]/',$password)===1];
+}
+function uamPasswordPolicy(string $password): void {
+ if(!preg_match('//u',$password)||preg_match('/[\x00-\x1f\x7f]/',$password)||strlen($password)>uamPasswordMaxBytes()||in_array(false,uamPasswordRequirements($password),true))throw new DomainException('Meet all four password requirements.');
+}

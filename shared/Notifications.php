@@ -11,9 +11,9 @@ function notificationHandle(): void {
 function notificationView(): void {
  $u=requireLogin();
  panel('My in-app notifications');$rows=all('SELECT * FROM notifications WHERE user_id=? ORDER BY id DESC LIMIT 100',[$u['id']]);
- tbl(['At','Subject','Message','Status / Action'],array_map(fn($n)=>[e($n['created_at']),e($n['subject']),e(mbSafe($n['body'],220)),(!$n['is_read']?postButton('notice_read','Mark read','btn btn-sm btn-outline-primary',['id'=>$n['id']]):b('Read'))],$rows));endPanel();
+ tbl(['At','Subject','Message','Status / Action'],array_map(fn($n)=>[e($n['created_at']),e($n['subject']),e(mbSafe(authNotificationBody($n['subject'],$n['body']),220)),(!$n['is_read']?postButton('notice_read','Mark read','btn btn-sm btn-outline-primary',['id'=>$n['id']]):b('Read'))],$rows));endPanel();
  if(isAdmin()){
   $rows=all('SELECT n.*,u.email FROM notifications n JOIN users u ON u.id=n.user_id ORDER BY n.id DESC LIMIT 100');panel('Delivery monitoring (development outbox)');
-  tbl(['Recipient','Subject','Attempts','Transport state','Retry'],array_map(fn($r)=>[e($r['email']),e($r['subject']),e($r['attempts']),b($r['email_status']).'<br><span class="small">'.e($r['last_error']).'</span>',postButton('notice_retry','Requeue','btn btn-sm btn-outline-secondary',['id'=>$r['id']])],$rows));endPanel();
+  tbl(['Recipient','Subject','Attempts','Transport state','Retry'],array_map(fn($r)=>[e($r['email']),e($r['subject']),e($r['attempts']),b($r['email_status']).'<br><span class="small">'.(!empty($r['last_error'])?'Delivery failed; review private transport configuration.':'').'</span>',postButton('notice_retry','Requeue','btn btn-sm btn-outline-secondary',['id'=>$r['id']])],$rows));endPanel();
  }
 }

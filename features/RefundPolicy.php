@@ -1,5 +1,7 @@
 <?php
 declare(strict_types=1);
+require_once dirname(__DIR__).'/app/demo_email_policy.php';
+require_once dirname(__DIR__).'/app/security_hardening.php';
 require_once dirname(__DIR__).'/app/i18n.php';
 require_once __DIR__.'/RefundInterface.php';
 require_once __DIR__.'/RefundV6.php';
@@ -117,7 +119,8 @@ function refundRequestDescription(mixed $kind,mixed $details): string {
  $options=refundReasonOptions();
  must(is_string($kind)&&isset($options[$kind]),tr('Choose a valid refund reason.'));
  must($details===null||is_string($details),tr('Invalid refund description.'));
- $details=trim($details??'');
+ must(strlen($details??'')<=2500,tr('Refund description is too long.'));
+ $details=securityPlainText($details??'');
  must($kind!=='other'||$details!=='',tr('Please describe your reason when choosing Other reason.'));
  $description="Reason: ".$options[$kind].".".($details!==''?"\n".$details:'');
  must(strlen($description)<=2500,tr('Refund description is too long.'));
@@ -163,7 +166,7 @@ function refundPolicyTicketPreview(int $ticketId,array $u): void {
  echo '<p class="small text-muted">'.rf('The original engine evaluates exact timestamps, original and current session starts, and applicable cancellation or postponement exceptions. Checked-in tickets cannot use the ordinary refund process.').'</p></div></details>';
  if(!$active){echo '<details class="refund-ui border rounded p-3 mb-3"><summary class="fw-semibold">'.rf('View refund deadlines').'</summary><div class="mt-3">';refundDeadlineView($t,$tiers??[],$requestAt);echo '</div></details>';}
  if($estimate!==null&&$estimate>0&&$reason===''){
-  if(empty($u['verified_at']))echo '<p class="alert alert-warning">'.rf('Verify your email before submitting a refund request.').'</p>';
+  if(!emailActionAllowed($u))echo '<p class="alert alert-warning">'.rf('Verify your email before submitting a refund request.').'</p>';
   else{echo '<h3 class="h6">'.rf('Submit to Customer Support').'</h3><p class="small text-muted">'.rf('Choose your tickets and reason, then confirm. We check the amount again before submission.').'</p>';startForm('refund_create',['ticket_id'=>$ticketId]);refundBatchOptions($t,(int)$u['id'],$estimate,$requestAt);echo '<div class="mb-3"><label class="form-label" for="refund-reason-type">'.rf('Reason for requesting a refund').'</label><select class="form-select" id="refund-reason-type" name="refund_reason" data-required-label="'.rf('Additional details (required)').'" data-optional-label="'.rf('Additional details (optional)').'" data-other-error="'.rf('Please explain your other reason.').'" required><option value="" selected disabled>'.rf('Select a reason').'</option>';foreach(refundReasonOptions() as $kind=>$label)echo '<option value="'.e($kind).'">'.rf($label).'</option>';echo '</select></div><div class="mb-3"><label class="form-label" id="refund-reason-label" for="refund-reason">'.rf('Additional details (optional; required for Other reason)').'</label><textarea class="form-control" id="refund-reason" name="description" rows="4" maxlength="2400" aria-describedby="refund-reason-help"></textarea><p class="form-text" id="refund-reason-help">'.rf('Details are optional except for Other reason. Do not include sensitive personal information.').'</p></div>';echo '<div class="refund-ui border rounded p-3 mb-3"><h4 class="h6">'.rf('Confirm refund request').'</h4><p>'.rf('Selected tickets cannot be used while their refund requests are pending. If an amount changes, you must confirm again.').'</p><label class="form-check"><input type="checkbox" class="form-check-input" name="refund_confirm" value="1" required><span class="form-check-label">'.rf('I understand and wish to proceed.').'</span></label></div>';endForm('Submit refund request');}
  }
  echo '<div class="mt-3 d-flex flex-wrap gap-2"><a class="btn btn-outline-secondary" href="'.e(url('booking',['order_id'=>$t['order_id']])).'">'.rf('Back to booking').'</a><a class="btn btn-outline-secondary" href="'.e(url('support')).'">'.rf('Support & refund history').'</a><a class="btn btn-outline-secondary" href="'.e(url('support',['ticket_id'=>$ticketId])).'">'.rf('Refresh estimate').'</a></div>';endPanel();

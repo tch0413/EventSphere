@@ -101,6 +101,7 @@ function uamErrorFields(DomainException $error,string $action): array {
  $m=$error->getMessage();
  if($action==='login'){
   if($error instanceof LoginThrottled){$seconds=$error->seconds;return ['_form'=>str_replace('{seconds}',(string)$seconds,tr('Too many sign-in attempts. Try again in {seconds} seconds.'))];}
+  if(preg_match('/form token|expired|already submitted/i',$m))return ['_form'=>'Please submit the form again.'];
   return ['_form'=>'Sign-in was not completed. Check your details and try again.'];
  }
  if(str_contains($m,'form token'))return ['_form'=>'This form expired or was already submitted. Review the form below and submit again.'];
@@ -122,11 +123,18 @@ function uamFormOpen(string $action,bool $wizard=false,array $context=[]): void 
  $nonce=uamFormToken($action);$_SESSION['uam_forms'][$nonce]+=$context;
  $params=in_array($action,uamPhase02Actions(),true)?uamPhase02Params($action):(uamRoute($action)==='account'?['tab'=>'security']:[]);
  echo '<form method="post" action="'.e(url(uamRoute($action),$params)).'" data-uam-form="'.e($action).'"'.($wizard?' data-uam-wizard':'').'>'.csrfInput().'<input type="hidden" name="action" value="'.e($action).'"><input type="hidden" name="uam_form" value="'.e($nonce).'">';
- $errors=($GLOBALS['uam_feedback']['action']??'')===$action?($GLOBALS['uam_feedback']['errors']??[]):[];
- if($action==='login' && ($GLOBALS['uam_feedback']['retry_seconds']??0)>0){
-  $seconds=(int)$GLOBALS['uam_feedback']['retry_seconds'];
+ $feedback=($GLOBALS['uam_feedback']['action']??'')===$action?($GLOBALS['uam_feedback']??[]):[];
+ $errors=$feedback['errors']??[];
+ if($action==='login' && ($feedback['retry_seconds']??0)>0){
+  $seconds=(int)$feedback['retry_seconds'];
   $template=tr('Try again in {seconds} seconds.');
   echo '<div class="alert alert-danger uam-error-summary uam-lock-notice" role="status" tabindex="-1"><strong>'.e(tr('Too many sign-in attempts.')).'</strong><p data-uam-countdown="'.$seconds.'" data-template="'.e($template).'" data-ready="'.e(tr('You can try signing in again.')).'">'.e(str_replace('{seconds}',(string)$seconds,$template)).'</p></div>';
+ } elseif($action==='login'&&($feedback['kind']??'')==='expired'){
+  echo '<div class="alert alert-danger uam-error-summary" role="alert" tabindex="-1"><strong>'.e(tr('Session expired')).'</strong><p>'.e(tr('Please submit the form again.')).'</p></div>';
+ } elseif($action==='login'&&($feedback['kind']??'')==='server'){
+  echo '<div class="alert alert-danger uam-error-summary" role="alert" tabindex="-1"><strong>'.e(tr('Sign in unsuccessful')).'</strong><p>'.e(tr('Sign-in is temporarily unavailable. Please try again shortly.')).'</p></div>';
+ } elseif($action==='login'&&$errors){
+  echo '<div class="alert alert-danger uam-error-summary" role="alert" tabindex="-1"><strong>'.e(tr('Sign in unsuccessful')).'</strong><p>'.e(tr("We couldn't sign you in. Check your details and try again.")).'</p></div>';
  } elseif($errors){echo '<div class="alert alert-danger uam-error-summary" role="alert" tabindex="-1"><strong>'.e(tr('Check the highlighted fields and try again.')).'</strong><ul>';
   foreach($errors as $field=>$message)echo '<li>'.(in_array($field,['_form','token'],true)?e(tr($message)):'<a href="#uam-'.e($action.'-'.$field).'">'.e(tr(uamLabel($field))).': '.e(tr($message)).'</a>').'</li>';
   echo '</ul></div>';
@@ -270,10 +278,18 @@ function uamRecover(string $page,DomainException $error): bool {
  if(!uamScopedRequest($page))return false;
  if(in_array($_POST['action']??'',uamPhase02Actions(),true)||in_array($page,['uam','account'],true)&&!in_array($_POST['action']??'',['password_change','password_otp_send','password_otp_verify','verification_resend'],true)){
   $recoveryLevel=ob_get_level();ob_start();try{$handled=uamPhase02Recover($page,$error);$html=(string)ob_get_clean();echo $html;return $handled;}
-  catch(Throwable){while(ob_get_level()>$recoveryLevel)ob_end_clean();unset($GLOBALS['uam_values']);uamUnexpected($page);return true;}
+  catch(Throwable $renderError){while(ob_get_level()>$recoveryLevel)ob_end_clean();unset($GLOBALS['uam_values']);uamUnexpected($page,$renderError);return true;}
  }
  $action=is_string($_POST['action']??null)&&in_array($_POST['action'],uamPhaseActions(),true)?$_POST['action']:$page;
- $GLOBALS['uam_feedback']=['action'=>$action,'errors'=>uamErrorFields($error,$action),'retry_seconds'=>$action==='login'&&$error instanceof LoginThrottled?$error->seconds:0];
+ $kind='unsuccessful';
+ if($action==='login'){
+  if($error instanceof LoginThrottled)$kind='locked';
+  else{
+   $message=$error instanceof UamFormError?implode(' ',array_filter($error->fields,'is_string')):$error->getMessage();
+   if(preg_match('/form token|expired|already submitted/i',$message))$kind='expired';
+  }
+ }
+ $GLOBALS['uam_feedback']=['action'=>$action,'errors'=>uamErrorFields($error,$action),'retry_seconds'=>$action==='login'&&$error instanceof LoginThrottled?$error->seconds:0,'kind'=>$kind];
  $destination=$action==='verify'?'verify':uamRoute($action);
  if(in_array($destination,['account','logout'],true)&&!user()){$destination='login';$GLOBALS['uam_feedback']=['action'=>'login','errors'=>['_form'=>'Your session ended. Sign in again; unsent security fields have been cleared.']];}
  $_GET['page']=$destination;if($destination==='account')$_GET['tab']='security';
@@ -297,11 +313,17 @@ function uamRecover(string $page,DomainException $error): bool {
  else uamPublicForm($destination);
  layoutBottom();return true;
 }
-/** This fallback intentionally never calls user(), a connector or the database-backed shared shell. */
-function uamUnexpected(string $page): void {
+/** This fallback avoids database-backed page state after an unexpected request failure. */
+function uamUnexpected(string $page,?Throwable $error=null): void {
+ $details=$error?get_class($error).' code='.$error->getCode().' message='.preg_replace('/[\r\n]+/',' ',$error->getMessage()):'exception details unavailable';
+ error_log('[T4Y] UAM request failed; '.$details);
+ if(!headers_sent())http_response_code(500);
+ if($page==='login'){
+  $GLOBALS['uam_feedback']=['action'=>'login','errors'=>['_form'=>'Sign-in is temporarily unavailable. Please try again shortly.'],'retry_seconds'=>0,'kind'=>'server'];
+  $GLOBALS['uam_values']=uamSafeValues($_POST);
+  layoutTop('Sign in',null,true);loginScreensView('login',false);layoutBottom(null,true);return;
+ }
  $reference=strtoupper(bin2hex(random_bytes(6)));
- error_log('[T4Y] UAM request failed; reference='.$reference.'; exception details suppressed.');
- http_response_code(500);
  echo '<!doctype html><html lang="'.e(localeCode()).'"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'.e(APP_NAME).' · '.e(tr('Account assistance')).'</title><link rel="stylesheet" href="assets/bootstrap.min.css"><link rel="stylesheet" href="assets/style.css"><link rel="stylesheet" href="assets/uam-auth.css"></head><body><main class="container py-4"><h1>'.e(APP_NAME).'</h1><div class="alert alert-danger" role="alert">'.e(tr('We could not confirm completion. Check your account before repeating this action.')).'<br>'.e(tr('Diagnostic reference')).': '.e($reference).'</div>';
  if(in_array($page,['register','login','forgot','reset'],true))uamPublicForm($page);
  else echo '<a class="btn btn-primary" href="'.e(url('login')).'">'.e(tr('Sign in')).'</a> <a href="'.e(url('account',['tab'=>'security'])).'">'.e(tr('My profile & security')).'</a>';

@@ -75,8 +75,8 @@ function adminSidebar(string $page): void {
   echo '</div></details>';
  }echo '</aside>';
 }
-function layoutTop(string $title): void {
- $u=user();$page=(string)($_GET['page']??'home');$locale=localeCode();$customerShell=customerWorkspaceActive($u,$page);$adminShell=adminWorkspaceActive($u,$page);
+function layoutTop(string $title,?array $resolvedUser=null,bool $userResolved=false): void {
+ $u=$userResolved?$resolvedUser:user();$page=(string)($_GET['page']??'home');$locale=localeCode();$customerShell=customerWorkspaceActive($u,$page);$adminShell=adminWorkspaceActive($u,$page);
  $mfaChallenge=!$u&&$page==='mfa'&&!empty($_SESSION['pending_uid']);
  $glassPortal=$customerShell||($u&&in_array('organiser',$u['roles'],true)&&!in_array('admin',$u['roles'],true));
  if($page==='events'&&$u&&in_array('organiser',$u['roles'],true)&&!in_array('admin',$u['roles'],true))$title='Event Requests';
@@ -141,7 +141,7 @@ function layoutTop(string $title): void {
   }else echo '<a class="nav-link d-sm-none" href="'.e(url('login')).'">'.e(tr('Sign in')).'</a><a class="nav-link" href="'.e(url('register')).'">'.e(tr('Get started')).'</a>';
  }
  echo '</div></div></div></nav></header>';
- echo '<main class="main-content" id="main-content"><div class="container-xl main-shell'.(($customerShell||$adminShell)?' main-shell-customer':'').($adminShell?' admin-workspace':'').'">';
+ echo '<main class="main-content" id="main-content"><div class="container-xl main-shell'.(($customerShell||$adminShell)?' main-shell-customer':'').($adminShell?' admin-workspace':'').($page==='home'&&!$customerShell&&!$adminShell?' main-shell-home':'').'">';
  if($customerShell||$adminShell){echo '<div class="customer-workspace">';if($customerShell)customerSidebar($page,$u);else adminSidebar($page);echo '<div class="customer-workspace-content">';}
  if($page!=='home'&&!(!$u&&$page==='login')&&!$mfaChallenge){
   if($adminShell){echo '<div class="page-heading admin-page-heading"><div><h1>'.e(tr($title)).'</h1></div></div>';if(!in_array($title,['Unable to complete request','Application error'],true))adminTaskToolbar($page);}
@@ -149,8 +149,8 @@ function layoutTop(string $title): void {
  }
  if(isset($_SESSION['flash'])){$f=$_SESSION['flash'];unset($_SESSION['flash']);$type=in_array($f['type'],['success','warning','danger','info','primary'],true)?$f['type']:'info';echo '<div class="alert alert-'.e($type).'" role="status">'.e(tr((string)$f['message'])).'</div>';}
 }
-function layoutBottom(): void {
- $u=user();$page=(string)($_GET['page']??'home');
+function layoutBottom(?array $resolvedUser=null,bool $userResolved=false): void {
+ $u=$userResolved?$resolvedUser:user();$page=(string)($_GET['page']??'home');
  if(customerWorkspaceActive($u,$page)||adminWorkspaceActive($u,$page))echo '</div></div>';
  echo '</div></main><footer class="site-footer"><div class="container-xl footer-inner"><div><strong>'.e(APP_NAME).'<span class="brand-dot" aria-hidden="true">.</span></strong><span class="footer-line">'.e(APP_PROJECT_TITLE).'</span><small class="footer-client">'.e(APP_CLIENT_NAME).'</small></div><div class="footer-note">'.e(tr('Academic prototype · Simulated payments · Not an official SICC service')).'</div></div></footer>';
  uamClientAssets();

@@ -9,21 +9,34 @@
     const name = form.querySelector('[name="label"]');
     const description = form.querySelector('[name="description"]');
     const creatorFields = form.querySelector('[data-creator-fields]');
+    const earlyBirdFields = form.querySelector('[data-early-bird-fields]');
+    const earlyBirdDeadline = form.querySelector('[name="booking_deadline"]');
+    const applicationMode = form.querySelector('[name="application_mode"]');
     const creatorName = form.querySelector('[name="creator_name"]');
     const fixedOption = type.querySelector('option[value="fixed"]');
+    const manualOption = applicationMode.querySelector('option[value="manual"]');
+    const code = form.querySelector('[name="code"]');
+    const startInput = form.querySelector('[name="starts_at"]');
+    const endInput = form.querySelector('[name="ends_at"]');
     const previewName = form.querySelector('[data-promotion-preview-name]');
     const previewDiscount = form.querySelector('[data-promotion-preview-discount]');
     const previewDescription = form.querySelector('.promotion-preview small');
     const sync = () => {
       const creator = category.value === 'creator';
-      if (creator && type.value !== 'percentage') type.value = 'percentage';
+      const earlyBird = category.value === 'early_bird';
+      if ((creator || earlyBird) && type.value !== 'percentage') type.value = 'percentage';
       if (creatorFields) creatorFields.hidden = !creator;
+      if (earlyBirdFields) earlyBirdFields.hidden = !earlyBird;
       if (creatorName) creatorName.required = creator;
-      if (fixedOption) fixedOption.disabled = creator;
+      if (earlyBirdDeadline) earlyBirdDeadline.required = earlyBird;
+      if (code && !form.querySelector('[name="action"][value="promo_update"]')) code.required = !earlyBird;
+      if (fixedOption) fixedOption.disabled = creator || earlyBird;
+      if (manualOption) manualOption.disabled = earlyBird;
+      if (earlyBird && applicationMode.value !== 'automatic') applicationMode.value = 'automatic';
       const percent = type.value === 'percentage';
-      value.min = percent && category.value === 'creator' ? '3' : percent ? '1' : '0.01';
+      value.min = percent && creator ? '3' : percent && earlyBird ? '5' : percent ? '1' : '0.01';
       value.max = percent
-        ? category.value === 'creator' ? '5' : '10'
+        ? creator ? '5' : '10'
         : '99999999.99';
       value.step = percent ? '0.01' : '0.01';
       if (previewName) previewName.textContent = name.value.trim() || 'Campaign name';
@@ -35,17 +48,23 @@
     [type, category, value, name, description].forEach((input) => input.addEventListener('input', sync));
     [type, category].forEach((input) => input.addEventListener('change', sync));
     form.addEventListener('submit', (event) => {
-      const start = form.querySelector('[name="starts_at"]').value;
-      const end = form.querySelector('[name="ends_at"]').value;
+      const start = startInput.value;
+      const end = endInput.value;
       if (start && end && start >= end) {
         event.preventDefault();
-        form.querySelector('[name="ends_at"]').setCustomValidity('End time must be later than start time.');
-        form.querySelector('[name="ends_at"]').reportValidity();
+        endInput.setCustomValidity('End time must be later than start time.');
+        endInput.reportValidity();
+      } else if (category.value === 'early_bird') {
+        const deadline = earlyBirdDeadline.value;
+        if (!(deadline > start && deadline <= end)) {
+          event.preventDefault();
+          earlyBirdDeadline.setCustomValidity('Booking deadline must fall after the start and no later than the end of validity.');
+          earlyBirdDeadline.reportValidity();
+        }
       }
     });
-    const startInput = form.querySelector('[name="starts_at"]');
-    const endInput = form.querySelector('[name="ends_at"]');
     [startInput, endInput].forEach((input) => input.addEventListener('input', () => endInput.setCustomValidity('')));
+    [startInput, endInput, earlyBirdDeadline].forEach((input) => input.addEventListener('input', () => earlyBirdDeadline.setCustomValidity('')));
     sync();
   });
 })();

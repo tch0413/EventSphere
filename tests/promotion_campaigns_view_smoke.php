@@ -29,6 +29,7 @@ verify(str_contains($adminForm,'name="action" value="promo_create"'),'Admin crea
 verify(str_contains($adminForm,'CAMPAIGN PREVIEW')&&str_contains($adminForm,'Kaamatan Festival'),'Campaign preview and optional templates rendered');
 verify(str_contains($adminForm,'application_mode'),'Application mode control rendered');
 verify(str_contains($adminForm,'data-creator-fields')&&str_contains($adminForm,'name="creator_name"')&&str_contains($adminForm,'name="creator_platform"'),'Creator metadata controls rendered');
+verify(str_contains($adminForm,'Early Bird offers are unavailable until the Early Bird schema proposal is approved')&&!str_contains($adminForm,'value="early_bird"'),'Early Bird management stays disabled until its schema proposal is approved');
 $creatorFixture=['id'=>4,'label'=>'Creator Feature','campaign_category'=>'creator','creator_name'=>'Aina Rahman','creator_platform'=>'instagram','type'=>'percentage','value'=>'5'];
 ob_start();promotionForm($creatorFixture,$fixture);$creatorEditForm=(string)ob_get_clean();
 verify(str_contains($creatorEditForm,'data-creator-fields>')&&str_contains($creatorEditForm,'value="Aina Rahman"')&&str_contains($creatorEditForm,'value="instagram" selected'),'Creator details are visible and populated while editing');

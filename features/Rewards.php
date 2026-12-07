@@ -1,11 +1,12 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__.'/BundleOffers.php';
+require_once __DIR__.'/EarlyBird.php';
 require_once __DIR__.'/RewardLedger.php';
 
 function promotionCategoryOptions(): array {
  return [
-  'seasonal'=>'Seasonal','special_campaign'=>'Special campaign','creator'=>'Content creator',
+  'seasonal'=>'Seasonal','special_campaign'=>'Special campaign','creator'=>'Content creator','early_bird'=>'Early Bird',
   'welcome'=>'Welcome','anniversary'=>'Anniversary','event_specific'=>'Event-specific','other'=>'Other'
  ];
 }
@@ -20,6 +21,10 @@ function promotionStatus(array $promotion,?int $now=null): string {
  if($start===false||$end===false)return 'expired';
  if($now<$start)return 'scheduled';
  if($now>=$end)return 'expired';
+ if(($promotion['campaign_category']??'')==='early_bird'){
+  $deadline=strtotime((string)($promotion['booking_deadline']??''));
+  if($deadline===false||$now>=$deadline)return 'expired';
+ }
  return 'active';
 }
 
@@ -67,7 +72,7 @@ function promotionValidateCampaign(array $input,?array $existing=null): array {
  if($rawCode!==''){
   must((bool)preg_match('/^[A-Z0-9_-]{4,32}$/D',$rawCode),'Promo code must be 4–32 letters, numbers, underscores or hyphens.');
   $code=$rawCode;
- }else must($existing!==null,'Enter a promo code.');
+ }else must($existing!==null||$category==='early_bird','Enter a promo code.');
  $type=(string)($input['type']??'');
  must(in_array($type,['percentage','fixed'],true),'Choose a valid discount type.');
  if($category==='creator')must($type==='percentage','Creator campaigns must use a percentage discount.');
@@ -90,12 +95,20 @@ function promotionValidateCampaign(array $input,?array $existing=null): array {
  $event=promotionOptionalId($input['event_id']??'','event');
  $eventCategory=promotionOptionalId($input['event_category_id']??'','event category');
  $mode=(string)($input['application_mode']??'manual');must(in_array($mode,['manual','automatic'],true),'Choose automatic or manual application.');
+ $deadlineRaw=trim((string)($input['booking_deadline']??''));
+ if($category==='early_bird'){
+  must($type==='percentage'&&$value>=5&&$value<=10,'Early Bird discounts must be 5–10% percentages.');
+  must($mode==='automatic','Early Bird offers must apply automatically.');
+  must($deadlineRaw!=='','Early Bird offers require a booking deadline.');
+  $deadline=promotionDate($deadlineRaw,'booking deadline');
+  must(strtotime($starts)<strtotime($deadline)&&strtotime($deadline)<=strtotime($ends),'Early Bird deadline must fall after the start and no later than the end of the validity period.');
+ }else $deadline=null;
  return [
   'label'=>$label,'description'=>$description,'code'=>$code,'campaign_category'=>$category,'creator_name'=>$creatorName?:null,
   'creator_platform'=>$creatorPlatform?:null,'type'=>$type,'value'=>$value,
   'minimum_spend'=>myr($minimum),'maximum_discount'=>$maximum,'max_uses'=>$maxUses,'per_user_limit'=>$perUser,
   'starts_at'=>$starts,'ends_at'=>$ends,'event_id'=>$event?:null,'event_category_id'=>$eventCategory?:null,
-  'application_mode'=>$mode
+  'application_mode'=>$mode,'booking_deadline'=>$deadline
  ];
 }
 
@@ -106,6 +119,7 @@ function promotionRulesEligible(array $promotion,int $eventId,?int $eventCategor
  if(!empty($promotion['event_id'])&&(int)$promotion['event_id']!==$eventId)return false;
  if(!empty($promotion['event_category_id'])&&($eventCategoryId===null||(int)$promotion['event_category_id']!==$eventCategoryId))return false;
  if($manual&&($promotion['application_mode']??'manual')!=='manual')return false;
+ if(($promotion['campaign_category']??'')==='early_bird'&&!earlyBirdDeadlineEligible($promotion,$now))return false;
  return cents($promotion['minimum_spend']??'0')<=$eligibleSpend;
 }
 
@@ -166,7 +180,7 @@ function promotionInputFromPost(?array $existing=null): array {
   'max_uses'=>req('max_uses',16),'per_user_limit'=>optional('per_user_limit',16),
   'starts_at'=>req('starts_at',32),'ends_at'=>req('ends_at',32),
   'event_id'=>$_POST['event_id']??'0','event_category_id'=>$_POST['event_category_id']??'0',
-  'application_mode'=>req('application_mode',20)
+  'application_mode'=>req('application_mode',20),'booking_deadline'=>optional('booking_deadline',32)
  ],$existing);
 }
 
@@ -201,12 +215,23 @@ function rewardsHandle(): void {
   if($action!=='promo_disable')must(promotionSchemaReady(),'Promotion campaign database update is pending approval.');
   if($action==='promo_create'){
    $payload=promotionInputFromPost();promotionValidateScope($payload,$u);
-   $digest=promotionCodeHash((string)$payload['code']);
+   if($payload['campaign_category']==='early_bird'){
+    must(earlyBirdSchemaReady(),'Early Bird offers require approval of the Early Bird schema proposal.');
+    $promoCode=$payload['code']??strtoupper(bin2hex(random_bytes(16)));
+    $digest=promotionCodeHash($promoCode);
+   }else $digest=promotionCodeHash((string)$payload['code']);
    must(!(bool)scalar('SELECT COUNT(*) FROM promotions WHERE code_hash=?',[$digest]),'That promo code is already in use.');
-   q('INSERT INTO promotions(code_hash,label,event_id,type,value,max_uses,starts_at,ends_at,description,campaign_category,creator_name,creator_platform,minimum_spend,maximum_discount,per_user_limit,application_mode,event_category_id,created_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',[
-    $digest,$payload['label'],$payload['event_id'],$payload['type'],$payload['value'],$payload['max_uses'],$payload['starts_at'],$payload['ends_at'],
-    $payload['description'],$payload['campaign_category'],$payload['creator_name'],$payload['creator_platform'],$payload['minimum_spend'],$payload['maximum_discount'],$payload['per_user_limit'],$payload['application_mode'],$payload['event_category_id'],$u['id']
-   ]);
+   if($payload['campaign_category']==='early_bird'){
+    q('INSERT INTO promotions(code_hash,label,event_id,type,value,max_uses,starts_at,ends_at,description,campaign_category,creator_name,creator_platform,minimum_spend,maximum_discount,per_user_limit,application_mode,event_category_id,created_by,booking_deadline) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',[
+     $digest,$payload['label'],$payload['event_id'],$payload['type'],$payload['value'],$payload['max_uses'],$payload['starts_at'],$payload['ends_at'],
+     $payload['description'],$payload['campaign_category'],$payload['creator_name'],$payload['creator_platform'],$payload['minimum_spend'],$payload['maximum_discount'],$payload['per_user_limit'],$payload['application_mode'],$payload['event_category_id'],$u['id'],$payload['booking_deadline']
+    ]);
+   }else{
+    q('INSERT INTO promotions(code_hash,label,event_id,type,value,max_uses,starts_at,ends_at,description,campaign_category,creator_name,creator_platform,minimum_spend,maximum_discount,per_user_limit,application_mode,event_category_id,created_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',[
+     $digest,$payload['label'],$payload['event_id'],$payload['type'],$payload['value'],$payload['max_uses'],$payload['starts_at'],$payload['ends_at'],
+     $payload['description'],$payload['campaign_category'],$payload['creator_name'],$payload['creator_platform'],$payload['minimum_spend'],$payload['maximum_discount'],$payload['per_user_limit'],$payload['application_mode'],$payload['event_category_id'],$u['id']
+    ]);
+   }
    $id=(int)db()->lastInsertId();audit('promo_campaign_create','promotions',$id);
    message('Promotion campaign created.');go('rewards',['task'=>'promotions']);
   }
@@ -219,12 +244,21 @@ function rewardsHandle(): void {
   }
   must(!(bool)scalar('SELECT COUNT(*) FROM booking_orders WHERE discount_source=? AND discount_ref=?', ['promo',$id]),'This campaign is already referenced by a booking. Create a new campaign to preserve its history.');
   $payload=promotionInputFromPost($existing);promotionValidateScope($payload,$u);
+  if($payload['campaign_category']==='early_bird'||($existing['campaign_category']??'')==='early_bird')
+   must(earlyBirdSchemaReady(),'Early Bird offers require approval of the Early Bird schema proposal.');
   $digest=$payload['code']!==null?promotionCodeHash($payload['code']):(string)$existing['code_hash'];
   must(!(bool)scalar('SELECT COUNT(*) FROM promotions WHERE code_hash=? AND id<>?',[$digest,$id]),'That promo code is already in use.');
-  q('UPDATE promotions SET code_hash=?,label=?,event_id=?,type=?,value=?,max_uses=?,starts_at=?,ends_at=?,description=?,campaign_category=?,creator_name=?,creator_platform=?,minimum_spend=?,maximum_discount=?,per_user_limit=?,application_mode=?,event_category_id=?,updated_at=NOW() WHERE id=?',[
-   $digest,$payload['label'],$payload['event_id'],$payload['type'],$payload['value'],$payload['max_uses'],$payload['starts_at'],$payload['ends_at'],
-   $payload['description'],$payload['campaign_category'],$payload['creator_name'],$payload['creator_platform'],$payload['minimum_spend'],$payload['maximum_discount'],$payload['per_user_limit'],$payload['application_mode'],$payload['event_category_id'],$id
-  ]);
+  if($payload['campaign_category']==='early_bird'||($existing['campaign_category']??'')==='early_bird'){
+   q('UPDATE promotions SET code_hash=?,label=?,event_id=?,type=?,value=?,max_uses=?,starts_at=?,ends_at=?,description=?,campaign_category=?,creator_name=?,creator_platform=?,minimum_spend=?,maximum_discount=?,per_user_limit=?,application_mode=?,event_category_id=?,booking_deadline=?,updated_at=NOW() WHERE id=?',[
+    $digest,$payload['label'],$payload['event_id'],$payload['type'],$payload['value'],$payload['max_uses'],$payload['starts_at'],$payload['ends_at'],
+    $payload['description'],$payload['campaign_category'],$payload['creator_name'],$payload['creator_platform'],$payload['minimum_spend'],$payload['maximum_discount'],$payload['per_user_limit'],$payload['application_mode'],$payload['event_category_id'],$payload['booking_deadline'],$id
+   ]);
+  }else{
+   q('UPDATE promotions SET code_hash=?,label=?,event_id=?,type=?,value=?,max_uses=?,starts_at=?,ends_at=?,description=?,campaign_category=?,creator_name=?,creator_platform=?,minimum_spend=?,maximum_discount=?,per_user_limit=?,application_mode=?,event_category_id=?,updated_at=NOW() WHERE id=?',[
+    $digest,$payload['label'],$payload['event_id'],$payload['type'],$payload['value'],$payload['max_uses'],$payload['starts_at'],$payload['ends_at'],
+    $payload['description'],$payload['campaign_category'],$payload['creator_name'],$payload['creator_platform'],$payload['minimum_spend'],$payload['maximum_discount'],$payload['per_user_limit'],$payload['application_mode'],$payload['event_category_id'],$id
+   ]);
+  }
   audit('promo_campaign_update','promotions',$id);message('Promotion campaign updated.');go('rewards',['task'=>'promotions']);
  }
  requireRole('admin');
@@ -270,25 +304,32 @@ function promotionForm(?array $promotion,array $u): void {
  field('label','Campaign name','text',$values['label']??'','maxlength="100" required list="promotion-name-templates" data-promo-name');
  echo '<datalist id="promotion-name-templates"><option value="New Year"><option value="Chinese New Year"><option value="Valentine’s Day"><option value="Hari Raya"><option value="Kaamatan Festival"><option value="Merdeka"><option value="Malaysia Day"><option value="9.9 Sale"><option value="10.10 Sale"><option value="11.11 Sale"><option value="12.12 Sale"><option value="Christmas"><option value="Year-End Sale"><option value="Anniversary"><option value="Weekend Special"><option value="First Booking Offer"><option value="Content Creator Promotion"></datalist>';
  area('description','Description',(string)($values['description']??''));
- choices('campaign_category','Promotion category',promotionCategoryOptions(),$values['campaign_category']??'other');
+ $categoryOptions=promotionCategoryOptions();
+ if(!earlyBirdSchemaReady())unset($categoryOptions['early_bird']);
+ choices('campaign_category','Promotion category',$categoryOptions,$values['campaign_category']??'other');
+ if(!earlyBirdSchemaReady())echo '<p class="form-text">Early Bird offers are unavailable until the Early Bird schema proposal is approved.</p>';
  $isCreator=($values['campaign_category']??'')==='creator';
  echo '<fieldset class="mb-3" data-creator-fields'.($isCreator?'':' hidden').'><legend class="form-label">Creator details</legend>';
  field('creator_name','Creator name','text',$values['creator_name']??'','maxlength="120" autocomplete="off"');
  choices('creator_platform','Social media platform',[''=>'No platform']+promotionSocialPlatformOptions(),$values['creator_platform']??'');
  echo '</fieldset>';
- field('code','Promo code','text','',$promotion?'maxlength="32" pattern="[A-Za-z0-9_-]{4,32}" placeholder="Leave blank to keep current code"':'maxlength="32" pattern="[A-Za-z0-9_-]{4,32}" required');
+ $isEarlyBird=($values['campaign_category']??'')==='early_bird';
+ field('code','Promo code','text','',$promotion?'maxlength="32" pattern="[A-Za-z0-9_-]{4,32}" placeholder="Leave blank to keep current code"':'maxlength="32" pattern="[A-Za-z0-9_-]{4,32}"'.($isEarlyBird?'':' required'));
  if($promotion)echo '<p class="form-text">The existing code is stored as a secure hash and cannot be revealed. Enter a replacement code or leave this blank.</p>';
  choices('type','Discount type',['percentage'=>'Percentage','fixed'=>'Fixed amount (RM)'],$values['type']??'percentage');
  $isPercentage=($values['type']??'percentage')==='percentage';
- $valueMin=$isPercentage?($isCreator?'3':'1'):'0.01';$valueMax=$isPercentage?($isCreator?'5':'10'):'99999999.99';
+ $valueMin=$isPercentage?($isCreator?'3':($isEarlyBird?'5':'1')):'0.01';$valueMax=$isPercentage?($isCreator?'5':'10'):'99999999.99';
  field('value','Discount value','number',$values['value']??'3','min="'.$valueMin.'" max="'.$valueMax.'" step="0.01" required data-promo-value');
- echo '<p class="form-text">Percentage discounts are 1–10%; creator campaigns use percentage discounts of 3–5%.</p>';
+ echo '<p class="form-text">Percentage discounts are 1–10%; creator campaigns use 3–5%, and Early Bird offers use 5–10% and apply automatically.</p>';
  field('minimum_spend','Minimum eligible paid spend (RM)','number',$values['minimum_spend']??'0.00','min="0" step="0.01" required');
  field('maximum_discount','Maximum discount (RM), optional','number',$values['maximum_discount']??'','min="0.01" step="0.01"');
  field('max_uses','Total redemption limit','number',$values['max_uses']??100,'min="1" max="1000000" required');
  field('per_user_limit','Per-customer redemption limit, optional','number',$values['per_user_limit']??'','min="1" max="1000000"');
  field('starts_at','Starts at (MYT)','datetime-local',datetimeInput($values['starts_at']??null),'required');
  field('ends_at','Ends at (MYT)','datetime-local',datetimeInput($values['ends_at']??null),'required');
+ echo '<fieldset class="mb-3" data-early-bird-fields'.($isEarlyBird?'':' hidden').'><legend class="form-label">Early Bird deadline</legend>';
+ field('booking_deadline','Book by (MYT)','datetime-local',datetimeInput($values['booking_deadline']??null),($isEarlyBird?'required ':'').'data-early-bird-deadline');
+ echo '<p class="form-text">Eligible bookings must be made before this deadline, which must fall within the campaign validity period.</p></fieldset>';
  choices('event_id','Applicable event',$eventOptions,(string)($values['event_id']??'0'));
  choices('event_category_id','Applicable event category',$categoryOptions,(string)($values['event_category_id']??'0'));
  choices('application_mode','Application',['manual'=>'Manual code entry','automatic'=>'Automatic (best eligible campaign)'],$values['application_mode']??'manual');
@@ -354,7 +395,9 @@ function promotionCampaignList(array $u): void {
   if((int)$p['active']&&promotionCanManage($p,$u))$actions.=' '.postButton('promo_disable','Deactivate','btn btn-sm btn-outline-danger',['id'=>$p['id']]);
   $categoryLabel=promotionCategoryOptions()[$p['campaign_category']]??$p['campaign_category'];
   $creator=$p['campaign_category']==='creator'?'<div class="small text-muted">'.e($p['creator_name']??'').(!empty($p['creator_platform'])?' · '.e(promotionSocialPlatformOptions()[$p['creator_platform']]??''):'').'</div>':'';
-  return ['<strong>'.e($p['label']).'</strong><div class="small text-muted">'.e($categoryLabel).' · '.e($p['application_mode']).'</div>'.$creator, $scope, $discount.'<div class="small text-muted">'.$limits.'</div>',e($p['used']).'/'.e($p['max_uses']).'<div class="small text-muted">'.money($p['redeemed_discount']).' discount redeemed</div>'.($p['per_user_limit']!==null?'<div class="small text-muted">'.e($p['per_user_limit']).' per customer</div>':''),e($p['starts_at']).'<div class="small text-muted">to '.e($p['ends_at']).' MYT</div>',b(ucfirst($status),$class),$actions];
+  $validity=e($p['starts_at']).'<div class="small text-muted">to '.e($p['ends_at']).' MYT</div>';
+  if($p['campaign_category']==='early_bird'&&!empty($p['booking_deadline']))$validity.='<div class="small text-muted">Book by '.e($p['booking_deadline']).' MYT</div>';
+  return ['<strong>'.e($p['label']).'</strong><div class="small text-muted">'.e($categoryLabel).' · '.e($p['application_mode']).'</div>'.$creator, $scope, $discount.'<div class="small text-muted">'.$limits.'</div>',e($p['used']).'/'.e($p['max_uses']).'<div class="small text-muted">'.money($p['redeemed_discount']).' discount redeemed</div>'.($p['per_user_limit']!==null?'<div class="small text-muted">'.e($p['per_user_limit']).' per customer</div>':''),$validity,b(ucfirst($status),$class),$actions];
  },$rows));endPanel();
 }
 

@@ -17,12 +17,13 @@ if(!defined('APP_TZ'))define('APP_TZ','Asia/Kuching');
 
 $base=[
  'label'=>'Creator Launch','description'=>'Launch offer','code'=>'creator_5','campaign_category'=>'creator',
- 'type'=>'percentage','value'=>'5','minimum_spend'=>'50.00','maximum_discount'=>'25.00',
+ 'creator_name'=>'Aina Rahman','creator_platform'=>'instagram','type'=>'percentage','value'=>'5','minimum_spend'=>'50.00','maximum_discount'=>'25.00',
  'max_uses'=>'100','per_user_limit'=>'2','starts_at'=>'2026-12-01T00:00','ends_at'=>'2027-01-01T00:00',
  'event_id'=>'7','event_category_id'=>'0','application_mode'=>'manual'
 ];
 $campaign=promotionValidateCampaign($base);
 verify($campaign['code']==='CREATOR_5'&&$campaign['campaign_category']==='creator','Campaign code normalization and metadata');
+verify($campaign['creator_name']==='Aina Rahman'&&$campaign['creator_platform']==='instagram','Creator identity and optional platform retained');
 verify($campaign['minimum_spend']==='50.00'&&$campaign['maximum_discount']==='25.00','MYR thresholds normalized to cents');
 verify(bookingPromotionDiscountCents($campaign,10000)===500,'Creator percentage discount calculated');
 $capped=array_replace($campaign,['type'=>'percentage','campaign_category'=>'seasonal','value'=>10,'maximum_discount'=>'5.00','minimum_spend'=>'0.00']);
@@ -36,6 +37,16 @@ denied(fn()=>bookingPromotionDiscountCents($campaign,0),'No discount for booking
 
 denied(fn()=>promotionValidateCampaign(array_replace($base,['value'=>'0.5'])),'Below-minimum percentage rejected');
 denied(fn()=>promotionValidateCampaign(array_replace($base,['value'=>'6'])),'Creator percentage above 5% rejected at campaign validation');
+denied(fn()=>promotionValidateCampaign(array_replace($base,['type'=>'fixed'])),'Creator fixed-amount discount rejected');
+denied(fn()=>promotionValidateCampaign(array_replace($base,['creator_name'=>''])),'Creator name is required');
+denied(fn()=>promotionValidateCampaign(array_replace($base,['creator_name'=>str_repeat('x',121)])),'Creator name length is bounded');
+denied(fn()=>promotionValidateCampaign(array_replace($base,['creator_platform'=>'made_up'])),'Unknown creator platform rejected');
+$creatorWithoutPlatform=promotionValidateCampaign(array_replace($base,['creator_platform'=>'']));
+verify($creatorWithoutPlatform['creator_platform']===null,'Creator platform remains optional');
+$seasonal=promotionValidateCampaign(array_replace($base,['campaign_category'=>'seasonal','creator_name'=>'','creator_platform'=>'']));
+verify($seasonal['creator_name']===null&&$seasonal['creator_platform']===null,'Non-creator campaign metadata remains empty');
+$custom=promotionValidateCampaign(array_replace($base,['campaign_category'=>'special_campaign','creator_name'=>'','creator_platform'=>'','type'=>'fixed','value'=>'12.50']));
+verify($custom['campaign_category']==='special_campaign'&&$custom['type']==='fixed'&&$custom['value']==='12.50','Existing custom fixed-value campaigns remain supported');
 denied(fn()=>promotionValidateCampaign(array_replace($base,['max_uses'=>'0'])),'Zero total redemption limit rejected');
 denied(fn()=>promotionValidateCampaign(array_replace($base,['per_user_limit'=>'101'])),'Per-customer limit cannot exceed total limit');
 denied(fn()=>promotionValidateCampaign(array_replace($base,['starts_at'=>'2027-01-01T00:00'])),'Invalid campaign date range rejected');

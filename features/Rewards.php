@@ -8,6 +8,10 @@ function promotionCategoryOptions(): array {
  ];
 }
 
+function promotionSocialPlatformOptions(): array {
+ return ['instagram'=>'Instagram','tiktok'=>'TikTok','youtube'=>'YouTube','facebook'=>'Facebook','x'=>'X','other'=>'Other'];
+}
+
 function promotionStatus(array $promotion,?int $now=null): string {
  if(!(int)($promotion['active']??0))return 'deactivated';
  $now??=time();$start=strtotime((string)($promotion['starts_at']??''));$end=strtotime((string)($promotion['ends_at']??''));
@@ -20,8 +24,8 @@ function promotionStatus(array $promotion,?int $now=null): string {
 function promotionSchemaReady(): bool {
  static $ready=null;
  if($ready!==null)return $ready;
- $columns=['description','campaign_category','minimum_spend','maximum_discount','per_user_limit','application_mode','event_category_id','created_by'];
- $count=(int)scalar("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='promotions' AND COLUMN_NAME IN ('description','campaign_category','minimum_spend','maximum_discount','per_user_limit','application_mode','event_category_id','created_by')");
+ $columns=['description','campaign_category','minimum_spend','maximum_discount','per_user_limit','application_mode','event_category_id','created_by','creator_name','creator_platform'];
+ $count=(int)scalar("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='promotions' AND COLUMN_NAME IN ('description','campaign_category','minimum_spend','maximum_discount','per_user_limit','application_mode','event_category_id','created_by','creator_name','creator_platform')");
  $categoryTable=(int)scalar("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='event_categories'");
  return $ready=$count===count($columns)&&$categoryTable===1;
 }
@@ -51,6 +55,12 @@ function promotionValidateCampaign(array $input,?array $existing=null): array {
  must(strlen($description)<=3000,'Campaign description must be 3000 characters or fewer.');
  $category=(string)($input['campaign_category']??'other');
  must(array_key_exists($category,promotionCategoryOptions()),'Choose a valid promotion category.');
+ $creatorName=trim((string)($input['creator_name']??''));$creatorPlatform=(string)($input['creator_platform']??'');
+ $creatorNameLength=function_exists('mb_strlen')?mb_strlen($creatorName,'UTF-8'):preg_match_all('/./us',$creatorName);
+ if($category==='creator'){
+  must($creatorName!==''&&$creatorNameLength!==false&&$creatorNameLength<=120,'Creator name must be 1–120 characters.');
+  must($creatorPlatform===''||array_key_exists($creatorPlatform,promotionSocialPlatformOptions()),'Choose a valid creator platform.');
+ }else{$creatorName='';$creatorPlatform='';}
  $rawCode=strtoupper(trim((string)($input['code']??'')));$code=null;
  if($rawCode!==''){
   must((bool)preg_match('/^[A-Z0-9_-]{4,32}$/D',$rawCode),'Promo code must be 4–32 letters, numbers, underscores or hyphens.');
@@ -58,6 +68,7 @@ function promotionValidateCampaign(array $input,?array $existing=null): array {
  }else must($existing!==null,'Enter a promo code.');
  $type=(string)($input['type']??'');
  must(in_array($type,['percentage','fixed'],true),'Choose a valid discount type.');
+ if($category==='creator')must($type==='percentage','Creator campaigns must use a percentage discount.');
  $valueRaw=trim((string)($input['value']??''));
  if($type==='percentage'){
   must((bool)preg_match('/^\d{1,2}(\.\d{1,2})?$/D',$valueRaw),'Enter a percentage from 1 to 10.');
@@ -78,7 +89,8 @@ function promotionValidateCampaign(array $input,?array $existing=null): array {
  $eventCategory=promotionOptionalId($input['event_category_id']??'','event category');
  $mode=(string)($input['application_mode']??'manual');must(in_array($mode,['manual','automatic'],true),'Choose automatic or manual application.');
  return [
-  'label'=>$label,'description'=>$description,'code'=>$code,'campaign_category'=>$category,'type'=>$type,'value'=>$value,
+  'label'=>$label,'description'=>$description,'code'=>$code,'campaign_category'=>$category,'creator_name'=>$creatorName?:null,
+  'creator_platform'=>$creatorPlatform?:null,'type'=>$type,'value'=>$value,
   'minimum_spend'=>myr($minimum),'maximum_discount'=>$maximum,'max_uses'=>$maxUses,'per_user_limit'=>$perUser,
   'starts_at'=>$starts,'ends_at'=>$ends,'event_id'=>$event?:null,'event_category_id'=>$eventCategory?:null,
   'application_mode'=>$mode
@@ -147,6 +159,7 @@ function promotionInputFromPost(?array $existing=null): array {
  return promotionValidateCampaign([
   'label'=>req('label',400),'description'=>optional('description',3000),'code'=>optional('code',64),
   'campaign_category'=>req('campaign_category',40),'type'=>req('type',20),'value'=>req('value',32),
+  'creator_name'=>optional('creator_name',480),'creator_platform'=>optional('creator_platform',20),
   'minimum_spend'=>optional('minimum_spend',32)?:'0','maximum_discount'=>optional('maximum_discount',32),
   'max_uses'=>req('max_uses',16),'per_user_limit'=>optional('per_user_limit',16),
   'starts_at'=>req('starts_at',32),'ends_at'=>req('ends_at',32),
@@ -175,9 +188,9 @@ function rewardsHandle(): void {
    $payload=promotionInputFromPost();promotionValidateScope($payload,$u);
    $digest=promotionCodeHash((string)$payload['code']);
    must(!(bool)scalar('SELECT COUNT(*) FROM promotions WHERE code_hash=?',[$digest]),'That promo code is already in use.');
-   q('INSERT INTO promotions(code_hash,label,event_id,type,value,max_uses,starts_at,ends_at,description,campaign_category,minimum_spend,maximum_discount,per_user_limit,application_mode,event_category_id,created_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',[
+   q('INSERT INTO promotions(code_hash,label,event_id,type,value,max_uses,starts_at,ends_at,description,campaign_category,creator_name,creator_platform,minimum_spend,maximum_discount,per_user_limit,application_mode,event_category_id,created_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',[
     $digest,$payload['label'],$payload['event_id'],$payload['type'],$payload['value'],$payload['max_uses'],$payload['starts_at'],$payload['ends_at'],
-    $payload['description'],$payload['campaign_category'],$payload['minimum_spend'],$payload['maximum_discount'],$payload['per_user_limit'],$payload['application_mode'],$payload['event_category_id'],$u['id']
+    $payload['description'],$payload['campaign_category'],$payload['creator_name'],$payload['creator_platform'],$payload['minimum_spend'],$payload['maximum_discount'],$payload['per_user_limit'],$payload['application_mode'],$payload['event_category_id'],$u['id']
    ]);
    $id=(int)db()->lastInsertId();audit('promo_campaign_create','promotions',$id);
    message('Promotion campaign created.');go('rewards',['task'=>'promotions']);
@@ -193,9 +206,9 @@ function rewardsHandle(): void {
   $payload=promotionInputFromPost($existing);promotionValidateScope($payload,$u);
   $digest=$payload['code']!==null?promotionCodeHash($payload['code']):(string)$existing['code_hash'];
   must(!(bool)scalar('SELECT COUNT(*) FROM promotions WHERE code_hash=? AND id<>?',[$digest,$id]),'That promo code is already in use.');
-  q('UPDATE promotions SET code_hash=?,label=?,event_id=?,type=?,value=?,max_uses=?,starts_at=?,ends_at=?,description=?,campaign_category=?,minimum_spend=?,maximum_discount=?,per_user_limit=?,application_mode=?,event_category_id=?,updated_at=NOW() WHERE id=?',[
+  q('UPDATE promotions SET code_hash=?,label=?,event_id=?,type=?,value=?,max_uses=?,starts_at=?,ends_at=?,description=?,campaign_category=?,creator_name=?,creator_platform=?,minimum_spend=?,maximum_discount=?,per_user_limit=?,application_mode=?,event_category_id=?,updated_at=NOW() WHERE id=?',[
    $digest,$payload['label'],$payload['event_id'],$payload['type'],$payload['value'],$payload['max_uses'],$payload['starts_at'],$payload['ends_at'],
-   $payload['description'],$payload['campaign_category'],$payload['minimum_spend'],$payload['maximum_discount'],$payload['per_user_limit'],$payload['application_mode'],$payload['event_category_id'],$id
+   $payload['description'],$payload['campaign_category'],$payload['creator_name'],$payload['creator_platform'],$payload['minimum_spend'],$payload['maximum_discount'],$payload['per_user_limit'],$payload['application_mode'],$payload['event_category_id'],$id
   ]);
   audit('promo_campaign_update','promotions',$id);message('Promotion campaign updated.');go('rewards',['task'=>'promotions']);
  }
@@ -239,13 +252,18 @@ function promotionForm(?array $promotion,array $u): void {
  echo '<datalist id="promotion-name-templates"><option value="New Year"><option value="Chinese New Year"><option value="Valentine’s Day"><option value="Hari Raya"><option value="Kaamatan Festival"><option value="Merdeka"><option value="Malaysia Day"><option value="9.9 Sale"><option value="10.10 Sale"><option value="11.11 Sale"><option value="12.12 Sale"><option value="Christmas"><option value="Year-End Sale"><option value="Anniversary"><option value="Weekend Special"><option value="First Booking Offer"><option value="Content Creator Promotion"></datalist>';
  area('description','Description',(string)($values['description']??''));
  choices('campaign_category','Promotion category',promotionCategoryOptions(),$values['campaign_category']??'other');
+ $isCreator=($values['campaign_category']??'')==='creator';
+ echo '<fieldset class="mb-3" data-creator-fields'.($isCreator?'':' hidden').'><legend class="form-label">Creator details</legend>';
+ field('creator_name','Creator name','text',$values['creator_name']??'','maxlength="120" autocomplete="off"');
+ choices('creator_platform','Social media platform',[''=>'No platform']+promotionSocialPlatformOptions(),$values['creator_platform']??'');
+ echo '</fieldset>';
  field('code','Promo code','text','',$promotion?'maxlength="32" pattern="[A-Za-z0-9_-]{4,32}" placeholder="Leave blank to keep current code"':'maxlength="32" pattern="[A-Za-z0-9_-]{4,32}" required');
  if($promotion)echo '<p class="form-text">The existing code is stored as a secure hash and cannot be revealed. Enter a replacement code or leave this blank.</p>';
  choices('type','Discount type',['percentage'=>'Percentage','fixed'=>'Fixed amount (RM)'],$values['type']??'percentage');
- $isPercentage=($values['type']??'percentage')==='percentage';$isCreator=($values['campaign_category']??'')==='creator';
+ $isPercentage=($values['type']??'percentage')==='percentage';
  $valueMin=$isPercentage?($isCreator?'3':'1'):'0.01';$valueMax=$isPercentage?($isCreator?'5':'10'):'99999999.99';
  field('value','Discount value','number',$values['value']??'3','min="'.$valueMin.'" max="'.$valueMax.'" step="0.01" required data-promo-value');
- echo '<p class="form-text">Percentage discounts are 1–10%; creator campaigns are limited to 3–5%.</p>';
+ echo '<p class="form-text">Percentage discounts are 1–10%; creator campaigns use percentage discounts of 3–5%.</p>';
  field('minimum_spend','Minimum eligible paid spend (RM)','number',$values['minimum_spend']??'0.00','min="0" step="0.01" required');
  field('maximum_discount','Maximum discount (RM), optional','number',$values['maximum_discount']??'','min="0.01" step="0.01"');
  field('max_uses','Total redemption limit','number',$values['max_uses']??100,'min="1" max="1000000" required');
@@ -281,7 +299,7 @@ function promotionFilterMatches(array $promotion,array $filters): bool {
  if($filters['status']!==''&&promotionStatus($promotion)!==$filters['status'])return false;
  if($filters['category']!==''&&($promotion['campaign_category']??'')!==$filters['category'])return false;
  if($filters['search']!==''){
-  $haystack=implode(' ',[(string)($promotion['label']??''),(string)($promotion['description']??''),(string)($promotion['event_title']??''),(string)($promotion['event_category_name']??''),(string)($promotion['campaign_category']??'')]);
+  $haystack=implode(' ',[(string)($promotion['label']??''),(string)($promotion['description']??''),(string)($promotion['event_title']??''),(string)($promotion['event_category_name']??''),(string)($promotion['campaign_category']??''),(string)($promotion['creator_name']??''),(string)($promotion['creator_platform']??'')]);
   if(stripos($haystack,$filters['search'])===false)return false;
  }
  return true;
@@ -302,7 +320,7 @@ function promotionCampaignList(array $u): void {
  if(!promotionSchemaReady()){promotionLegacyView($u,$filters);return;}
  $where=$admin?'':' WHERE p.event_id IN (SELECT event_id FROM event_organisers WHERE user_id=?)';
  $params=$admin?[]:[$u['id']];
- $rows=all("SELECT p.*,e.title event_title,ec.name event_category_name,(SELECT COUNT(*) FROM promo_redemptions pr WHERE pr.promotion_id=p.id) used FROM promotions p LEFT JOIN events e ON e.id=p.event_id LEFT JOIN event_categories ec ON ec.id=p.event_category_id$where ORDER BY p.id DESC",$params);
+ $rows=all("SELECT p.*,e.title event_title,ec.name event_category_name,(SELECT COUNT(*) FROM promo_redemptions pr WHERE pr.promotion_id=p.id) used,(SELECT COALESCE(SUM(bo.discount_total),0) FROM promo_redemptions pr JOIN booking_orders bo ON bo.id=pr.order_id WHERE pr.promotion_id=p.id AND bo.status='paid') redeemed_discount FROM promotions p LEFT JOIN events e ON e.id=p.event_id LEFT JOIN event_categories ec ON ec.id=p.event_category_id$where ORDER BY p.id DESC",$params);
  $rows=array_values(array_filter($rows,fn($p)=>promotionFilterMatches($p,$filters)));
  promotionFilterForm($filters);
  echo '<div class="d-flex justify-content-between align-items-center gap-2 flex-wrap mb-3"><p class="text-muted mb-0">'.count($rows).' campaign'.(count($rows)===1?'':'s').' · codes are stored as secure hashes.</p><a class="btn btn-primary" href="'.e(url('rewards',['task'=>'promo_create'])).'">Create campaign</a></div>';
@@ -316,7 +334,8 @@ function promotionCampaignList(array $u): void {
   $actions='<a class="btn btn-sm btn-outline-primary" href="'.e(url('rewards',['task'=>'promo_edit','id'=>$p['id']])).'">Edit</a>';
   if((int)$p['active']&&promotionCanManage($p,$u))$actions.=' '.postButton('promo_disable','Deactivate','btn btn-sm btn-outline-danger',['id'=>$p['id']]);
   $categoryLabel=promotionCategoryOptions()[$p['campaign_category']]??$p['campaign_category'];
-  return ['<strong>'.e($p['label']).'</strong><div class="small text-muted">'.e($categoryLabel).' · '.e($p['application_mode']).'</div>', $scope, $discount.'<div class="small text-muted">'.$limits.'</div>',e($p['used']).'/'.e($p['max_uses']).($p['per_user_limit']!==null?'<div class="small text-muted">'.e($p['per_user_limit']).' per customer</div>':''),e($p['starts_at']).'<div class="small text-muted">to '.e($p['ends_at']).' MYT</div>',b(ucfirst($status),$class),$actions];
+  $creator=$p['campaign_category']==='creator'?'<div class="small text-muted">'.e($p['creator_name']??'').(!empty($p['creator_platform'])?' · '.e(promotionSocialPlatformOptions()[$p['creator_platform']]??''):'').'</div>':'';
+  return ['<strong>'.e($p['label']).'</strong><div class="small text-muted">'.e($categoryLabel).' · '.e($p['application_mode']).'</div>'.$creator, $scope, $discount.'<div class="small text-muted">'.$limits.'</div>',e($p['used']).'/'.e($p['max_uses']).'<div class="small text-muted">'.money($p['redeemed_discount']).' discount redeemed</div>'.($p['per_user_limit']!==null?'<div class="small text-muted">'.e($p['per_user_limit']).' per customer</div>':''),e($p['starts_at']).'<div class="small text-muted">to '.e($p['ends_at']).' MYT</div>',b(ucfirst($status),$class),$actions];
  },$rows));endPanel();
 }
 

@@ -8,10 +8,18 @@
     const value = form.querySelector('[name="value"]');
     const name = form.querySelector('[name="label"]');
     const description = form.querySelector('[name="description"]');
+    const creatorFields = form.querySelector('[data-creator-fields]');
+    const creatorName = form.querySelector('[name="creator_name"]');
+    const fixedOption = type.querySelector('option[value="fixed"]');
     const previewName = form.querySelector('[data-promotion-preview-name]');
     const previewDiscount = form.querySelector('[data-promotion-preview-discount]');
     const previewDescription = form.querySelector('.promotion-preview small');
     const sync = () => {
+      const creator = category.value === 'creator';
+      if (creator && type.value !== 'percentage') type.value = 'percentage';
+      if (creatorFields) creatorFields.hidden = !creator;
+      if (creatorName) creatorName.required = creator;
+      if (fixedOption) fixedOption.disabled = creator;
       const percent = type.value === 'percentage';
       value.min = percent && category.value === 'creator' ? '3' : percent ? '1' : '0.01';
       value.max = percent

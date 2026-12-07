@@ -136,7 +136,7 @@ try {
  if($e instanceof LoginThrottled){http_response_code(429);header('Retry-After: '.$e->seconds);}
  else http_response_code(http_response_code()>=400?http_response_code():422);
  if(uamScopedRequest($page)){
-  try{uamRecover($page,$e);}catch(Throwable){uamUnexpected($page);}
+  try{uamRecover($page,$e);}catch(Throwable $renderError){uamUnexpected($page,$renderError);}
   return;
  }
  if($page==='mfa'&&!empty($_SESSION['pending_uid'])&&!user()){
@@ -157,7 +157,7 @@ try {
   while(ob_get_level()>$viewBufferLevel)ob_end_clean();
   $viewBufferLevel=null;
  }
- if(uamScopedRequest($page)){uamUnexpected($page);return;}
+ if(uamScopedRequest($page)){uamUnexpected($page,$e);return;}
  error_log('[T4Y] Unhandled application error; details suppressed to protect private authentication payloads.');
  http_response_code(500);layoutTop('Application error');
  echo '<div class="alert alert-danger">A server or database error occurred. Check the PHP error log and the installation instructions.</div>';

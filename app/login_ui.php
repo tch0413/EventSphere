@@ -15,8 +15,8 @@ function loginPortalForPage(string $page): ?string {
  foreach(loginPortals() as $role=>$data)if($data['page']===$page)return $role;
  return null;
 }
-function loginScreensView(string $page): void {
- if(user()){
+function loginScreensView(string $page,bool $checkSession=true): void {
+ if($checkSession&&user()){
   echo '<div class="alert alert-info">'.e(tr('You are already signed in.')).' <a href="'.e(url('dashboard')).'">'.e(tr('Go to dashboard')).'</a></div>';
   return;
  }

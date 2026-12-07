@@ -4,12 +4,87 @@ declare(strict_types=1);
 function adminTaskGroups(): array {
  return [
  'Insights'=>[['dashboard','overview','Overview'],['dashboard','analytics','Sales & analytics'],['dashboard','finance','Revenue summary'],['dashboard','events','Event performance'],['report','','Reports']],
- 'Events & venues'=>[['events','requests','Event applications'],['events','list','Event directory'],['event_category','list','Event categories'],['venue','list','Venue directory'],['venue','layouts','Venue layouts'],['venue','blocks','Venue availability'],['session','list','Event sessions']],
+ 'Events'=>[['events','requests','Event applications'],['events','list','Event directory'],['event_category','list','Event categories'],['session','list','Event sessions']],
+ 'Venue directory'=>[['venue','list','Venue directory']],
  'Ticket operations'=>[['booking','list','Bookings'],['booking','tickets','Issued tickets'],['booking','payments','Payment transactions'],['booking','complimentary','Complimentary tickets'],['category','list','Ticket types'],['checkin','scan','Scan tickets'],['checkin','manual','Manual check-in'],['checkin','history','Admission history']],
- 'People & staffing'=>[['uam','list','User accounts'],['uam','create','Create staff account'],['uam','permissions','Staff permissions'],['uam','reset','Staff password reset'],['uam','roles','Assign account roles'],['uam','assign','Assign event organisers'],['uam','revoke','Revoke event access'],['staff_tasks','list','Staff tasks'],['schedule','list','Staff shifts']],
+ 'User account'=>[['uam','list','Staff'],['uam','list','Organizer'],['uam','list','Customer']],
  'Customer care'=>[['support','list','Support cases'],['support','refunds','Refund requests'],['policy','list','Refund policies']],
  'Rewards & offers'=>[['rewards','loyalty','Loyalty settings'],['rewards','promotions','Promo codes'],['rewards','bundles','Ticket bundles']]
  ];
+}
+/** Account workspace context is presentation-only; existing handlers enforce access. */
+function adminAccountScope(string $page): ?string {
+ if(in_array($page,['staff_tasks','schedule'],true))return 'staff';
+ if($page!=='uam')return null;
+ $task=adminTaskCurrent('uam');
+ if(in_array($task,['create','permissions','reset'],true))return 'staff';
+ if(in_array($task,['organize','assign','revoke'],true))return 'organiser';
+ $scope=$_GET['account_type']??null;
+ if(is_string($scope)&&in_array($scope,['staff','organiser','customer','all'],true))return $scope;
+ return 'all';
+}
+function adminAccountTabs(string $scope): array {
+ return match($scope){
+ 'staff'=>[['uam','list','Staff account','users'],['uam','permissions','Staff permission','check'],['staff_tasks','list','Staff tasks','check'],['schedule','list','Staff shifts','calendar'],['uam','reset','Staff password reset','key']],
+ 'organiser'=>[['uam','list','Organizer account','users'],['uam','organize','Organize event','calendar'],['uam','revoke','Organizer permission','shield']],
+ 'customer'=>[['uam','list','Customer account','users']],
+ default=>[['uam','list','User accounts','users'],['uam','roles','Assign account roles','check']]};
+}
+function adminAccountLabel(string $label): string {
+ $labels=[
+ 'User account'=>['Akaun pengguna','用户账户','使用者帳戶'],
+ 'Staff overview'=>['Gambaran kakitangan','员工概览','員工概覽'],
+ 'Organizer overview'=>['Gambaran penganjur','主办方概览','主辦方概覽'],
+ 'Customer overview'=>['Gambaran pelanggan','客户概览','客戶概覽'],
+ 'Organizer'=>['Penganjur','主办方','主辦方'],
+ 'Staff account'=>['Akaun kakitangan','员工账户','員工帳戶'],
+ 'Staff permission'=>['Kebenaran kakitangan','员工权限','員工權限'],
+ 'Organizer account'=>['Akaun penganjur','主办方账户','主辦方帳戶'],
+ 'Organize event'=>['Urus acara','组织活动','組織活動'],
+ 'Organizer permission'=>['Kebenaran penganjur','主办方权限','主辦方權限'],
+ 'All accounts'=>['Semua akaun','所有账户','所有帳戶'],
+ 'All staff categories'=>['Semua kategori kakitangan','所有员工类别','所有員工類別'],
+ 'Staff category'=>['Kategori kakitangan','员工类别','員工類別'],
+ 'Assign event access'=>['Beri akses acara','分配活动访问权限','分配活動存取權限'],
+ 'Permission'=>['Kebenaran','权限','權限'],
+ 'Search organizer or event'=>['Cari penganjur atau acara','搜索主办方或活动','搜尋主辦方或活動'],
+ 'All events'=>['Semua acara','所有活动','所有活動'],
+ 'Assigned events'=>['Acara ditugaskan','已分配活动','已分配活動'],
+ 'No assigned events'=>['Tiada acara ditugaskan','无已分配活动','無已分配活動'],
+ 'Event permission'=>['Kebenaran acara','活动权限','活動權限'],
+ 'Revoke access'=>['Tarik balik akses','撤销访问权限','撤銷存取權限'],
+ 'No event selected'=>['Tiada acara dipilih','未选择活动','未選擇活動'],
+ 'Account status'=>['Status akaun','账户状态','帳戶狀態'],
+ 'Granted'=>['Diberikan','已授权','已授權'],
+ 'Search by name, email or ID'=>['Cari nama, e-mel atau ID','搜索姓名、邮箱或编号','搜尋姓名、電郵或編號'],
+ ];
+ $i=array_search(localeCode(),['ms','zh-CN','zh-TW'],true);
+ return $i!==false&&isset($labels[$label])?$labels[$label][$i]:tr($label);
+}
+function adminAccountToolbar(string $page): void {
+ $scope=adminAccountScope($page);if($scope===null)return;
+ $task=adminTaskCurrent($page);
+ $title=match($scope){'staff'=>'Staff overview','organiser'=>'Organizer overview','customer'=>'Customer overview',default=>'User accounts'};
+ echo '<div class="es-account-heading"><h1>'.e(adminAccountLabel($title)).'</h1><div class="es-account-heading-actions">';
+ $primary=null;
+ if($scope==='staff'&&$page==='uam'&&$task==='list'&&!isset($_GET['selected_user']))$primary=['uam','create','Create staff account',[]];
+ if($scope==='staff'&&$page==='uam'&&$task==='permissions'&&!isset($_GET['edit_category'])&&!isset($_GET['create_category']))$primary=['uam','permissions','Create staff category',['create_category'=>'1']];
+ if($scope==='staff'&&in_array($page,['schedule','staff_tasks'],true)&&$task==='list')$primary=[$page,'create',$page==='schedule'?'Create shift':'Create task',[]];
+ if($scope==='organiser'&&$task==='revoke'&&!isset($_GET['selected_user']))$primary=['uam','assign','Assign event access',[]];
+ if($primary)echo '<a class="es-account-create btn" href="'.e(adminTaskLink($primary[0],$primary[1],$primary[3])).'">+ '.e(adminAccountLabel($primary[2])).'</a>';
+ echo '</div></div><nav class="es-account-tabs es-account-tabs-'.e($scope).'" aria-label="'.e(adminAccountLabel('User account')).'">';
+ foreach(adminAccountTabs($scope) as [$route,$key,$label,$icon]){
+  $active=$page===$route&&($task===$key||($route!=='uam'&&$task==='create')||($scope==='staff'&&$key==='list'&&$task==='create')||($scope==='organiser'&&$key==='revoke'&&$task==='assign'));
+  $params=$route==='uam'&&$key==='list'?['account_type'=>$scope]:[];
+  echo '<a class="es-account-tab'.($active?' active':'').'" href="'.e(adminTaskLink($route,$key,$params)).'"'.($active?' aria-current="page"':'').'>'.esUiIcon($icon).'<span>'.e(adminAccountLabel($label)).'</span></a>';
+ }
+ echo '</nav>';
+ // Keep administrator accounts and legacy role assignment discoverable, without adding sidebar entries.
+ if($scope==='all')echo '<div class="es-account-secondary"><a href="'.e(adminTaskLink('uam','list',['account_type'=>'staff'])).'">'.e(tr('Staff')).'</a></div>';
+ if($scope==='organiser'&&$task==='assign')echo '<div class="es-account-secondary"><a href="'.e(adminTaskLink('uam','revoke')).'">← '.e(adminAccountLabel('Organizer permission')).'</a></div>';
+ if($scope==='staff'&&in_array($page,['schedule','staff_tasks'],true)&&$task==='create')echo '<div class="es-account-secondary"><a href="'.e(adminTaskLink($page,'list')).'">← '.e(tr('Back to records')).'</a></div>';
+ if($page==='uam'&&($task==='create'||$task==='permissions'&&(isset($_GET['edit_category'])||isset($_GET['create_category']))))echo '<div class="es-account-secondary"><a href="'.e(adminTaskLink('uam',$task==='create'?'list':'permissions',['account_type'=>'staff'])).'">← '.e(tr('Back to records')).'</a></div>';
+ if($page==='uam'&&isset($_GET['selected_user']))echo '<div class="es-account-secondary"><a href="'.e(adminTaskLink('uam',$task,['account_type'=>$scope])).'">← '.e(tr('Back to records')).'</a></div>';
 }
 function adminTaskOptions(string $page): array {
  return match($page){
@@ -17,7 +92,7 @@ function adminTaskOptions(string $page): array {
  'event_category'=>['list'=>'Event categories'],
  'venue'=>['list'=>'Venue directory','create'=>'Add venue','layouts'=>'Venue layouts','layout_form'=>'Add layout','blocks'=>'Venue availability','block_form'=>'Block venue'],
  'session'=>['list'=>'Event sessions','create'=>'Create session'], 'category'=>['list'=>'Ticket types','create'=>'Create ticket type'],
- 'uam'=>['list'=>'User accounts','create'=>'Create staff account','permissions'=>'Staff permissions','reset'=>'Staff password reset','roles'=>'Assign account roles','assign'=>'Assign event organisers','revoke'=>'Revoke event access'],
+ 'uam'=>['list'=>'User accounts','create'=>'Create staff account','permissions'=>'Staff permissions','reset'=>'Staff password reset','roles'=>'Assign account roles','organize'=>'Organize event','assign'=>'Assign event organisers','revoke'=>'Revoke event access'],
  'schedule'=>['list'=>'Staff shifts','create'=>'Create shift'],
  'staff_tasks'=>['list'=>'Staff tasks','create'=>'Create task'],
  'booking'=>isset($_GET['order_id'])?['detail'=>'Booking details','order_tickets'=>'Order tickets','order_payments'=>'Order payments']:['list'=>'Bookings','tickets'=>'Issued tickets','payments'=>'Payment transactions','complimentary'=>'Complimentary tickets'],

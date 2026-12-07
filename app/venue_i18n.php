@@ -49,6 +49,22 @@ All statuses|Semua status|所有状态|所有狀態
 Active|Aktif|启用|啟用
 Inactive|Tidak aktif|停用|停用
 Archived|Diarkibkan|已归档|已封存
+Browse venues, view details and check availability.|Semak tempat, lihat butiran dan ketersediaan.|浏览场地、查看详情和可用时段。|瀏覽場地、查看詳情和可用時段。
+Capacity and record status information|Maklumat kapasiti dan status rekod|容量和记录状态说明|容量和紀錄狀態說明
+Edit venue & facilities|Sunting tempat dan kemudahan|编辑场地与设施|編輯場地與設施
+Check availability|Semak ketersediaan|查询可用时段|查詢可用時段
+Choose a date and time. Malaysia time (MYT).|Pilih tarikh dan masa. Waktu Malaysia (MYT).|选择日期和时间（马来西亚时间）。|選擇日期和時間（馬來西亞時間）。
+Availability result|Hasil semakan ketersediaan|可用时段查询结果|可用時段查詢結果
+Booked period|Tempoh ditempah|已预订时段|已預訂時段
+Blocked period|Tempoh disekat|停用时段|停用時段
+No recorded conflict|Tiada konflik direkodkan|无已记录冲突|無已記錄衝突
+A red day contains at least one booked period; other times that day may be free.|Hari merah mempunyai sekurang-kurangnya satu tempahan; masa lain mungkin tersedia.|红色日期至少有一个已预订时段，当天其他时间可能可用。|紅色日期至少有一個已預訂時段，當天其他時間可能可用。
+This venue is not requestable.|Tempat ini tidak boleh dimohon.|此场地不可申请。|此場地不可申請。
+Not available for the selected period.|Tidak tersedia untuk tempoh dipilih.|所选时段不可用。|所選時段不可用。
+No recorded conflict for the selected period.|Tiada konflik direkodkan untuk tempoh dipilih.|所选时段无已记录冲突。|所選時段無已記錄衝突。
+Select a period and check availability.|Pilih tempoh dan semak ketersediaan.|选择时段并查询可用性。|選擇時段並查詢可用性。
+Request this venue|Mohon tempat ini|申请此场地|申請此場地
+A request is not a reservation until Admin approval.|Permohonan bukan tempahan sehingga diluluskan pentadbir.|申请须经管理员批准后才算预订。|申請須經管理員批准後才算預訂。
 TEXT;
  foreach(explode("\n",$rows) as $row){$parts=explode('|',trim($row));if(count($parts)===4)$dictionary[$parts[0]]=array_combine(['ms','zh-CN','zh-TW'],array_slice($parts,1));}
  }

@@ -111,6 +111,7 @@ function staffTaskView(): void {
   must((bool)$edit&&!in_array($edit['status'],['completed','cancelled'],true),'This task can no longer be edited.');
  }
 
+ if(!$admin||adminTaskIs('list')){
  $conditions=[];$params=[];
  if(!$admin){$conditions[]='t.staff_user_id=?';$params[]=(int)$u['id'];}
  if($filter!==''){$conditions[]='t.status=?';$params[]=$filter;}
@@ -128,7 +129,7 @@ function staffTaskView(): void {
   $details='<strong>'.e($task['title']).'</strong>'.($task['description']?'<br>'.e($task['description']):'');
   if($task['staff_note'])$details.='<br><span class="small text-muted">'.e(tr('Staff note')).': '.e($task['staff_note']).'</span>';
   $event=e($task['event_title']).($task['session_label']?'<br>'.e($task['session_label']):'');
-  $due=e($task['due_at']??'—');
+  $due=e($admin&&$task['due_at']?date('d M Y, H:i',strtotime($task['due_at'])):($task['due_at']??'—'));
   $actions='—';
   if($admin){
    if(!in_array($task['status'],['completed','cancelled'],true))$actions='<a href="'.e(url('staff_tasks',['task'=>'create','edit'=>$task['id']])).'">'.e(tr('Edit')).'</a> '.postButton('staff_task_cancel','Cancel task','btn btn-sm btn-outline-danger',['id'=>$task['id']]);
@@ -141,9 +142,10 @@ function staffTaskView(): void {
    $rows[]=[$details,$event,$due,b(ucfirst(str_replace('_',' ',(string)$task['status']))),$actions];
   }
  }
- panel($admin?'Staff Tasks':'My Assigned Tasks');
- tbl($admin?['Task','Event / Session','Assigned staff','Due','Status','Actions']:['Task','Event / Session','Due','Status','Update'], $rows);
- endPanel();
+ if($admin)echo '<section class="es-account-table es-staff-operations">';else panel('My Assigned Tasks');
+ if($admin&&!$rows)echo '<div class="es-staff-empty"><h2>'.e(tr('No records yet.')).'</h2></div>';else tbl($admin?['Task','Event / Session','Assigned staff','Due','Status','Actions']:['Task','Event / Session','Due','Status','Update'], $rows);
+ if($admin)echo '</section>';else endPanel();
+ }
 
  if(!$admin||!adminTaskIs('create'))return;
  $staff=all("SELECT u.id,u.full_name FROM users u JOIN user_roles r ON r.user_id=u.id AND r.role='staff' WHERE u.status='active' ORDER BY u.full_name");

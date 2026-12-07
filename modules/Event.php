@@ -323,6 +323,17 @@ function eventView(): void {
    $values=$editing??[];$draft=$_SESSION['event_application_draft']??null;
    unset($_SESSION['event_application_draft']);
    if($draft && $draft['uid']===(int)$u['id'] && $draft['id']===(int)($editing['id']??0))$values=array_replace($values,$draft['values']);
+   if(!$editing&&$organiser&&!$admin&&isset($_GET['venue_request'])){
+    try{
+     $venueId=eventApplicationInt($_GET['venue_request'],'Choose a valid venue.');
+     $start=eventApplicationParseDate($_GET['preferred_start']??null,'start')->format('Y-m-d H:i:s');
+     $end=eventApplicationParseDate($_GET['preferred_end']??null,'end')->format('Y-m-d H:i:s');
+     eventApplicationPeriod($start,$end);
+     must(venueBookingAllowed($venueId),'This venue is not requestable.');
+     // Prefill only; submission and approval still recheck capacity and conflicts under lock.
+     $values=array_replace($values,['preferred_venue_id'=>$venueId,'preferred_start'=>$start,'preferred_end'=>$end]);
+    }catch(DomainException $ex){echo '<p class="alert alert-warning">'.e($ex->getMessage()).'</p>';}
+   }
    if(!emailActionAllowed($u)){echo '<div class="alert alert-warning">Verify your email before submitting an event application.</div>';return;}
    panel($organiser?($editing?'Revise event request':'Create event request'):($editing?'Revise event proposal':'Submit event application'));
    $vs=all("SELECT id,name,code,status,capacity,level_no,facilities,parent_id FROM venues WHERE status='active' AND capacity>0 ORDER BY level_no,name");

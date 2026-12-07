@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require_once dirname(__DIR__).'/app/demo_email_policy.php';
 require_once dirname(__DIR__).'/app/venue_booking_policy.php';
+require_once dirname(__DIR__).'/features/RewardLedger.php';
 /** Own the customer card bookmark action; do not alter Event Management's CRUD handler. */
 function customerPortalHandle(): void {
     if (!posted('customer_favourite')) return;
@@ -141,12 +142,23 @@ function customerFavoritesView(array $u): void {
     echo '<div class="customer-event-grid">';foreach($savedEvents as $ev)customerEventCard($ev,true);echo '</div>';
 }
 function customerRewardsView(array $u): void {
+    $expiryReady=rewardsSchemaReady();
     $balance=rewardsBalance((int)$u['id']);
-    $ledger=all('SELECT points_delta,entry_type,created_at FROM reward_ledger WHERE user_id=? ORDER BY id DESC LIMIT 80',[$u['id']]);
+    $ledger=$expiryReady
+        ?all('SELECT points_delta,entry_type,created_at,expires_at FROM reward_ledger WHERE user_id=? ORDER BY id DESC LIMIT 80',[$u['id']])
+        :all('SELECT points_delta,entry_type,created_at FROM reward_ledger WHERE user_id=? ORDER BY id DESC LIMIT 80',[$u['id']]);
     echo '<section class="customer-section-heading"><div><div class="customer-section-kicker">'.e(tr('REWARDS & BENEFITS')).'</div><h2>'.e(tr('Customer Rewards')).'</h2><p>'.e(tr('Earn and redeem available points through eligible bookings.')).'</p></div></section>';
     echo '<div class="customer-points-banner"><div><span>'.e(tr('Your points balance')).'</span><strong>'.e($balance).'</strong></div><span class="customer-points-decoration" aria-hidden="true">✧</span></div>';
+    if(!$expiryReady)echo '<p class="alert alert-info" role="status">'.e(tr('Expiry tracking will be available after approval of the loyalty schema proposal.')).'</p>';
     if(!$ledger){customerEmpty('No rewards activity yet','Explore eligible SICC events and start earning rewards after checkout.','customer_events','Browse events');return;}
-    panel('Points activity');tbl(['Points change','Type','Date'],array_map(static fn(array $l):array=>[e($l['points_delta']),e($l['entry_type']),e($l['created_at'])],$ledger));endPanel();
+    panel('Points activity');
+    if($expiryReady)tbl(['Points change','Activity','Date','Expiry'],array_map(static function(array $l):array{
+        $activity=match($l['entry_type']){'earn'=>tr('Points earned'),'redeem'=>tr('Points redeemed'),'redeem_restore'=>tr('Points restored after refund'),'refund_reversal'=>tr('Refund points reversal'),default=>tr(ucwords(str_replace('_',' ',$l['entry_type'])))};
+        $expires=empty($l['expires_at'])?tr('Never'):((rewardsExpiryExpired((string)$l['expires_at'])?tr('Expired'):tr('Expires')).' '.e($l['expires_at']));
+        return [e($l['points_delta']),e($activity),e($l['created_at']),$expires];
+    },$ledger));
+    else tbl(['Points change','Type','Date'],array_map(static fn(array $l):array=>[e($l['points_delta']),e($l['entry_type']),e($l['created_at'])],$ledger));
+    endPanel();
 }
 function customerEmpty(string $heading,string $description,string $page,string $action): void {
     echo '<div class="customer-empty-state"><div class="customer-empty-icon" aria-hidden="true">✧</div><h3>'.e(tr($heading)).'</h3><p>'.e(tr($description)).'</p><a class="btn btn-primary" href="'.e(url($page)).'">'.e(tr($action)).'</a></div>';

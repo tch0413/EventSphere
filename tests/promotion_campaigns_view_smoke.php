@@ -41,4 +41,4 @@ verify(str_contains($organizerView,'events assigned to your Organizer account'),
 verify((bool)array_filter($queries,fn($query)=>str_contains($query[0],'event_organisers')),'Organizer campaign listing is scoped to assigned events');
 verify((bool)array_filter($queries,fn($query)=>str_contains($query[0],'redeemed_discount')&&str_contains($query[0],"bo.status='paid'")),'Creator redemption reporting uses paid booking totals');
 $_GET=['page'=>'rewards','task'=>'bundles'];ob_start();rewardsView();$blockedTask=(string)ob_get_clean();
-verify(!str_contains($blockedTask,'Create bundle'),'Organizer cannot enter Admin-only bundle management');
+verify(str_contains($blockedTask,'Percentage bundle offers require approval')&&!str_contains($blockedTask,'name="action" value="bundle_create"'),'Unapproved bundle schema gates Organizer offer creation without exposing legacy Admin bundle management');

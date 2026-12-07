@@ -1,5 +1,7 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/BundleOffers.php';
+require_once __DIR__.'/RewardLedger.php';
 
 function promotionCategoryOptions(): array {
  return [
@@ -180,7 +182,20 @@ function promotionSearchFilters(array $input): array {
 function rewardsHandle(): void {
  $action=(string)($_POST['action']??'');
  $campaignActions=['promo_create','promo_update','promo_disable'];
- if(!in_array($action,array_merge(['reward_program','bundle_create','bundle_disable'],$campaignActions),true))return;
+ $bundleOfferActions=['bundle_offer_create','bundle_offer_disable'];
+ if(!in_array($action,array_merge(['reward_program','bundle_create','bundle_disable'],$campaignActions,$bundleOfferActions),true))return;
+ if(in_array($action,$bundleOfferActions,true)){
+  $u=promotionAuthorizedUser();must(bundleOfferSchemaReady(),'Percentage bundle offers require approval of the bundle schema proposal.');
+  if($action==='bundle_offer_create'){
+   $offer=bundleOfferValidate(['name'=>req('name',480),'discount_percent'=>req('discount_percent',16),'minimum_quantity'=>req('minimum_quantity',8),'max_uses'=>req('max_uses',16),'starts_at'=>req('starts_at',32),'ends_at'=>req('ends_at',32),'event_id'=>$_POST['event_id']??'0']);
+   bundleOfferValidateScope($offer,$u);
+   q('INSERT INTO bundle_offers(session_id,event_id,name,price,discount_percent,minimum_quantity,starts_at,ends_at,max_uses,active) VALUES(NULL,?,?,NULL,?,?,?,?,?,1)',[$offer['event_id'],$offer['name'],$offer['discount_percent'],$offer['minimum_quantity'],$offer['starts_at'],$offer['ends_at'],$offer['max_uses']]);
+   $id=(int)db()->lastInsertId();audit('bundle_offer_create','bundle_offers',$id);message('Percentage bundle offer created.');go('rewards',['task'=>'bundles']);
+  }
+  $id=positive('id');$offer=one('SELECT * FROM bundle_offers WHERE id=? AND discount_percent IS NOT NULL',[$id]);
+  must((bool)$offer&&bundleOfferCanManage($offer,$u),'Bundle offer access denied.');
+  q('UPDATE bundle_offers SET active=0 WHERE id=?',[$id]);audit('bundle_offer_deactivate','bundle_offers',$id);message('Bundle offer deactivated.');go('rewards',['task'=>'bundles']);
+ }
  if(in_array($action,$campaignActions,true)){
   $u=promotionAuthorizedUser();
   if($action!=='promo_disable')must(promotionSchemaReady(),'Promotion campaign database update is pending approval.');
@@ -216,7 +231,11 @@ function rewardsHandle(): void {
  if($action==='reward_program'){
   $earn=(float)req('points_per_myr');$redeem=(float)req('redeem_myr_per_point');
   must($earn>=0&&$earn<=1000&&$redeem>0&&$redeem<=1,'Invalid points parameters.');
-  q('UPDATE reward_programs SET points_per_myr=?,redeem_myr_per_point=? WHERE active=1',[$earn,$redeem]);audit('rewards_program_update','reward_programs');
+  if(rewardsSchemaReady()){
+   $expiryRaw=req('points_expiry_days',8);must(preg_match('/^(0|[1-9][0-9]{0,3})$/D',$expiryRaw)===1&&(int)$expiryRaw<=3650,'Expiry period must be between 0 and 3650 days.');
+   q('UPDATE reward_programs SET points_per_myr=?,redeem_myr_per_point=?,points_expiry_days=? WHERE active=1',[$earn,$redeem,(int)$expiryRaw]);
+  }else q('UPDATE reward_programs SET points_per_myr=?,redeem_myr_per_point=? WHERE active=1',[$earn,$redeem]);
+  audit('rewards_program_update','reward_programs');
  }
  if($action==='bundle_create'){
   $sid=positive('session_id');$name=req('name',120);$price=cents(req('price'));
@@ -339,12 +358,54 @@ function promotionCampaignList(array $u): void {
  },$rows));endPanel();
 }
 
+function bundleOfferEventOptions(array $u): array {
+ if(in_array('admin',$u['roles'],true))$events=all('SELECT id,title FROM events ORDER BY title');
+ else $events=all('SELECT e.id,e.title FROM events e JOIN event_organisers eo ON eo.event_id=e.id WHERE eo.user_id=? ORDER BY e.title',[$u['id']]);
+ $options=in_array('admin',$u['roles'],true)?['0'=>'Any eligible event']:[];
+ foreach($events as $event)$options[(string)$event['id']]=$event['title'];
+ return $options;
+}
+
+function bundleOfferForm(array $u): void {
+ panel('Create percentage bundle offer');
+ if(!bundleOfferSchemaReady()){echo '<p class="alert alert-info" role="status">Percentage bundle offers require approval of the bundle schema proposal. Existing fixed-price bundles remain available to Admins.</p>';endPanel();return;}
+ $events=bundleOfferEventOptions($u);
+ if(!$events){echo '<p class="alert alert-info" role="status">Assign an event to your Organizer account before creating a bundle offer.</p>';endPanel();return;}
+ startForm('bundle_offer_create');
+ field('name','Bundle offer name','text','','maxlength="120" required');
+ choices('event_id','Eligible event',$events,in_array('admin',$u['roles'],true)?'0':'');
+ field('discount_percent','Discount percentage','number','3','min="3" max="8" step="0.01" required');
+ field('minimum_quantity','Minimum paid ticket quantity','number',2,'min="2" max="100" step="1" required');
+ field('max_uses','Total redemption limit','number',100,'min="1" max="1000000" step="1" required');
+ field('starts_at','Starts at (MYT)','datetime-local',datetimeInput(null),'required');
+ field('ends_at','Ends at (MYT)','datetime-local',datetimeInput(null),'required');
+ echo '<p class="form-text">The best eligible offer is applied automatically at checkout. Offers apply to paid ticket subtotal, preserve inventory controls and cannot stack with another discount.</p>';
+ endForm('Create bundle offer');endPanel();
+}
+
+function bundleOfferList(array $u): void {
+ panel('Percentage bundle offers');
+ if(!bundleOfferSchemaReady()){echo '<p class="alert alert-info" role="status">Percentage bundle offers require approval of the bundle schema proposal. Existing fixed-price bundles remain available.</p>';endPanel();return;}
+ $admin=in_array('admin',$u['roles'],true);
+ $params=$admin?[]:[$u['id']];
+ $rows=all("SELECT b.*,e.title event_title,(SELECT COUNT(*) FROM bundle_redemptions r WHERE r.bundle_offer_id=b.id) used FROM bundle_offers b LEFT JOIN events e ON e.id=b.event_id WHERE b.discount_percent IS NOT NULL".($admin?'':' AND b.event_id IN (SELECT event_id FROM event_organisers WHERE user_id=?)')." ORDER BY b.id DESC",$params);
+ if(!$admin)$rows=array_values(array_filter($rows,fn(array $offer):bool=>bundleOfferCanManage($offer,$u)));
+ echo '<p><a class="btn btn-primary" href="'.e(url('rewards',['task'=>'bundle_create'])).'">Create percentage bundle offer</a></p>';
+ tbl(['Offer','Eligible event','Discount','Minimum paid tickets','Redemptions','Validity','Status','Action'],array_map(static function(array $offer)use($u):array{
+  $status=!(int)$offer['active']?'Deactivated':((strtotime($offer['starts_at'])>time())?'Scheduled':((strtotime($offer['ends_at'])<=time()||(int)$offer['used']>=(int)$offer['max_uses'])?'Expired or exhausted':'Active'));
+  $actions=(int)$offer['active']&&bundleOfferCanManage($offer,$u)?postButton('bundle_offer_disable','Deactivate','btn btn-sm btn-outline-danger',['id'=>$offer['id']]):'';
+  return [e($offer['name']),e($offer['event_title']??'Any eligible event'),e($offer['discount_percent']).'%',e($offer['minimum_quantity']),e($offer['used']).'/'.e($offer['max_uses']),e($offer['starts_at']).' – '.e($offer['ends_at']),e($status),$actions];
+ },$rows));endPanel();
+}
+
 function rewardsView(): void {
  $u=promotionAuthorizedUser();$admin=in_array('admin',$u['roles'],true);
  if(!$admin){
   $task=is_string($_GET['task']??null)?$_GET['task']:'promotions';
-  echo '<div class="customer-section-heading"><div><div class="customer-section-kicker">EVENT MANAGEMENT</div><h2>Promotional campaigns</h2><p>Manage campaigns for events assigned to your Organizer account.</p></div></div>';
-  if(!in_array($task,['promotions','promo_create','promo_edit'],true))$task='promotions';
+  echo '<div class="customer-section-heading"><div><div class="customer-section-kicker">EVENT MANAGEMENT</div><h2>Promotions and bundle offers</h2><p>Manage campaigns and percentage bundle offers for events assigned to your Organizer account.</p></div><a class="btn btn-outline-primary" href="'.e(url('rewards',['task'=>'bundles'])).'">Bundle offers</a></div>';
+  if(!in_array($task,['promotions','promo_create','promo_edit','bundles','bundle_create'],true))$task='promotions';
+  if($task==='bundles'){bundleOfferList($u);return;}
+  if($task==='bundle_create'){bundleOfferForm($u);return;}
   if($task==='promotions')promotionCampaignList($u);
   elseif(!promotionSchemaReady())promotionLegacyView($u,promotionSearchFilters($_GET));
   elseif($task==='promo_create')promotionForm(null,$u);
@@ -362,13 +423,19 @@ function rewardsView(): void {
   $promotion=promotionRequireManage(positiveGet('id'),$u);promotionForm($promotion,$u);
  }
  if($task==='loyalty'){
-  panel('Loyalty programme');startForm('reward_program');field('points_per_myr','Points earned per RM of paid ticket value','number',$program['points_per_myr']??1,'step="0.01" min="0"');field('redeem_myr_per_point','MYR discount per redeemed point','number',$program['redeem_myr_per_point']??0.01,'step="0.0001" min="0.0001"');endForm('Save programme');endPanel();
+  panel('Loyalty programme');
+  if(!rewardsSchemaReady())echo '<p class="alert alert-info" role="status">Expiry controls and expiry-aware history require approval of the loyalty schema proposal. Existing points remain available under the current programme.</p>';
+  startForm('reward_program');field('points_per_myr','Points earned per RM actually paid','number',$program['points_per_myr']??1,'step="0.01" min="0" max="1000"');field('redeem_myr_per_point','MYR discount per redeemed point','number',$program['redeem_myr_per_point']??0.01,'step="0.0001" min="0.0001" max="1"');
+  if(rewardsSchemaReady())field('points_expiry_days','Points expire after (days; 0 = never)','number',$program['points_expiry_days']??0,'min="0" max="3650" step="1" required');
+  endForm('Save programme');endPanel();
  }
  if($task==='bundles'){
+  bundleOfferList($u);
   $bundles=all('SELECT b.*,s.label session_name FROM bundle_offers b JOIN event_sessions s ON s.id=b.session_id ORDER BY b.id DESC');
   panel('Ticket bundles');tbl(['Bundle','Session','Price','Status'],array_map(fn($b)=>[e($b['name']),e($b['session_name']),money($b['price']),$b['active']?postButton('bundle_disable','Archive','btn btn-sm btn-outline-danger',['id'=>$b['id']]):b('Archived')],$bundles));endPanel();
  }
  if($task==='bundle_create'){
+  bundleOfferForm($u);
   $sessions=all('SELECT s.id,CONCAT(e.title," / ",s.label) AS label FROM event_sessions s JOIN events e ON e.id=s.event_id');$cats=all("SELECT c.id,CONCAT(c.name,' / session #',c.session_id) AS label FROM ticket_categories c WHERE c.type='paid' AND c.status='active'");
   panel('Create bundle');startForm('bundle_create');choices('session_id','Session',array_column($sessions,'label','id'));field('name','Bundle name');field('price','Fixed bundle ticket subtotal (MYR)','number',30,'step="0.01" min="0"');
   echo '<p class="small text-muted">Pick up to three paid categories from the selected session; enter 0 on unused rows. Each unit counts toward the order quantity limit.</p>';

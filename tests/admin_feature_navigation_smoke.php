@@ -67,5 +67,7 @@ foreach($spec as $page=>$tasks)foreach($tasks as $task=>$expected){
  }
  $html=renderTask($page,$task,$params);preg_match_all('/name="action" value="([^\"]+)"/',featureContent($html),$m);verify($m[1]===$expected,"$page/$task renders only its intended form(s)");verify(str_contains($html,'id="adminSidebar"')&&str_contains($html,'admin-workspace.css'),"$page/$task has administrator shell");
 }
+$loyalty=featureContent(renderTask('rewards','loyalty'));
+verify(str_contains($loyalty,'Expiry controls and expiry-aware history require approval')&&!str_contains($loyalty,'name="points_expiry_days"'),'Loyalty expiry controls remain gated until schema approval');
 $_GET=['page'=>'venue','edit'=>3];verify(adminTaskCurrent('venue')==='create','Legacy venue editing link');$_GET=['page'=>'venue','edit_layout'=>3];verify(adminTaskCurrent('venue')==='layout_form','Legacy layout editing link');$_GET=['page'=>'venue','prefill'=>'Mabul','floor'=>2];verify(adminTaskCurrent('venue')==='create','Floor directory add-venue link');$_GET=['page'=>'booking','task'=>['invalid']];verify(adminTaskCurrent('booking')==='list','Malformed task falls back');
 $fixture=['id'=>7,'full_name'=>'Customer','roles'=>['customer']];$_SESSION['login_portal']='customer';$_GET=['page'=>'booking','task'=>'payments'];verify(!adminTaskEnabled(),'Customer does not enter admin workspace');try{adminTaskRecordList('payments');throw new RuntimeException('Customer access was allowed');}catch(DomainException){verify(true,'Payment record view rejects customer');}

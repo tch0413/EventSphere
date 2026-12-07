@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once dirname(__DIR__).'/features/RewardLedger.php';
 function adminMetricCards(array $metrics,array $destinations=[]): void {
  echo '<div class="row g-3 mb-4">';
  foreach($metrics as $name=>$value){
@@ -94,8 +95,8 @@ function dashboardView(): void {
  if(in_array('customer',$u['roles'],true)){
   $orders=all('SELECT o.*,s.start_at,e.title event_title FROM booking_orders o JOIN event_sessions s ON s.id=o.session_id JOIN events e ON e.id=s.event_id WHERE o.user_id=? ORDER BY o.id DESC LIMIT 8',[$u['id']]);
   panel('My tickets and orders');tbl(['Event','Session','Status','Total','Access'],array_map(fn($o)=>[e($o['event_title']),e($o['start_at']),b($o['status']),money($o['grand_total']),'<a href="'.e(url('booking',['order_id'=>$o['id']])).'">Open</a>'],$orders));endPanel();
-  $balance=rewardsBalance((int)$u['id']);$ledger=all('SELECT points_delta,entry_type,created_at FROM reward_ledger WHERE user_id=? ORDER BY id DESC LIMIT 8',[$u['id']]);
-  panel('Customer Rewards');echo '<p>Ledger-derived points balance: <strong>'.e($balance).'</strong></p>';tbl(['Points change','Type','At'],array_map(fn($r)=>[e($r['points_delta']),e($r['entry_type']),e($r['created_at'])],$ledger));endPanel();
+  if(function_exists('customerRewardsView'))customerRewardsView($u);
+  else{$balance=rewardsBalance((int)$u['id']);$ledger=all('SELECT points_delta,entry_type,created_at FROM reward_ledger WHERE user_id=? ORDER BY id DESC LIMIT 8',[$u['id']]);panel('Customer Rewards');echo '<p>Ledger-derived points balance: <strong>'.e($balance).'</strong></p>';tbl(['Points change','Type','At'],array_map(fn($r)=>[e($r['points_delta']),e($r['entry_type']),e($r['created_at'])],$ledger));endPanel();}
   recommendationView($u);
   $fav=all('SELECT e.id,e.title FROM favorites f JOIN events e ON e.id=f.event_id WHERE f.user_id=? ORDER BY e.title',[$u['id']]);if($fav){panel('Saved events');foreach($fav as $ev)echo '<p><a href="'.e(url('booking',['event_id'=>$ev['id']])).'">'.e($ev['title']).'</a></p>';endPanel();}
  }

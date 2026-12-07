@@ -2,6 +2,7 @@
 declare(strict_types=1);
 if (PHP_SAPI!=='cli') exit('CLI only.');
 /** Database-free customer portal renderer and role/scope smoke tests. */
+if(!defined('APP_NAME'))define('APP_NAME','EventSphere');
 $testUser=['id'=>17,'full_name'=>'Alex Tan','email'=>'alex@example.test','roles'=>['customer']];
 $queries=[];
 function requireRole(string ...$roles): array {global $testUser;if(!in_array('customer',$roles,true)||!in_array('customer',$testUser['roles'],true))throw new DomainException('Access denied');return $testUser;}
@@ -18,11 +19,16 @@ function panel(string $title): void {echo '<section><h2>'.e($title).'</h2>';}
 function endPanel(): void {echo '</section>';}
 function tbl(array $headers,array $rows): void {echo '<table><thead>'.implode('',array_map(fn($h)=>'<th>'.e($h).'</th>',$headers)).'</thead>';foreach($rows as $row)echo '<tr>'.implode('',array_map(fn($cell)=>'<td>'.$cell.'</td>',$row)).'</tr>';echo '</table>';}
 function scalar(string $sql,array $params=[]): mixed {global $queries;$queries[]=[$sql,$params];return str_contains($sql,'SUM(points_delta)')?55:2;}
+function one(string $sql,array $params=[]):?array {
+ global $queries;$queries[]=[$sql,$params];
+ if(str_contains($sql,'FROM venues WHERE id=?'))return ['id'=>$params[0],'name'=>'Demo Hall','code'=>'DEMO','status'=>'active','capacity'=>100,'parent_id'=>null];
+ return null;
+}
 function all(string $sql,array $params=[]): array {
  global $queries;$queries[]=[$sql,$params];
  if(str_contains($sql,'SELECT e.id,e.title,e.description'))return [[
   'id'=>4,'title'=>'Demo Sabah Technology Showcase (fictional)','description'=>'Student technology exhibits',
-  'category_tag'=>'Technology','event_category_id'=>7,'event_category_icon'=>'education','event_category_image'=>'image/png','venue_name'=>'Demo Hall','next_session'=>date('Y-m-d H:i:s',time()+21*86400),'starting_price'=>'15.00','highest_price'=>'30.00','category_names'=>'Student, Standard', 'venue_level'=>2
+  'category_tag'=>'Technology','event_category_id'=>7,'event_category_icon'=>'education','event_category_image'=>'image/png','venue_id'=>3,'venue_name'=>'Demo Hall','next_session'=>date('Y-m-d H:i:s',time()+21*86400),'starting_price'=>'15.00','highest_price'=>'30.00','category_names'=>'Student, Standard', 'venue_level'=>2
  ]];
  if(str_contains($sql,'SELECT event_id FROM favorites'))return [['event_id'=>4]];
  if(str_contains($sql,'SELECT o.id,o.booking_ref'))return [[

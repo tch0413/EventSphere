@@ -17,6 +17,14 @@
 .es-admin .customer-side-logo{letter-spacing:0;font-size:15px;padding:10px 7px 15px}.es-admin .customer-side-logo small{letter-spacing:.05em;font-size:10px;color:#785a2c}
 .es-nav-group-label{display:flex;align-items:center;gap:9px}.es-nav-group-label .es-icon{width:18px;height:18px;color:#657c93}.es-admin .admin-nav-group summary{font-size:13px;min-height:43px}.es-admin .admin-nav-links .customer-side-link{min-height:40px;border-left:0;padding:9px 12px}
 .es-admin .admin-nav-links .customer-side-link.active{background:linear-gradient(115deg,#203a55,#2f4d69);color:#fff;box-shadow:0 4px 10px #203a551a}
+/* Standalone venue navigation, with the same visual language as existing groups. */
+.es-admin .admin-sidebar .admin-nav-direct{min-height:43px;padding:9px 10px;margin:5px 0;border-radius:7px;font-size:13px;font-weight:700;color:#273e54}
+.es-admin .admin-sidebar .admin-nav-direct.active{background:linear-gradient(115deg,#203a55,#2f4d69);color:#fff;box-shadow:0 4px 10px #203a551a}
+.es-admin .admin-sidebar .admin-nav-direct.active .es-icon{color:#fff}
+.es-admin .admin-sidebar .admin-nav-events[open]>summary{background:#edf2f7}
+.es-admin .admin-sidebar .admin-nav-events .admin-nav-links{margin:0 0 4px 18px;padding:2px 0 3px 9px;border-left:1px solid #e0e6ee}
+.es-admin .admin-sidebar .admin-nav-direct:focus-visible,.es-admin .admin-sidebar .admin-nav-events summary:focus-visible{outline:2px solid #80602d;outline-offset:2px}
+.es-admin .admin-sidebar .customer-side-link[hidden],.es-admin .admin-sidebar .admin-nav-group[hidden]{display:none!important}
 .es-nav-search{margin:4px 2px 8px}.es-nav-search input{font-size:13px!important;background:#f6f8fa}.es-nav-empty{font-size:12px;color:var(--es-muted);padding:6px;margin:0}
 .es-admin .admin-page-heading{border:0;margin-bottom:5px;padding-bottom:0}.es-admin .admin-page-heading h1{font-size:clamp(25px,2.5vw,35px);font-weight:800;letter-spacing:-.045em}
 .es-overview-intro{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:19px}.es-overview-intro p{margin:0;color:var(--es-muted);font-size:14px}.es-date{display:inline-flex;align-items:center;gap:8px;background:#fff;border:1px solid var(--es-border);border-radius:9px;padding:7px 10px;font-size:12px;white-space:nowrap;font-variant-numeric:tabular-nums}.es-date .es-icon{width:16px}
@@ -29,3 +37,74 @@
 @media(max-width:991px){.es-admin .admin-workspace .customer-workspace{display:block}.es-admin .main-shell-customer{padding:16px}.es-admin .nav-shell{padding-inline:16px}}
 @media(max-width:575px){.es-overview-intro{align-items:flex-start;flex-direction:column}.es-overview-side{grid-template-columns:1fr}.es-admin .nav-shell{padding-inline:10px;gap:6px}.es-admin .brand-divider,.es-admin .brand-subtitle{display:none}.es-admin .header-actions{gap:4px!important}.es-notice-link{width:36px;height:37px}.es-admin .language-trigger,.es-admin .user-trigger{height:37px}.es-agenda{padding:13px}.es-agenda-list li{grid-template-columns:43px minmax(0,1fr) auto 32px;gap:6px}.es-agenda-date small{font-size:9px}.es-agenda-info strong{font-size:12px}.es-admin .admin-workspace .card-body{padding:13px}.es-metric-icon{width:33px;height:33px}.es-loader{bottom:12px;right:12px}}
 @media(prefers-reduced-motion:reduce){.es-loader-rings:before,.es-loader-rings:after{animation:none}.es-admin .admin-metric-link{transition:none}.es-admin .admin-metric-link:hover{transform:none}}
+
+/* Account workspaces: scoped to admin account pages; no change to public/customer screens. */
+.es-admin-accounts .main-shell-customer{padding-top:14px!important}
+.es-admin-accounts .admin-workspace .admin-sidebar{background:#102b43;border:1px solid #183750;color:#fff;border-radius:12px}
+.es-admin-accounts .admin-sidebar .customer-side-logo{color:#fff;border-color:#ffffff24}
+.es-admin-accounts .admin-sidebar .customer-side-logo small{color:#f1c36c}
+.es-admin-accounts .admin-sidebar .customer-side-emblem{background:#193a55;color:#f2c36c}
+.es-admin-accounts .admin-sidebar .es-nav-search input{background:#203b53;color:#fff;border-color:#657e91}
+.es-admin-accounts .admin-sidebar .es-nav-search input::placeholder{color:#d9e3ec}
+.es-admin-accounts .admin-sidebar .es-nav-empty{color:#fff}
+.es-admin-accounts .admin-sidebar .admin-nav-group{border-color:#ffffff16}
+.es-admin-accounts .admin-sidebar .admin-nav-group summary,.es-admin-accounts .admin-sidebar .customer-side-link,.es-admin-accounts .admin-sidebar .es-icon,.es-admin-accounts .admin-sidebar .admin-nav-group summary:after{color:#f1f5f9}
+.es-admin-accounts .admin-sidebar .admin-nav-group summary:hover,.es-admin-accounts .admin-sidebar .customer-side-link:hover,.es-admin-accounts .admin-sidebar .admin-nav-group[open]>summary{background:#29465d;color:#fff}
+.es-admin-accounts .admin-sidebar .admin-nav-group[open]{background:#1c384f;border-radius:9px}
+.es-admin-accounts .admin-sidebar .customer-side-link.active{background:#f5c04d;color:#14253a;box-shadow:none}
+.es-admin-accounts .admin-sidebar .customer-side-link.active .es-icon{color:#14253a}
+.es-account-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:0 0 14px}
+.es-account-heading h1{font-size:clamp(24px,2.1vw,30px);font-weight:800;line-height:1.15;letter-spacing:-.035em;margin:0;color:#13273e}
+.es-account-heading .es-account-create{background:#e9ad36;border:1px solid #c78a10;color:#13273e;font-weight:750;white-space:normal;padding:10px 16px}
+.es-account-heading .es-account-create:hover{background:#f5c04d;color:#13273e}
+.es-account-tabs{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 17px}
+.es-account-tab{flex:1 1 138px;display:flex;align-items:center;justify-content:center;gap:9px;min-height:51px;border:1px solid #dde5ee;border-radius:11px;background:#fff;box-shadow:0 2px 5px #17283d09;color:#172b43;font-size:14px;font-weight:700;text-decoration:none;padding:10px;text-align:center}
+.es-account-tab .es-icon{width:21px;height:21px;flex-shrink:0}
+.es-account-tab.active{background:#fff5df;border-color:#d59b30;color:#183047}
+.es-account-tab:hover{border-color:#b98426;background:#fff9ed;color:#183047}
+.es-account-tab.active .es-icon{color:#9c6609}
+.es-account-filter{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:0 0 14px}
+.es-account-filter .es-account-search{flex:3 1 240px}.es-account-filter>div:not(.es-account-search){flex:1 1 135px;min-width:0}
+.es-account-filter .btn{min-height:42px;padding-inline:20px}.es-account-reset,.es-account-secondary a{font-size:13px;color:#385571;text-underline-offset:3px}
+.es-account-secondary{display:flex;flex-wrap:wrap;gap:12px;margin:0 0 10px}
+.es-account-table{background:#fff;border:1px solid #e1e7ef;border-radius:12px;overflow:hidden;box-shadow:0 3px 10px #17283d09}
+.es-account-table .table{margin:0;min-width:690px}.es-account-table .table th{background:#f2f5f8;font-size:12px;white-space:nowrap;letter-spacing:0;text-transform:none}.es-account-table .table td{padding:10px 12px;overflow-wrap:anywhere;vertical-align:middle}.es-account-table .table td:nth-child(2){min-width:150px}.es-account-table .table td:last-child{white-space:nowrap}
+.es-account-name{display:flex;align-items:center;gap:9px;font-weight:600}.es-account-avatar{display:grid;place-items:center;width:32px;height:32px;border-radius:50%;flex:none;background:#e4eafa;color:#344b83;font-weight:750}
+.es-account-role{display:inline-block;padding:4px 9px;background:#e4eefb;border-radius:12px;font-size:12px;color:#203f68}
+.es-account-status{display:inline-flex;gap:6px;align-items:center;font-size:12px;font-weight:650;padding:4px 9px;background:#e7eaf0;color:#455268;border-radius:20px;white-space:nowrap}.es-account-status:before{content:'';height:7px;width:7px;border-radius:50%;background:currentColor}.es-account-status-active{background:#dcf4e5;color:#14623a}.es-account-status-inactive{background:#fff0d2;color:#84560c}
+.es-account-table-footer{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;background:#f8fafc;padding:12px 16px;font-size:13px}.es-account-table-footer nav{margin:0!important;align-items:center}.es-account-table-footer nav a{padding:5px 10px;border:1px solid #dce4ed;border-radius:7px;color:#183047;text-decoration:none;background:#fff}
+@media(max-width:650px){.es-account-heading{align-items:flex-start}.es-account-tab{flex:1 1 135px}.es-account-filter .es-account-search{flex-basis:100%}.es-account-heading .es-account-create{font-size:12px;padding:8px}.es-account-table-footer{align-items:flex-start}}
+.es-account-tabs-customer .es-account-tab{flex:0 1 230px}.es-account-tabs-organiser .es-account-tab{flex:0 1 240px}
+.es-account-pages{display:flex;align-items:center;gap:5px;flex-wrap:wrap}.es-account-pages a,.es-account-pages .current{display:grid;place-items:center;min-width:34px;min-height:34px;padding:4px 8px}.es-account-pages .current{border-radius:7px;background:#edb33a;color:#13273e;font-weight:750}
+
+/* Compact staff workflows: scoped to the account workspace. */
+.es-admin-accounts .es-account-heading{margin:0 0 16px;min-height:44px}
+.es-admin-accounts .es-account-heading h1{font-size:clamp(24px,2vw,30px)}
+.es-admin-accounts .es-account-filter{background:#fff;border:1px solid #e1e7ef;border-radius:12px;padding:12px;margin-bottom:14px;gap:10px}
+.es-admin-accounts .es-account-filter .form-control,.es-admin-accounts .es-account-filter .form-select{min-height:42px}
+.es-admin-accounts .es-account-table .table td{padding:7px 12px;line-height:1.4}
+.es-admin-accounts .es-account-table .table th{padding:10px 12px;font-weight:700}
+.es-admin-accounts .es-account-table .table td:last-child .btn{margin:0;padding:5px 10px;min-height:32px;display:inline-flex;align-items:center;justify-content:center}
+.es-admin-accounts .es-account-table .table td:last-child a:not(.btn){display:inline-block;padding:6px 8px;border:1px solid #dce4ed;border-radius:7px;text-decoration:none}
+.es-admin-accounts .es-account-table .table-responsive{max-height:none}
+.es-admin-accounts .es-staff-profile,.es-admin-accounts .es-staff-action-panel{background:#fff;border:1px solid #e1e7ef;border-radius:12px;padding:20px;margin-bottom:14px;max-width:100%}
+.es-admin-accounts .es-staff-profile h2,.es-admin-accounts .es-staff-action-panel h2,.es-admin-accounts .es-staff-empty h2{font-size:18px;font-weight:750;margin:0 0 14px;color:#13273e}
+.es-admin-accounts .es-staff-profile dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:16px;margin:0}
+.es-admin-accounts .es-staff-profile dt{font-size:12px;color:#52647a;font-weight:600;margin:0 0 4px}
+.es-admin-accounts .es-staff-profile dd{margin:0;overflow-wrap:anywhere}
+.es-admin-accounts .es-staff-actions{display:flex;gap:10px;flex-wrap:wrap}
+.es-admin-accounts .es-staff-action-panel .uam-form-actions{margin-top:18px}
+.es-admin-accounts .es-staff-empty{text-align:center;padding:36px 16px}
+.es-admin-accounts .es-staff-empty h2{margin:0}
+.es-account-footer-meta{display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px}
+.es-account-all-link{font-size:12px;color:#52647a;text-underline-offset:3px}
+.es-account-all-link:hover,.es-account-all-link:focus-visible{color:#183047}
+.es-admin-accounts .es-staff-operations .table td:nth-child(2){min-width:180px}
+@media(max-width:650px){.es-admin-accounts .es-staff-profile,.es-admin-accounts .es-staff-action-panel{padding:14px}.es-admin-accounts .es-account-filter{padding:10px}.es-admin-accounts .es-staff-profile dl{grid-template-columns:1fr}}
+
+/* Organizer workspace: consistent compact controls and event-scoped permissions. */
+.es-admin-accounts .es-account-tabs-organiser .es-account-tab{flex:1 1 170px}
+.es-organizer-table .es-organizer-permission{background:#f3c04f;border-color:#d9a02d;color:#13273e;font-weight:700}
+.es-organizer-table .es-organizer-permission:hover,.es-organizer-table .es-organizer-permission:focus-visible{background:#ffe1a0;color:#13273e}
+.es-organizer-event{color:#294c70;text-underline-offset:3px}
+.es-organizer-permission-panel .es-staff-actions{margin-top:18px}

@@ -237,8 +237,8 @@ function uamInput(string $field,string $type='text',int $max=255,string $help=''
  echo '<div class="uam-field-error" id="'.e($id).'-error">'.($error?e(tr($error)):'').'</div></div>';
 
 }
-function uamFormClose(string $label,string $cancel='login'): void {
- echo '<div class="uam-form-actions"><button type="submit" class="btn btn-primary" data-uam-submit>'.e(tr($label)).'</button>'.(($GLOBALS['uam_current_form']??'')==='login'?'':'<a class="btn btn-outline-secondary" data-uam-cancel href="'.e(url($cancel)).'">'.e(tr('Cancel')).'</a>').'</div><p class="uam-progress small" aria-live="polite"></p></form>';
+function uamFormClose(string $label,string $cancel='login',array $cancelParams=[]): void {
+ echo '<div class="uam-form-actions"><button type="submit" class="btn btn-primary" data-uam-submit>'.e(tr($label)).'</button>'.(($GLOBALS['uam_current_form']??'')==='login'?'':'<a class="btn btn-outline-secondary" data-uam-cancel href="'.e(url($cancel,$cancelParams)).'">'.e(tr('Cancel')).'</a>').'</div><p class="uam-progress small" aria-live="polite"></p></form>';
 }
 function uamPublicForm(string $page): void {
  if($page==='register'){uamRegistrationForm();return;}

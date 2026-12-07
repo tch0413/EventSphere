@@ -4,6 +4,7 @@
  if(search){
   const input=search.querySelector('input'); const sidebar=search.closest('aside');
   const groups=Array.from(sidebar.querySelectorAll('.admin-nav-group'));
+  const directLinks=Array.from(sidebar.querySelectorAll('.admin-nav-direct'));
   const original=new Map(); let filtering=false;
   search.hidden=false;
   input.addEventListener('input',()=>{
@@ -16,6 +17,7 @@
     group.hidden=visible===0;count+=visible;
     if(query&&visible)group.open=true;else if(!query&&filtering)group.open=original.get(group);
    });
+   directLinks.forEach(link=>{const match=!query||link.textContent.toLocaleLowerCase().includes(query);link.hidden=!match;if(match)count++;});
    if(!query)filtering=false;
    search.querySelector('.es-nav-empty').hidden=count!==0;
   });

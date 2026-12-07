@@ -19,9 +19,26 @@ function scheduleHandle(): void {
 function scheduleView(): void {
  $u=requireRole('admin','staff','organiser');
  $where=isAdmin()?'1=1':(hasRole('staff')?'s.staff_user_id='.(int)$u['id']:'s.event_id IN(SELECT event_id FROM event_organisers WHERE user_id='.(int)$u['id'].')');
- $shifts=all("SELECT s.*,u.full_name staff_name,e.title event_title FROM staff_shifts s JOIN users u ON u.id=s.staff_user_id JOIN events e ON e.id=s.event_id WHERE $where ORDER BY s.start_at DESC LIMIT 250");
  if(adminTaskIs('list')){
- tbl(['Staff','Event','Start / End (MYT)','Status','Action'],array_map(fn($s)=>[e($s['staff_name']),e($s['event_title']),e($s['start_at']).'<br>'.e($s['end_at']),b($s['status']),isAdmin()?'<a href="'.e(url('schedule',['edit'=>$s['id']])).'">Edit</a> '.postButton('shift_delete','Cancel','btn btn-sm btn-outline-danger',['id'=>$s['id']]):'—'],$shifts));
+  $admin=isAdmin();$params=[];$search='';$status='';$page=1;$total=0;
+  if($admin){
+   $search=$_GET['search']??'';$status=$_GET['status']??'';
+   must(is_string($search)&&strlen($search)<=120,'Invalid search.');
+   must(is_string($status)&&in_array($status,['','scheduled','cancelled'],true),'Invalid shift status.');
+   if($search!==''){$where.=' AND (u.full_name LIKE ? OR e.title LIKE ?)';$params=['%'.$search.'%','%'.$search.'%'];}
+   if($status!==''){$where.=' AND s.status=?';$params[]=$status;}
+   $total=(int)scalar("SELECT COUNT(*) FROM staff_shifts s JOIN users u ON u.id=s.staff_user_id JOIN events e ON e.id=s.event_id WHERE $where",$params);
+   $pages=max(1,(int)ceil($total/25));$raw=$_GET['shift_page']??'1';$page=min($pages,max(1,is_scalar($raw)?(int)$raw:1));
+   echo '<form method="get" class="es-account-filter"><input type="hidden" name="page" value="schedule"><input type="hidden" name="task" value="list"><div class="es-account-search"><label class="visually-hidden" for="shift-search">'.e(tr('Search')).'</label><input class="form-control" id="shift-search" name="search" maxlength="120" placeholder="'.e(tr('Search staff or event')).'" value="'.e($search).'"></div><div><label class="visually-hidden" for="shift-status">'.e(tr('Status')).'</label><select class="form-select" id="shift-status" name="status">';
+   foreach([''=>'All statuses','scheduled'=>'Scheduled','cancelled'=>'Cancelled'] as $key=>$label)echo '<option value="'.e($key).'"'.($status===$key?' selected':'').'>'.e(tr($label)).'</option>';
+   echo '</select></div><button class="btn btn-primary">'.e(tr('Search')).'</button><a class="es-account-reset" href="'.e(url('schedule',['task'=>'list'])).'">'.e(tr('Reset filters')).'</a></form><section class="es-account-table es-staff-operations">';
+  }
+  $limit=$admin?'25 OFFSET '.(($page-1)*25):'250';
+  $shifts=all("SELECT s.*,u.full_name staff_name,e.title event_title FROM staff_shifts s JOIN users u ON u.id=s.staff_user_id JOIN events e ON e.id=s.event_id WHERE $where ORDER BY s.start_at DESC,s.id DESC LIMIT $limit",$params);
+  tbl(['Staff','Event','Start / End (MYT)','Status','Action'],array_map(fn($s)=>[e($s['staff_name']),e($s['event_title']),$admin?e(date('d M Y, H:i',strtotime($s['start_at']))).'<br>'.e(date('d M Y, H:i',strtotime($s['end_at']))):e($s['start_at']).'<br>'.e($s['end_at']),$admin?'<span class="es-account-status es-account-status-'.e($s['status']==='scheduled'?'active':'inactive').'">'.e(tr(ucfirst($s['status']))).'</span>':b($s['status']),$admin?'<a class="btn btn-sm btn-outline-primary" href="'.e(url('schedule',['edit'=>$s['id']])).'">'.e(tr('Edit')).'</a> '.postButton('shift_delete','Cancel','btn btn-sm btn-outline-danger',['id'=>$s['id']]):'—'],$shifts));
+  if($admin){echo '<div class="es-account-table-footer"><span>'.e(tr('Showing')).' '.($total?(($page-1)*25+1):0).'–'.(($page-1)*25+count($shifts)).' / '.$total.'</span><nav class="es-account-pages" aria-label="'.e(tr('Pagination')).'">';
+   foreach(array_unique([1,max(1,$page-1),$page,min($pages,$page+1),$pages]) as $n)echo $n===$page?'<span class="current" aria-current="page">'.$n.'</span>':'<a href="'.e(url('schedule',['task'=>'list','search'=>$search,'status'=>$status,'shift_page'=>$n])).'">'.$n.'</a>';
+   echo '</nav></div></section>';}
  }
  
  if(!isAdmin()||!adminTaskIs('create'))return;

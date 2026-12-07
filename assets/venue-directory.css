@@ -20,3 +20,37 @@
 .ven-editor input[type=checkbox] {min-width: 20px; min-height: 20px;}
 @media(max-width: 700px) {.va-calendar {grid-template-columns: 1fr;}.va-calendar a {flex-direction: row; justify-content: space-between; min-height: 48px;}.va-calendar time {white-space: nowrap;}}
 .va-match-tag {font-size: .8rem; text-decoration: underline;}
+
+/* Venue detail and card UX — scoped to the redesigned venue routes. */
+.ven-redesign{max-width:1480px;--vd-navy:#12334c;--vd-muted:#526477;--vd-line:#e0e5eb;--vd-gold:#f5e8ca}
+.ven-redesign .ven-heading{display:flex;align-items:center;justify-content:space-between;gap:1rem;margin:0 0 1rem;flex-wrap:wrap}
+.ven-redesign .ven-heading h1{margin:0 0 .25rem;font-size:clamp(1.5rem,2.1vw,2.2rem);font-weight:800;line-height:1.2}
+.ven-redesign .ven-heading p,.ven-redesign small{color:var(--vd-muted);margin:0}
+.ven-redesign .ven-filters,.ven-redesign .ven-surface,.ven-redesign .ven-card{background:#fff;border:1px solid var(--vd-line);border-radius:16px;box-shadow:0 4px 14px #132d4410}
+.ven-redesign .ven-filters{padding:1rem;grid-template-columns:minmax(160px,2fr) minmax(100px,1fr) minmax(120px,1fr) auto;align-items:end;gap:.75rem;margin-block:1rem}
+.ven-redesign .ven-filters .ven-actions{grid-column:auto;gap:.4rem;flex-wrap:wrap}
+.ven-redesign .ven-card-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1rem}
+.ven-redesign .ven-card{overflow:hidden;display:flex;flex-direction:column;min-width:0}
+.ven-redesign .ven-image{margin:0;max-width:none;width:100%;overflow:hidden}
+.ven-redesign .ven-card .ven-image img{display:block;aspect-ratio:16/9;object-fit:cover;width:100%;height:auto;max-height:230px}
+.ven-redesign .ven-image figcaption{font-size:.72rem;padding:.35rem .7rem;margin:0;color:var(--vd-muted);background:#f8fafc}
+.ven-redesign .ven-image-placeholder{margin:0;min-height:140px;display:grid;place-items:center;text-align:center;padding:1rem}
+.ven-redesign .ven-card-body{padding:1rem;display:flex;flex-direction:column;gap:.55rem;flex:1}
+.ven-redesign .ven-card-meta{display:flex;align-items:center;justify-content:space-between;gap:.4rem;flex-wrap:wrap}
+.ven-redesign .ven-level,.ven-redesign .ven-state{border-radius:7px;padding:.22rem .6rem;font-size:.78rem;font-weight:700;background:var(--vd-gold);color:#614711}
+.ven-redesign .ven-state-active{background:#e8f3e8;color:#235c34}.ven-redesign .ven-state-inactive,.ven-redesign .ven-state-archived{background:#e9edf2;color:#455467}
+.ven-redesign .ven-card h3{font-size:1.15rem;line-height:1.25;margin:0;font-weight:800;overflow-wrap:anywhere}.ven-redesign .ven-card h3 a{color:var(--vd-navy);text-decoration:none}
+.ven-redesign .ven-card-capacity,.ven-redesign .ven-card-description{margin:0;font-size:.9rem}.ven-redesign .ven-card-description{color:var(--vd-muted)}
+.ven-redesign .ven-card-actions{display:grid;gap:.5rem;margin-top:auto;padding-top:.5rem}.ven-redesign .ven-manage-actions{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap}.ven-redesign .ven-manage-actions form{margin:0}
+.ven-redesign .ven-pagination{justify-content:center}.ven-redesign .ven-help{font-size:.85rem;color:var(--vd-muted);margin-top:.75rem}.ven-redesign .ven-help p{margin:.4rem 0}
+.ven-redesign .ven-back{display:inline-block;margin-bottom:1rem}.ven-redesign .ven-detail-hero{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:1rem;align-items:stretch;margin-bottom:1rem}
+.ven-redesign .ven-detail-hero .ven-image{border-radius:16px;background:#fff;border:1px solid var(--vd-line)}.ven-redesign .ven-detail-hero .ven-image img{display:block;object-fit:contain;max-height:350px;aspect-ratio:16/9;height:auto;background:#eef2f5}
+.ven-redesign .ven-surface{padding:1.15rem;margin-bottom:1rem}.ven-redesign .ven-overview{margin:0}.ven-redesign .ven-big-capacity{font-size:1.15rem;margin:.6rem 0 0;color:var(--vd-navy)}.ven-redesign .ven-big-capacity strong{font-size:2.5rem;line-height:1.2;letter-spacing:-.04em}
+.ven-redesign .ven-surface h3{font-weight:800;font-size:1.3rem;margin:0 0 .5rem}.ven-redesign .ven-facilities{white-space:normal;overflow-wrap:anywhere;margin:0;line-height:1.65}
+.ven-redesign .vd-filter{display:grid;grid-template-columns:1fr 1fr auto;align-items:end;gap:.7rem;margin:1rem 0}.ven-redesign .vd-filter label{display:block;font-weight:700;margin-bottom:.35rem}
+.ven-redesign .vd-calendar-layout{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:1rem}.ven-redesign .vd-calendar-panel,.ven-redesign .vd-result{border:1px solid var(--vd-line);border-radius:12px;padding:.8rem;min-width:0}
+.ven-redesign .vd-month-nav{display:flex;justify-content:space-between;align-items:center;margin-bottom:.65rem}.ven-redesign .vd-calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:.25rem}.ven-redesign .vd-weekday{text-align:center;font-size:.7rem;color:var(--vd-muted);padding:.25rem 0}
+.ven-redesign .vd-day{min-height:54px;display:flex;flex-direction:column;justify-content:center;align-items:center;text-decoration:none;border:1px solid transparent;border-radius:7px;font-weight:700;padding:.25rem .1rem;overflow-wrap:anywhere;text-align:center}.ven-redesign .vd-day small{font-size:.6rem;color:inherit;font-weight:500;line-height:1.1}.ven-redesign .vd-selected{outline:2px solid var(--vd-navy);outline-offset:-2px}.ven-redesign .vd-clear{background:#e8f4eb;color:#20552e}.ven-redesign .vd-booked{background:#fde7e7;color:#9e2222}.ven-redesign .vd-blocked{background:#fff1d6;color:#855600}.ven-redesign .vd-unavailable{background:#edf0f3;color:#46566a}
+.ven-redesign .vd-legend{display:flex;gap:.4rem;flex-wrap:wrap;font-size:.7rem;margin-top:.65rem}.ven-redesign .vd-legend span{padding:.2rem .4rem;border-radius:4px}.ven-redesign .vd-result h4{font-size:1rem;font-weight:800}.ven-redesign .vd-message{padding:.8rem;border-radius:8px;font-weight:700}.ven-redesign .vd-result .btn{width:100%;white-space:normal}
+@media(max-width:1250px){.ven-redesign .ven-filters{grid-template-columns:repeat(3,minmax(0,1fr))}.ven-redesign .ven-filters .ven-actions{grid-column:1/-1}.ven-redesign .ven-card-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:800px){.ven-redesign .ven-card-grid,.ven-redesign .ven-detail-hero,.ven-redesign .vd-calendar-layout{grid-template-columns:1fr}.ven-redesign .vd-filter,.ven-redesign .ven-filters{grid-template-columns:1fr}.ven-redesign .vd-day small{font-size:.58rem}.ven-redesign .vd-day{min-height:52px}}

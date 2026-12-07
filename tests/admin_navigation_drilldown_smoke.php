@@ -17,7 +17,11 @@ function url(string $page,array $params=[]):string{return '?'.http_build_query([
 function mbSafe(string $s,int $n):string{return substr($s,0,$n);}
 function must(bool $ok,string $msg='Invalid'):void{if(!$ok)throw new DomainException($msg);}
 function csrfInput():string{return '<input type="hidden" name="csrf" value="fixture">';}
-define('APP_TZ','Asia/Kuching');
+function postButton(string $action,string $label,string $css='btn btn-primary',array $extra=[]):string{
+ $out='<form class="d-inline" method="post">'.csrfInput().'<input type="hidden" name="action" value="'.e($action).'">';
+ foreach($extra as $key=>$value)$out.='<input type="hidden" name="'.e($key).'" value="'.e($value).'">';
+ return $out.'<button class="'.e($css).'" type="submit">'.e(tr($label)).'</button></form>';
+}
 require_once dirname(__DIR__).'/app/i18n.php';
 require_once dirname(__DIR__).'/app/layout.php';
 require_once dirname(__DIR__).'/shared/Dashboard.php';
@@ -48,3 +52,5 @@ verify(str_contains($queries[0][0],'u.status=?')&&$queries[0][1]===['active'],'A
 verify(str_contains($html,'value="active" selected'),'Active status visibly selected');
 $fixture=null;$html=render('home');verify(!in_array('?page=dashboard',linksInHeader($html),true),'Guest header does not expose dashboard');
 $fixture=['id'=>7,'full_name'=>'Customer','roles'=>['customer']];$_SESSION['login_portal']='customer';$html=render('home');verify(str_contains($html,'id="customerSidebar"')&&!str_contains($html,'id="adminSidebar"'),'Customer navigation preserved');
+$fixture=['id'=>8,'full_name'=>'Organizer','roles'=>['organiser']];$_SESSION['login_portal']='organiser';$html=render('home');
+verify(substr_count($html,'href="?page=rewards"')===1&&str_contains($html,'Promotional campaigns'),'Organizer Rewards navigation appears once under Management');

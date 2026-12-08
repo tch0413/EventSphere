@@ -32,7 +32,8 @@ foreach(['dashboard','events','account','floor'] as $page){
  navAssert(!str_contains($html,'class="dropdown-item" href="?page=floor"'),'Floor directory is absent from account menu on '.$page);
  navAssert(str_contains($html,'data-hover-account-menu'),'Existing hover/click account dropdown retained on '.$page);
  foreach(array_merge($expectedSidebar,$expectedAccount) as $key){
-  navAssert(countNavigationLink($html,$key)===1,'Exactly one navigation link to '.$key.' on '.$page);
+  if($key==='logout')navAssert(substr_count($html,'name="action" value="logout"')===1&&!str_contains($html,'href="?page=logout"'),'Exactly one POST logout action on '.$page);
+  else navAssert(countNavigationLink($html,$key)===1,'Exactly one navigation link to '.$key.' on '.$page);
  }
  navAssert(!str_contains($html,'id="spaceNavigation"'), 'No redundant My space dropdown on '.$page);
  navAssert(!str_contains($html,'class="navbar-toggler"'),'No empty mobile navbar toggle on '.$page);
@@ -51,7 +52,7 @@ navAssert(countNavigationLink($guest,'floor')===1,'Floor directory remains publi
 navAssert(countNavigationLink($guest,'home')===2,'Guest brand and Explore events links retained');
 $fixtureUser=['id'=>1,'full_name'=>'Test Admin','roles'=>['admin']];$_SESSION['login_portal']='admin';$_GET=['page'=>'uam'];
 ob_start();layoutTop('Users');layoutBottom();$admin=(string)ob_get_clean();
-navAssert(str_contains($admin,'id="adminSidebar"') && str_contains($admin,'href="?page=uam&amp;task=list"'),'Admin management navigation moved to the sidebar');
+navAssert(str_contains($admin,'id="adminSidebar"') && str_contains($admin,'href="?page=uam&amp;account_type=staff&amp;task=list"'),'Admin management navigation moved to the sidebar');
 navAssert(countNavigationLink($admin,'floor')===1,'Non-customer floor directory navigation preserved');
 navAssert(substr_count($admin,'href="?page=event_category&amp;task=list"')===1,'Admin sees event categories once');
 navAssert(substr_count($admin,'href="?page=category&amp;task=list"')===1,'Ticket category navigation retained separately');

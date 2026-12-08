@@ -9,7 +9,7 @@ function adminTaskGroups(): array {
  'Ticket operations'=>[['booking','list','Bookings'],['booking','tickets','Issued tickets'],['booking','payments','Payment transactions'],['booking','complimentary','Complimentary tickets'],['category','list','Ticket types'],['checkin','scan','Scan tickets'],['checkin','manual','Manual check-in'],['checkin','history','Admission history']],
  'User account'=>[['uam','list','Staff'],['uam','list','Organizer'],['uam','list','Customer']],
  'Customer care'=>[['support','list','Support cases'],['support','refunds','Refund requests'],['policy','list','Refund policies']],
- 'Rewards & offers'=>[['rewards','loyalty','Loyalty settings'],['rewards','promotions','Promo codes'],['rewards','bundles','Ticket bundles']]
+ 'Rewards & offers'=>[['rewards','loyalty','Loyalty settings'],['rewards','promotions','Promotional campaigns'],['rewards','bundles','Ticket bundles']]
  ];
 }
 /** Account workspace context is presentation-only; existing handlers enforce access. */
@@ -98,7 +98,7 @@ function adminTaskOptions(string $page): array {
  'booking'=>isset($_GET['order_id'])?['detail'=>'Booking details','order_tickets'=>'Order tickets','order_payments'=>'Order payments']:['list'=>'Bookings','tickets'=>'Issued tickets','payments'=>'Payment transactions','complimentary'=>'Complimentary tickets'],
  'support'=>isset($_GET['id'])?['detail'=>'Case conversation','manage'=>'Update case','decision'=>'Refund decision']: (isset($_GET['ticket_id'])?['ticket_refund'=>'Request refund']:['list'=>'Support cases','refunds'=>'Refund requests','create'=>'Create support case']),
  'policy'=>['list'=>'Refund policies','template'=>'Create policy template','publish'=>'Publish policy'],
- 'rewards'=>['loyalty'=>'Loyalty settings','promotions'=>'Promo codes','promo_create'=>'Create promo code','bundles'=>'Ticket bundles','bundle_create'=>'Create bundle'],
+ 'rewards'=>['loyalty'=>'Loyalty settings','promotions'=>'Promotional campaigns','promo_create'=>'Create campaign','promo_edit'=>'Edit campaign','bundles'=>'Ticket bundles','bundle_create'=>'Create bundle'],
  'checkin'=>['scan'=>'Scan tickets','manual'=>'Manual check-in','history'=>'Admission history'],default=>[]};
 }
 function adminTaskCurrent(string $page): string {
@@ -126,7 +126,7 @@ function adminTaskToolbar(string $page): void {
  'venue'=>match($task){'list','create'=>['list','create'],'layouts','layout_form'=>['layouts','layout_form'],default=>['blocks','block_form']},
  'uam'=>in_array($task,['list','create'],true)?['list','create']:[], 'booking'=>isset($_GET['order_id'])?['detail','order_tickets','order_payments']:[],
  'support'=>isset($_GET['id'])?['detail','manage','decision']:(isset($_GET['ticket_id'])?[]:['list','refunds','create']),
- 'rewards'=>match($task){'promotions','promo_create'=>['promotions','promo_create'],'bundles','bundle_create'=>['bundles','bundle_create'],default=>[]},
+ 'rewards'=>match($task){'promotions','promo_create','promo_edit'=>['promotions','promo_create'],'bundles','bundle_create'=>['bundles','bundle_create'],default=>[]},
  'policy'=>['list','template','publish'], 'checkin'=>[],default=>array_keys($options)};
  $params=[];foreach(['id','order_id','event_id'] as $k)if(isset($_GET[$k])&&is_scalar($_GET[$k]))$params[$k]=(string)$_GET[$k];
  if(isset($_GET['id'])||isset($_GET['order_id']))echo '<a class="admin-back" href="'.e(adminTaskLink($page,$page==='events'?'list':'list')).'">← '.e(tr('Back to records')).'</a>';

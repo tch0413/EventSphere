@@ -48,9 +48,9 @@ function bookingAutomaticPromotion(int $eventId,?int $eventCategoryId,int $paidS
  return [$best,$bestDiscount];
 }
 function bookingDiscountCandidates(array $order,array $items,int $userId,string $promoCode=''): array {
- $subtotal=cents($order['subtotal']??'0');$paidSubtotal=0;$paidQuantity=0;$heldQuantities=[];
+ $subtotal=cents($order['subtotal']??'0');$paidSubtotal=0;$paidQuantity=0;
  foreach($items as $item){
-  $quantity=(int)$item['qty'];$category=(int)$item['category_id'];$heldQuantities[$category]=$quantity;
+  $quantity=(int)$item['qty'];
   if(($item['category_type']??'')==='paid'){$paidSubtotal+=cents($item['unit_price'])*$quantity;$paidQuantity+=$quantity;}
  }
  $eventId=(int)($order['event_id']??0);$eventCategoryId=isset($order['event_category_id'])?(int)$order['event_category_id']:null;
@@ -100,10 +100,7 @@ function bookingDiscountCandidates(array $order,array $items,int $userId,string 
   ?"SELECT id,name,price FROM bundle_offers WHERE session_id=? AND active=1 AND discount_percent IS NULL"
   :"SELECT id,name,price FROM bundle_offers WHERE session_id=? AND active=1";
  foreach(all($bundleSql,[(int)$order['session_id']]) as $offer){
-  $components=all('SELECT category_id,qty FROM bundle_components WHERE bundle_id=?',[$offer['id']]);$configured=[];
-  foreach($components as $component)$configured[(int)$component['category_id']]=(int)$component['qty'];
-  ksort($configured);$held=$heldQuantities;ksort($held);
-  if(!$configured||$configured!==$held)continue;
+  if(!bookingFixedBundleMatchesItems((int)$offer['id'],$items))continue;
   $discount=$subtotal-cents($offer['price']);
   $add(['choice'=>'bundle:'.(int)$offer['id'],'source'=>'bundle','ref'=>(int)$offer['id'],'discount'=>$discount,
    'label'=>'Fixed bundle · '.(string)$offer['name'],'confirmation_required'=>false,'manual_code'=>false]);
@@ -128,6 +125,21 @@ function bookingBestDiscount(array $candidates): ?array {
  $best=null;
  foreach($candidates as $candidate)if($candidate['discount']>0&&($best===null||$candidate['discount']>$best['discount']))$best=$candidate;
  return $best;
+}
+function bookingFixedBundleMatchesItems(int $bundleId,array $items): bool {
+ $configured=[];
+ foreach(all('SELECT category_id,qty FROM bundle_components WHERE bundle_id=?',[$bundleId]) as $component)$configured[(int)$component['category_id']]=(int)$component['qty'];
+ $held=[];
+ foreach($items as $item)$held[(int)$item['category_id']]=(int)$item['qty'];
+ ksort($configured);ksort($held);
+ return $configured!==[]&&$configured===$held;
+}
+function bookingFixedBundleDiscountCents(array $bundle,array $items,int $subtotal): int {
+ must((int)($bundle['active']??0)===1&&$subtotal>=0,'Bundle offer is no longer available.');
+ must(bookingFixedBundleMatchesItems((int)$bundle['id'],$items),'Bundle contents changed after reservation. Create a new booking.');
+ $price=cents($bundle['price']??'0');
+ must($price<=$subtotal,'Bundle price cannot exceed regular category subtotal.');
+ return $subtotal-$price;
 }
 function promoByCode(string $code,int $eventId,int $subtotal,?int $userId=null,?int $eventCategoryId=null): array {
  if(function_exists('promotionSchemaReady')&&promotionSchemaReady()){
@@ -352,8 +364,14 @@ function bookingHandle(): void {
    if(strtotime($o['hold_expires_at'])<=time()){
     q("UPDATE booking_orders SET status='expired' WHERE id=?",[$orderId]);return 'Hold expired. Please reserve the tickets again.';
    }
+   $priorSuccess=one("SELECT id FROM payment_transactions WHERE order_id=? AND status='success' FOR UPDATE",[$orderId]);
+   must(!$priorSuccess,'A successful payment is already recorded for this booking.');
    $checkoutItems=all('SELECT * FROM booking_items WHERE order_id=? ORDER BY id',[$orderId]);
    must(hash_equals(bookingCheckoutVersion($o,$checkoutItems),req('checkout_version',64)),'Booking changed. Reopen checkout before paying.');
+   $snapshotSubtotal=cents($o['subtotal']);$snapshotDiscount=cents($o['discount_total']);$snapshotFees=cents($o['fee_total']);
+   must($snapshotDiscount<=$snapshotSubtotal&&cents($o['grand_total'])===$snapshotSubtotal-$snapshotDiscount+$snapshotFees,'Booking price snapshot is inconsistent.');
+   $discountSource=$o['discount_source']??null;$discountRef=(int)($o['discount_ref']??0);
+   must(($discountSource===null&&$discountRef===0&&$snapshotDiscount===0)||($discountSource!==null&&in_array($discountSource,['promo','bundle','points'],true)&&$discountRef>0),'Booking discount selection is inconsistent.');
    must(venueSessionBookingAllowed((int)$o['session_id']),venueBookingMessage());
    $s=sessionBookingInfo((int)$o['session_id']);must($s&&$s['event_status']==='published'&&$s['status']==='scheduled'&&strtotime($s['start_at'])>time(),'Event unavailable.');
    [$method,$provider,$result]=bookingPaymentSelection($_POST,cents($o['grand_total']));
@@ -376,10 +394,15 @@ function bookingHandle(): void {
       must(bundleOfferDiscountCents($bundleOffer,$paidSubtotal)===cents($o['discount_total']),'Bundle offer value changed after reservation. Create a new booking.');
       $bundleOfferId=(int)$bundleOffer['id'];
      }else{
-      $legacy=one('SELECT id FROM bundle_offers WHERE id=? AND session_id=? AND active=1 AND discount_percent IS NULL FOR UPDATE',[$o['discount_ref'],$o['session_id']]);
+      $legacy=one('SELECT * FROM bundle_offers WHERE id=? AND session_id=? AND active=1 AND discount_percent IS NULL FOR UPDATE',[$o['discount_ref'],$o['session_id']]);
       must((bool)$legacy,'Bundle offer is no longer available.');
+      must(bookingFixedBundleDiscountCents($legacy,$items,cents($o['subtotal']))===cents($o['discount_total']),'Bundle price changed after reservation. Create a new booking.');
      }
-    }else{$legacy=one('SELECT id FROM bundle_offers WHERE id=? AND session_id=? AND active=1 FOR UPDATE',[$o['discount_ref'],$o['session_id']]);must((bool)$legacy,'Bundle offer is no longer available.');}
+    }else{
+     $legacy=one('SELECT * FROM bundle_offers WHERE id=? AND session_id=? AND active=1 FOR UPDATE',[$o['discount_ref'],$o['session_id']]);
+     must((bool)$legacy,'Bundle offer is no longer available.');
+     must(bookingFixedBundleDiscountCents($legacy,$items,cents($o['subtotal']))===cents($o['discount_total']),'Bundle price changed after reservation. Create a new booking.');
+    }
    }
    if($o['discount_source']==='points'){
     $redeemed=(int)$o['discount_ref'];$redemptionProgram=one('SELECT * FROM reward_programs WHERE active=1 ORDER BY id LIMIT 1');
@@ -585,6 +608,10 @@ function bookingRefundSettlement(array $case,string $outcome): void {
  must(in_array($outcome,['success','failed'],true),'Invalid refund simulation result.');
  must($case['financial_status']!=='completed','Refund was already completed.');
  $t=one('SELECT * FROM tickets WHERE id=? FOR UPDATE',[$case['ticket_id']]);must((bool)$t&&$t['status']==='refund_pending','Ticket not pending eligible refund.');
+ $attempts=all('SELECT id,status FROM refund_transactions WHERE case_id=? FOR UPDATE',[$case['id']]);
+ foreach($attempts as $attempt)must(($attempt['status']??'')!=='completed','A completed refund is already recorded for this request.');
+ $completedForTicket=one("SELECT id FROM refund_transactions WHERE ticket_id=? AND status='completed' FOR UPDATE",[$t['id']]);
+ must(!$completedForTicket,'A completed refund is already recorded for this ticket.');
  $idempotency='RFD-'.$case['id'].'-'.substr(token(8),0,12);
  q('INSERT INTO refund_transactions(case_id,ticket_id,amount,status,idempotency_key) VALUES(?,?,?,?,?)',[$case['id'],$t['id'],$case['estimate'],$outcome==='success'?'completed':'failed',$idempotency]);
  if($outcome==='failed'){
@@ -601,16 +628,15 @@ function bookingRefundSettlement(array $case,string $outcome): void {
 function bookingRefundRewardEntries(array $order,int $ticketId): void {
  $userId=(int)$order['user_id'];$orderId=(int)$order['id'];
  one('SELECT id FROM users WHERE id=? FOR UPDATE',[$userId]);
- $refunded=all("SELECT t.paid_amount,t.fee_paid,t.discount_amount FROM tickets t JOIN booking_items bi ON bi.id=t.booking_item_id WHERE bi.order_id=? AND t.status='refunded'",[$orderId]);
- $refundedPaid=0;$refundedDiscount=0;
- foreach($refunded as $row){$refundedPaid+=cents($row['paid_amount'])+cents($row['fee_paid']);$refundedDiscount+=cents($row['discount_amount']);}
+ $refunds=all("SELECT rt.amount FROM refund_transactions rt JOIN tickets t ON t.id=rt.ticket_id JOIN booking_items bi ON bi.id=t.booking_item_id WHERE bi.order_id=? AND rt.status='completed' ORDER BY rt.id",[$orderId]);
+ $refundedPaid=0;foreach($refunds as $row)$refundedPaid+=cents($row['amount']);
  $earningRows=all("SELECT id,points_delta FROM reward_ledger WHERE order_id=? AND entry_type='earn' AND points_delta>0",[$orderId]);
  $earned=0;$earningIds=[];foreach($earningRows as $row){$earned+=(int)$row['points_delta'];$earningIds[]=(int)$row['id'];}
  $alreadyReversed=abs((int)scalar("SELECT COALESCE(SUM(points_delta),0) FROM reward_ledger WHERE order_id=? AND entry_type='refund_reversal'",[$orderId]));
  $toReverse=rewardRefundTargetPoints($earned,$refundedPaid,cents($order['grand_total']),$alreadyReversed);
  if($toReverse>0)rewardsRecordDebit($userId,$toReverse,$orderId,'refund_reversal','refund-reversal-'.$ticketId,true,$earningIds);
  $discountTotal=cents($order['discount_total']);
- if(($order['discount_source']??null)!=='points'||$discountTotal<=0||$refundedDiscount<=0)return;
+ if(($order['discount_source']??null)!=='points'||$discountTotal<=0||$refundedPaid<=0)return;
  if(rewardsSchemaReady()){
   $redemptions=all("SELECT id,points_delta,source_ledger_id,expires_at FROM reward_ledger WHERE order_id=? AND entry_type='redeem' AND points_delta<0 ORDER BY id",[$orderId]);
   $alreadyByRedemption=[];
@@ -618,7 +644,7 @@ function bookingRefundRewardEntries(array $order,int $ticketId): void {
    $redemptionId=(int)$redemption['id'];
    $alreadyByRedemption[$redemptionId]=(int)scalar("SELECT COALESCE(SUM(points_delta),0) FROM reward_ledger WHERE reverses_ledger_id=? AND entry_type='redeem_restore'",[$redemptionId]);
   }
-  $allocations=rewardRestorationAllocations($redemptions,$refundedDiscount,$discountTotal,$alreadyByRedemption);
+  $allocations=rewardRestorationAllocations($redemptions,$refundedPaid,cents($order['grand_total']),$alreadyByRedemption);
   foreach($redemptions as $redemption){
    $redemptionId=(int)$redemption['id'];$restore=(int)($allocations[$redemptionId]??0);if($restore<=0)continue;
    rewardsWriteLedgerEntry($userId,$orderId,$restore,'redeem_restore','restore-'.$ticketId.'-'.$redemptionId,$redemption['expires_at']??null,$redemption['source_ledger_id']?(int)$redemption['source_ledger_id']:null,$redemptionId);
@@ -628,6 +654,6 @@ function bookingRefundRewardEntries(array $order,int $ticketId): void {
  $redemptions=all("SELECT points_delta FROM reward_ledger WHERE order_id=? AND entry_type='redeem' AND points_delta<0",[$orderId]);
  $redeemed=0;foreach($redemptions as $redemption)$redeemed+=abs((int)$redemption['points_delta']);
  $already=(int)scalar("SELECT COALESCE(SUM(points_delta),0) FROM reward_ledger WHERE order_id=? AND entry_type='redeem_restore'",[$orderId]);
- $restore=rewardRestoreTargetPoints($redeemed,$refundedDiscount,$discountTotal,$already);
+ $restore=rewardRestoreTargetPoints($redeemed,$refundedPaid,cents($order['grand_total']),$already);
  if($restore>0)rewardsWriteLedgerEntry($userId,$orderId,$restore,'redeem_restore','restore-'.$ticketId);
 }

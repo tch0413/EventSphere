@@ -121,18 +121,18 @@ function rewardRefundTargetPoints(int $earnedPoints,int $refundedPaidCents,int $
  return max(0,$target-max(0,$alreadyReversed));
 }
 
-function rewardRestoreTargetPoints(int $redeemedPoints,int $refundedDiscountCents,int $totalDiscountCents,int $alreadyRestored=0): int {
- if($redeemedPoints<=0||$refundedDiscountCents<=0||$totalDiscountCents<=0)return 0;
- $target=min($redeemedPoints,(int)round($redeemedPoints*min($refundedDiscountCents,$totalDiscountCents)/$totalDiscountCents,0,PHP_ROUND_HALF_UP));
+function rewardRestoreTargetPoints(int $redeemedPoints,int $refundedPaidCents,int $totalPaidCents,int $alreadyRestored=0): int {
+ if($redeemedPoints<=0||$refundedPaidCents<=0||$totalPaidCents<=0)return 0;
+ $target=min($redeemedPoints,(int)round($redeemedPoints*min($refundedPaidCents,$totalPaidCents)/$totalPaidCents,0,PHP_ROUND_HALF_UP));
  return max(0,$target-max(0,$alreadyRestored));
 }
 
-function rewardRestorationAllocations(array $redemptions,int $refundedDiscountCents,int $totalDiscountCents,array $alreadyByRedemption=[]): array {
+function rewardRestorationAllocations(array $redemptions,int $refundedPaidCents,int $totalPaidCents,array $alreadyByRedemption=[]): array {
  $redeemed=0;$alreadyTotal=0;
  foreach($redemptions as $redemption){
   $id=(int)$redemption['id'];$redeemed+=abs((int)$redemption['points_delta']);$alreadyTotal+=max(0,(int)($alreadyByRedemption[$id]??0));
  }
- $remaining=rewardRestoreTargetPoints($redeemed,$refundedDiscountCents,$totalDiscountCents,$alreadyTotal);
+ $remaining=rewardRestoreTargetPoints($redeemed,$refundedPaidCents,$totalPaidCents,$alreadyTotal);
  $allocations=[];
  foreach($redemptions as $redemption){
   $id=(int)$redemption['id'];$available=max(0,abs((int)$redemption['points_delta'])-max(0,(int)($alreadyByRedemption[$id]??0)));

@@ -3,6 +3,7 @@ declare(strict_types=1);
 if(PHP_SAPI!=='cli')exit('CLI only');
 define('APP_TZ','Asia/Kuching');
 date_default_timezone_set(APP_TZ);
+$bundleComponents=[];
 function must(bool $ok,string $message='Invalid'):void{if(!$ok)throw new DomainException($message);}
 function cents(mixed $value):int{
  $value=trim((string)$value);if(!preg_match('/^\d{1,9}(\.\d{1,2})?$/D',$value))throw new DomainException('Invalid amount.');
@@ -29,6 +30,7 @@ function one(string $sql,array $params=[]):?array{
  return null;
 }
 function all(string $sql,array $params=[]):array{
+ if(strpos($sql,'FROM bundle_components WHERE bundle_id=?')!==false)return $GLOBALS['bundleComponents'];
  if(strpos($sql,'FROM promotions WHERE active=1 AND application_mode=\'automatic\'')!==false){
   return [
    ['id'=>1,'label'=>'Seasonal','active'=>1,'campaign_category'=>'seasonal','application_mode'=>'automatic','type'=>'percentage','value'=>6,'minimum_spend'=>'0.00','maximum_discount'=>null,'max_uses'=>20,'per_user_limit'=>null,'starts_at'=>fixtureDate(-3600),'ends_at'=>fixtureDate(3600),'event_id'=>null,'event_category_id'=>null],
@@ -61,3 +63,10 @@ verify($bundle['discount']===800,'Eligible bundle savings are calculated for the
 $withCreator=bookingDiscountCandidates($order,$items,42,'CREATOR42');
 $creator=array_values(array_filter($withCreator,fn(array $candidate):bool=>$candidate['ref']===4))[0];
 verify(count($withCreator)===5&&$creator['manual_code']&&$creator['discount']===400,'Entered creator code is compared with automatic discounts and caps');
+
+$bundleComponents=[['category_id'=>11,'qty'=>1],['category_id'=>12,'qty'=>1]];
+$fixedBundle=['id'=>9,'active'=>1,'price'=>'90.00'];
+verify(bookingFixedBundleMatchesItems(9,$items),'Fixed bundle eligibility matches the reserved category quantities');
+verify(bookingFixedBundleDiscountCents($fixedBundle,$items,10000)===1000,'Fixed bundle price produces one snapshotted discount');
+$bundleComponents[1]['qty']=2;
+verify(!bookingFixedBundleMatchesItems(9,$items),'Changed fixed bundle components invalidate payment eligibility');

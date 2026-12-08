@@ -297,17 +297,17 @@ function promotionForm(?array $promotion,array $u): void {
   :all('SELECT e.id,e.title FROM events e JOIN event_organisers eo ON eo.event_id=e.id WHERE eo.user_id=? ORDER BY e.title',[$u['id']]);
  $eventOptions=['0'=>'Any event'];foreach($events as $event)$eventOptions[(string)$event['id']]=$event['title'];
  $categories=all('SELECT id,name FROM event_categories WHERE active=1 ORDER BY name');
- $categoryOptions=['0'=>'Any event category'];foreach($categories as $category)$categoryOptions[(string)$category['id']]=$category['name'];
+ $eventCategoryOptions=['0'=>'Any event category'];foreach($categories as $category)$eventCategoryOptions[(string)$category['id']]=$category['name'];
  $task=$promotion?'promo_update':'promo_create';$values=$promotion??[];
  panel($promotion?'Edit campaign':'Create campaign');
  startForm($task,$promotion?['id'=>$promotion['id']]:[]);
  field('label','Campaign name','text',$values['label']??'','maxlength="100" required list="promotion-name-templates" data-promo-name');
  echo '<datalist id="promotion-name-templates"><option value="New Year"><option value="Chinese New Year"><option value="Valentine’s Day"><option value="Hari Raya"><option value="Kaamatan Festival"><option value="Merdeka"><option value="Malaysia Day"><option value="9.9 Sale"><option value="10.10 Sale"><option value="11.11 Sale"><option value="12.12 Sale"><option value="Christmas"><option value="Year-End Sale"><option value="Anniversary"><option value="Weekend Special"><option value="First Booking Offer"><option value="Content Creator Promotion"></datalist>';
  area('description','Description',(string)($values['description']??''));
- $categoryOptions=promotionCategoryOptions();
- if(!earlyBirdSchemaReady())unset($categoryOptions['early_bird']);
- choices('campaign_category','Promotion category',$categoryOptions,$values['campaign_category']??'other');
- if(!earlyBirdSchemaReady())echo '<p class="form-text">Early Bird offers are unavailable until the Early Bird schema proposal is approved.</p>';
+ $campaignCategoryOptions=promotionCategoryOptions();
+ if(!earlyBirdSchemaReady())unset($campaignCategoryOptions['early_bird']);
+ choices('campaign_category','Promotion category',$campaignCategoryOptions,$values['campaign_category']??'other');
+ if(!earlyBirdSchemaReady())echo '<p class="form-text">'.e(tr('Early Bird offers are unavailable pending approval of the Early Bird schema proposal.')).'</p>';
  $isCreator=($values['campaign_category']??'')==='creator';
  echo '<fieldset class="mb-3" data-creator-fields'.($isCreator?'':' hidden').'><legend class="form-label">Creator details</legend>';
  field('creator_name','Creator name','text',$values['creator_name']??'','maxlength="120" autocomplete="off"');
@@ -331,9 +331,9 @@ function promotionForm(?array $promotion,array $u): void {
  field('booking_deadline','Book by (MYT)','datetime-local',datetimeInput($values['booking_deadline']??null),($isEarlyBird?'required ':'').'data-early-bird-deadline');
  echo '<p class="form-text">Eligible bookings must be made before this deadline, which must fall within the campaign validity period.</p></fieldset>';
  choices('event_id','Applicable event',$eventOptions,(string)($values['event_id']??'0'));
- choices('event_category_id','Applicable event category',$categoryOptions,(string)($values['event_category_id']??'0'));
+ choices('event_category_id','Applicable event category',$eventCategoryOptions,(string)($values['event_category_id']??'0'));
  choices('application_mode','Application',['manual'=>'Manual code entry','automatic'=>'Automatic (best eligible campaign)'],$values['application_mode']??'manual');
- echo '<aside class="promotion-preview mt-3 mb-3" aria-live="polite"><span class="promotion-preview-kicker">CAMPAIGN PREVIEW</span><strong data-promotion-preview-name>'.e($values['label']??'Campaign name').'</strong><span data-promotion-preview-discount>'.e(($values['type']??'percentage')==='fixed'?'RM '.($values['value']??'3'):(string)($values['value']??'3').'%').' discount</span><small>'.e($values['description']??'Your campaign description will appear here.').'</small></aside>';
+ echo '<aside class="promotion-preview mt-3 mb-3" aria-live="polite"><span class="promotion-preview-kicker">'.e(tr('Campaign preview')).'</span><strong data-promotion-preview-name data-placeholder="'.e(tr('Campaign name')).'">'.e($values['label']??tr('Campaign name')).'</strong><span data-promotion-preview-discount data-discount-label="'.e(tr('discount')).'">'.e(($values['type']??'percentage')==='fixed'?'RM '.($values['value']??'3'):(string)($values['value']??'3').'%').' '.e(tr('discount')).'</span><small data-promotion-preview-description data-placeholder="'.e(tr('Your campaign description will appear here.')).'">'.e($values['description']??tr('Your campaign description will appear here.')).'</small></aside>';
  $script=dirname(__DIR__).'/assets/promotion-campaigns.js';echo '<script src="assets/promotion-campaigns.js?v='.e((string)filemtime($script)).'" defer></script>';
  endForm($promotion?'Save campaign':'Create campaign');
  echo '<a class="btn btn-outline-secondary mt-2" href="'.e(url('rewards',['task'=>'promotions'])).'">Cancel</a>';
@@ -345,8 +345,8 @@ function promotionLegacyView(array $u,array $filters): void {
  $where=$admin?'':' WHERE p.event_id IN (SELECT event_id FROM event_organisers WHERE user_id=?)';
  $params=$admin?[]:[$u['id']];
  $rows=all("SELECT p.*,e.title event_title,(SELECT COUNT(*) FROM promo_redemptions pr WHERE pr.promotion_id=p.id) used FROM promotions p LEFT JOIN events e ON e.id=p.event_id$where ORDER BY p.id DESC",$params);
- echo '<div class="alert alert-info" role="status">Campaign fields need a database update before new campaigns can be created. Existing promo records remain available.</div>';
- promotionFilterForm($filters);
+ echo '<div class="alert alert-info" role="status"><strong>'.e(tr('Limited campaign management')).'</strong> '.e(tr('Enhanced campaign details and creation are unavailable pending approval of the promotion schema proposal. Existing promo records remain available.')).'</div>';
+ promotionFilterForm($filters,false);
  $rows=array_values(array_filter($rows,fn($p)=>promotionFilterMatches($p,$filters)));
  panel('Existing promo codes');
  tbl(['Campaign','Event','Discount','Redemptions','Validity','Status','Action'],array_map(function($p)use($u){
@@ -365,14 +365,19 @@ function promotionFilterMatches(array $promotion,array $filters): bool {
  return true;
 }
 
-function promotionFilterForm(array $filters): void {
+function promotionFilterForm(array $filters,bool $categoryFilter=true): void {
  echo '<form method="get" class="promotion-filters row g-2 align-items-end mb-3"><input type="hidden" name="page" value="rewards"><input type="hidden" name="task" value="promotions">';
- echo '<div class="col-md-5"><label class="form-label" for="promotion-search">Search campaigns</label><input id="promotion-search" class="form-control" type="search" name="search" maxlength="100" value="'.e($filters['search']).'" placeholder="Name, description, event or category"></div>';
- echo '<div class="col-md-3"><label class="form-label" for="promotion-status">Status</label><select class="form-select" name="status" id="promotion-status">';
- foreach([''=>'All statuses','scheduled'=>'Scheduled','active'=>'Active','expired'=>'Expired','deactivated'=>'Deactivated'] as $value=>$label)echo '<option value="'.e($value).'"'.($filters['status']===$value?' selected':'').'>'.e($label).'</option>';
- echo '</select></div><div class="col-md-2"><label class="form-label" for="promotion-category-filter">Category</label><select class="form-select" name="campaign_category" id="promotion-category-filter"><option value="">All categories</option>';
- foreach(promotionCategoryOptions() as $value=>$label)echo '<option value="'.e($value).'"'.($filters['category']===$value?' selected':'').'>'.e($label).'</option>';
- echo '</select></div><div class="col-md-2 d-flex gap-2"><button class="btn btn-primary">Filter</button><a class="btn btn-outline-secondary" href="'.e(url('rewards',['task'=>'promotions'])).'">Clear</a></div></form>';
+ echo '<div class="'.($categoryFilter?'col-md-5':'col-md-7').'"><label class="form-label" for="promotion-search">'.e(tr('Search campaigns')).'</label><input id="promotion-search" class="form-control" type="search" name="search" maxlength="100" value="'.e($filters['search']).'" placeholder="'.e(tr('Name, description, event or category')).'"></div>';
+ echo '<div class="col-md-'.($categoryFilter?'3':'3').'"><label class="form-label" for="promotion-status">'.e(tr('Status')).'</label><select class="form-select" name="status" id="promotion-status">';
+ foreach([''=>'All statuses','scheduled'=>'Scheduled','active'=>'Active','expired'=>'Expired','deactivated'=>'Deactivated'] as $value=>$label)echo '<option value="'.e($value).'"'.($filters['status']===$value?' selected':'').'>'.e(tr($label)).'</option>';
+ echo '</select></div>';
+ if($categoryFilter){
+  echo '<div class="col-md-2"><label class="form-label" for="promotion-category-filter">'.e(tr('Category')).'</label><select class="form-select" name="campaign_category" id="promotion-category-filter"><option value="">'.e(tr('All categories')).'</option>';
+  $categories=promotionCategoryOptions();if(!earlyBirdSchemaReady())unset($categories['early_bird']);
+  foreach($categories as $value=>$label)echo '<option value="'.e($value).'"'.($filters['category']===$value?' selected':'').'>'.e(tr($label)).'</option>';
+  echo '</select></div>';
+ }
+ echo '<div class="col-md-2 d-flex gap-2"><button class="btn btn-primary">'.e(tr('Filter')).'</button><a class="btn btn-outline-secondary" href="'.e(url('rewards',['task'=>'promotions'])).'">'.e(tr('Clear')).'</a></div></form>';
 }
 
 function promotionCampaignList(array $u): void {
@@ -383,22 +388,34 @@ function promotionCampaignList(array $u): void {
  $rows=all("SELECT p.*,e.title event_title,ec.name event_category_name,(SELECT COUNT(*) FROM promo_redemptions pr WHERE pr.promotion_id=p.id) used,(SELECT COALESCE(SUM(bo.discount_total),0) FROM promo_redemptions pr JOIN booking_orders bo ON bo.id=pr.order_id WHERE pr.promotion_id=p.id AND bo.status='paid') redeemed_discount FROM promotions p LEFT JOIN events e ON e.id=p.event_id LEFT JOIN event_categories ec ON ec.id=p.event_category_id$where ORDER BY p.id DESC",$params);
  $rows=array_values(array_filter($rows,fn($p)=>promotionFilterMatches($p,$filters)));
  promotionFilterForm($filters);
- echo '<div class="d-flex justify-content-between align-items-center gap-2 flex-wrap mb-3"><p class="text-muted mb-0">'.count($rows).' campaign'.(count($rows)===1?'':'s').' · codes are stored as secure hashes.</p><a class="btn btn-primary" href="'.e(url('rewards',['task'=>'promo_create'])).'">Create campaign</a></div>';
+ echo '<div class="d-flex justify-content-between align-items-center gap-2 flex-wrap mb-3"><p class="text-muted mb-0">'.e((string)count($rows)).' '.e(tr(count($rows)===1?'campaign found':'campaigns found')).' · '.e(tr('Codes are stored securely and cannot be viewed.')).'</p><a class="btn btn-primary" href="'.e(url('rewards',['task'=>'promo_create'])).'">'.e(tr('Create campaign')).'</a></div>';
  panel('Promotional campaigns');
- tbl(['Campaign','Scope','Offer','Redemptions','Validity','Status','Actions'],array_map(function($p)use($u){
-  $status=promotionStatus($p);$class=['active'=>'success','scheduled'=>'warning','expired'=>'secondary','deactivated'=>'secondary'][$status];
-  $scope=($p['event_title']??null)?e($p['event_title']):'Any event';
-  if(!empty($p['event_category_name']))$scope.='<div class="small text-muted">'.e($p['event_category_name']).'</div>';
-  $discount=$p['type']==='percentage'?e($p['value']).'%':money($p['value']);
-  $limits='Min '.money($p['minimum_spend']).($p['maximum_discount']!==null?' · Cap '.money($p['maximum_discount']):'');
-  $actions='<a class="btn btn-sm btn-outline-primary" href="'.e(url('rewards',['task'=>'promo_edit','id'=>$p['id']])).'">Edit</a>';
-  if((int)$p['active']&&promotionCanManage($p,$u))$actions.=' '.postButton('promo_disable','Deactivate','btn btn-sm btn-outline-danger',['id'=>$p['id']]);
-  $categoryLabel=promotionCategoryOptions()[$p['campaign_category']]??$p['campaign_category'];
-  $creator=$p['campaign_category']==='creator'?'<div class="small text-muted">'.e($p['creator_name']??'').(!empty($p['creator_platform'])?' · '.e(promotionSocialPlatformOptions()[$p['creator_platform']]??''):'').'</div>':'';
-  $validity=e($p['starts_at']).'<div class="small text-muted">to '.e($p['ends_at']).' MYT</div>';
-  if($p['campaign_category']==='early_bird'&&!empty($p['booking_deadline']))$validity.='<div class="small text-muted">Book by '.e($p['booking_deadline']).' MYT</div>';
-  return ['<strong>'.e($p['label']).'</strong><div class="small text-muted">'.e($categoryLabel).' · '.e($p['application_mode']).'</div>'.$creator, $scope, $discount.'<div class="small text-muted">'.$limits.'</div>',e($p['used']).'/'.e($p['max_uses']).'<div class="small text-muted">'.money($p['redeemed_discount']).' discount redeemed</div>'.($p['per_user_limit']!==null?'<div class="small text-muted">'.e($p['per_user_limit']).' per customer</div>':''),$validity,b(ucfirst($status),$class),$actions];
- },$rows));endPanel();
+ if(!$rows)echo '<div class="alert alert-light border mb-0" role="status">'.e(tr('No campaigns match these filters.')).'</div>';
+ else{
+  echo '<div class="row g-3 promotion-campaign-grid">';
+  foreach($rows as $p){
+   $status=promotionStatus($p);$class=['active'=>'success','scheduled'=>'warning','expired'=>'secondary','deactivated'=>'secondary'][$status];
+   $categoryLabel=promotionCategoryOptions()[$p['campaign_category']??'']??(string)($p['campaign_category']??'Promotion');
+   $discount=$p['type']==='percentage'?e($p['value']).'%':money($p['value']);
+   $actions='<a class="btn btn-sm btn-outline-primary" href="'.e(url('rewards',['task'=>'promo_edit','id'=>$p['id']])).'">'.e(tr('Edit')).'</a>';
+   if((int)$p['active']&&promotionCanManage($p,$u))$actions.=' '.postButton('promo_disable','Deactivate','btn btn-sm btn-outline-danger',['id'=>$p['id']]);
+   $scope=($p['event_title']??null)?e($p['event_title']):e(tr('Any event'));
+   if(!empty($p['event_category_name']))$scope.=' · '.e($p['event_category_name']);
+   $validity='<time datetime="'.e(date('c',strtotime($p['starts_at']))).'">'.e($p['starts_at']).'</time><span>'.e(tr('to')).'</span><time datetime="'.e(date('c',strtotime($p['ends_at']))).'">'.e($p['ends_at']).' '.e(tr('MYT')).'</time>';
+   if(($p['campaign_category']??'')==='early_bird'&&!empty($p['booking_deadline']))$validity.='<div class="small text-muted">'.e(tr('Book by')).' '.e($p['booking_deadline']).' '.e(tr('MYT')).'</div>';
+   echo '<div class="col-12 col-xl-6"><article class="card promotion-campaign-card h-100"><div class="card-body">';
+   echo '<div class="promotion-card-heading"><div><h3 class="h5">'.e($p['label']).'</h3><div class="promotion-card-meta">'.e(tr($categoryLabel)).' · '.e(tr(ucfirst((string)$p['application_mode']))).'</div></div>'.b(ucfirst($status),$class).'</div>';
+   if(($p['campaign_category']??'')==='creator')echo '<p class="promotion-card-creator">'.e(tr('Creator')).': '.e($p['creator_name']??'').(!empty($p['creator_platform'])?' · '.e(tr(promotionSocialPlatformOptions()[$p['creator_platform']]??'')):'').'</p>';
+   echo '<div class="promotion-card-offer"><strong>'.e($discount).'</strong><span>'.e(tr('discount')).'</span></div>';
+   echo '<dl class="promotion-card-details"><div><dt>'.e(tr('Eligible event')).'</dt><dd>'.$scope.'</dd></div><div><dt>'.e(tr('Minimum eligible spend')).'</dt><dd>'.money($p['minimum_spend']).'</dd></div>';
+   if($p['maximum_discount']!==null)echo '<div><dt>'.e(tr('Maximum savings')).'</dt><dd>'.money($p['maximum_discount']).'</dd></div>';
+   echo '<div><dt>'.e(tr('Validity (MYT)')).'</dt><dd>'.$validity.'</dd></div><div><dt>'.e(tr('Redemptions')).'</dt><dd>'.e($p['used']).' / '.e($p['max_uses']).'</dd></div>';
+   if($p['per_user_limit']!==null)echo '<div><dt>'.e(tr('Per-customer limit')).'</dt><dd>'.e($p['per_user_limit']).'</dd></div>';
+   echo '<div><dt>'.e(tr('Savings redeemed')).'</dt><dd>'.money($p['redeemed_discount']).'</dd></div></dl><div class="promotion-card-actions">'.$actions.'</div></div></article></div>';
+  }
+  echo '</div>';
+ }
+ endPanel();
 }
 
 function bundleOfferEventOptions(array $u): array {
@@ -433,12 +450,23 @@ function bundleOfferList(array $u): void {
  $params=$admin?[]:[$u['id']];
  $rows=all("SELECT b.*,e.title event_title,(SELECT COUNT(*) FROM bundle_redemptions r WHERE r.bundle_offer_id=b.id) used FROM bundle_offers b LEFT JOIN events e ON e.id=b.event_id WHERE b.discount_percent IS NOT NULL".($admin?'':' AND b.event_id IN (SELECT event_id FROM event_organisers WHERE user_id=?)')." ORDER BY b.id DESC",$params);
  if(!$admin)$rows=array_values(array_filter($rows,fn(array $offer):bool=>bundleOfferCanManage($offer,$u)));
- echo '<p><a class="btn btn-primary" href="'.e(url('rewards',['task'=>'bundle_create'])).'">Create percentage bundle offer</a></p>';
- tbl(['Offer','Eligible event','Discount','Minimum paid tickets','Redemptions','Validity','Status','Action'],array_map(static function(array $offer)use($u):array{
-  $status=!(int)$offer['active']?'Deactivated':((strtotime($offer['starts_at'])>time())?'Scheduled':((strtotime($offer['ends_at'])<=time()||(int)$offer['used']>=(int)$offer['max_uses'])?'Expired or exhausted':'Active'));
-  $actions=(int)$offer['active']&&bundleOfferCanManage($offer,$u)?postButton('bundle_offer_disable','Deactivate','btn btn-sm btn-outline-danger',['id'=>$offer['id']]):'';
-  return [e($offer['name']),e($offer['event_title']??'Any eligible event'),e($offer['discount_percent']).'%',e($offer['minimum_quantity']),e($offer['used']).'/'.e($offer['max_uses']),e($offer['starts_at']).' – '.e($offer['ends_at']),e($status),$actions];
- },$rows));endPanel();
+ echo '<div class="d-flex justify-content-between align-items-center gap-2 flex-wrap mb-3"><p class="text-muted mb-0">'.e((string)count($rows)).' '.e(tr(count($rows)===1?'bundle offer found':'bundle offers found')).'</p><a class="btn btn-primary" href="'.e(url('rewards',['task'=>'bundle_create'])).'">'.e(tr('Create percentage bundle offer')).'</a></div>';
+ if(!$rows)echo '<div class="alert alert-light border mb-0" role="status">'.e(tr('No percentage bundle offers are available for this scope.')).'</div>';
+ else{
+  echo '<div class="row g-3 bundle-offer-grid">';
+  foreach($rows as $offer){
+   $status=!(int)$offer['active']?'deactivated':((strtotime($offer['starts_at'])>time())?'scheduled':((strtotime($offer['ends_at'])<=time())?'expired':((int)$offer['used']>=(int)$offer['max_uses']?'exhausted':'active')));
+   $class=['active'=>'success','scheduled'=>'warning','expired'=>'secondary','exhausted'=>'danger','deactivated'=>'secondary'][$status];
+   $actions=(int)$offer['active']&&bundleOfferCanManage($offer,$u)?postButton('bundle_offer_disable','Deactivate','btn btn-sm btn-outline-danger',['id'=>$offer['id']]):'';
+   echo '<div class="col-12 col-xl-6"><article class="card bundle-offer-card h-100"><div class="card-body">';
+   echo '<div class="promotion-card-heading"><div><h3 class="h5">'.e($offer['name']).'</h3><div class="promotion-card-meta">'.e($offer['event_title']??tr('Any eligible event')).'</div></div>'.b(ucfirst($status),$class).'</div>';
+   echo '<div class="promotion-card-offer"><strong>'.e($offer['discount_percent']).'%</strong><span>'.e(tr('off')).'</span></div>';
+   echo '<dl class="promotion-card-details"><div><dt>'.e(tr('Minimum paid tickets')).'</dt><dd>'.e($offer['minimum_quantity']).'</dd></div><div><dt>'.e(tr('Redemptions')).'</dt><dd>'.e($offer['used']).' / '.e($offer['max_uses']).'</dd></div><div><dt>'.e(tr('Validity (MYT)')).'</dt><dd>'.e($offer['starts_at']).'<span>'.e(tr('to')).'</span>'.e($offer['ends_at']).' '.e(tr('MYT')).'</dd></div></dl>';
+   echo '<div class="promotion-card-actions">'.$actions.'</div></div></article></div>';
+  }
+  echo '</div>';
+ }
+ endPanel();
 }
 
 function rewardsView(): void {

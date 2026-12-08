@@ -35,6 +35,7 @@ function field(string $name,string $label,string $type='text',mixed $value='',st
 function startForm(string $action,array $extra=[]):void{echo '<form><input type="hidden" name="action" value="'.e($action).'">';}
 function endForm(string $label):void{echo '<button>'.e($label).'</button></form>';}
 function datetimeInput(?string $value):string{return $value??'2026-01-15T10:00';}
+function b(string $text,string $class='secondary'):string{return '<span class="badge text-bg-'.e($class).'">'.e(tr($text)).'</span>';}
 require_once dirname(__DIR__).'/features/Rewards.php';
 function verify(bool $ok,string $message):void{if(!$ok)throw new RuntimeException('FAIL '.$message);echo "PASS $message\n";}
 
@@ -49,3 +50,6 @@ verify(str_contains($organizerForm,'name="action" value="bundle_offer_create"')&
 $admin=['id'=>1,'roles'=>['admin']];
 ob_start();bundleOfferForm($admin);$adminForm=(string)ob_get_clean();
 verify(str_contains($adminForm,'Any eligible event')&&str_contains($adminForm,'name="action" value="bundle_offer_create"'),'Admin can create global or event-scoped percentage offers');
+$queries=[];ob_start();bundleOfferList($admin);$adminList=(string)ob_get_clean();
+verify(str_contains($adminList,'bundle-offer-grid')&&str_contains($adminList,'Assigned event bundle'),'Bundle management renders responsive offer cards');
+verify(str_contains($adminList,'8.00%')&&str_contains($adminList,'2 / 20')&&str_contains($adminList,'Minimum paid tickets'),'Bundle cards show savings, redemption usage and eligibility threshold');

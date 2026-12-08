@@ -62,5 +62,7 @@ check(str_contains($filtered,'booking_search')&&str_contains($filtered,'booking_
 $_GET=[];
 ob_start();customerPortalView('customer_rewards');$rewards=ob_get_clean();
 check(str_contains($rewards,'55'),'Rewards balance and ledger render');
+check(str_contains($rewards,'10% of eligible ticket subtotal')&&str_contains($rewards,'loyalty schema proposal'),'Rewards balance explains redemption limits and pending expiry support');
+check(str_contains($rewards,'customer-points-change is-positive')&&str_contains($rewards,'+55'),'Points activity distinguishes positive earned points');
 $testUser['roles']=['staff'];
 try{customerPortalView('customer_bookings');check(false,'Staff must not view customer portal');}catch(DomainException){check(true,'Role checks block non-customer portal access');}

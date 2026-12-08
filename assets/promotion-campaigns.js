@@ -20,7 +20,7 @@
     const endInput = form.querySelector('[name="ends_at"]');
     const previewName = form.querySelector('[data-promotion-preview-name]');
     const previewDiscount = form.querySelector('[data-promotion-preview-discount]');
-    const previewDescription = form.querySelector('.promotion-preview small');
+    const previewDescription = form.querySelector('[data-promotion-preview-description]');
     const sync = () => {
       const creator = category.value === 'creator';
       const earlyBird = category.value === 'early_bird';
@@ -39,11 +39,11 @@
         ? creator ? '5' : '10'
         : '99999999.99';
       value.step = percent ? '0.01' : '0.01';
-      if (previewName) previewName.textContent = name.value.trim() || 'Campaign name';
+      if (previewName) previewName.textContent = name.value.trim() || previewName.dataset.placeholder || 'Campaign name';
       if (previewDiscount) previewDiscount.textContent = percent
-        ? `${value.value || '0'}% discount`
-        : `RM ${Number(value.value || 0).toFixed(2)} discount`;
-      if (previewDescription) previewDescription.textContent = description.value.trim() || 'Your campaign description will appear here.';
+        ? `${value.value || '0'}% ${previewDiscount.dataset.discountLabel || 'discount'}`
+        : `RM ${Number(value.value || 0).toFixed(2)} ${previewDiscount.dataset.discountLabel || 'discount'}`;
+      if (previewDescription) previewDescription.textContent = description.value.trim() || previewDescription.dataset.placeholder || 'Your campaign description will appear here.';
     };
     [type, category, value, name, description].forEach((input) => input.addEventListener('input', sync));
     [type, category].forEach((input) => input.addEventListener('change', sync));

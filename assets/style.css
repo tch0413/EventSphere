@@ -419,3 +419,35 @@ a{color:#254d6d}a:hover{color:#142f4c}button,a,input,select,textarea{touch-actio
 .promotion-preview small{color:#647188}
 .promotion-filters{padding:14px;border:1px solid var(--line);border-radius:13px;background:#fff}
 @media(max-width:575px){.promotion-preview{padding:16px}.promotion-filters .btn{flex:1}}
+.promotion-campaign-grid,.bundle-offer-grid{align-items:stretch}
+.promotion-campaign-card .card-body,.bundle-offer-card .card-body{display:flex;flex-direction:column;gap:14px;padding:20px}
+.promotion-card-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.promotion-card-heading h3{margin:0;color:#17283d;font-weight:800;overflow-wrap:anywhere}
+.promotion-card-meta,.promotion-card-creator{font-size:.77rem;color:#6b7b8e}
+.promotion-card-creator{margin:-7px 0 0}
+.promotion-card-offer{display:flex;align-items:baseline;gap:7px;padding:12px 14px;border-radius:11px;background:#f7f4ed;color:#5a4729}
+.promotion-card-offer strong{font-family:Manrope,sans-serif;font-size:1.55rem;line-height:1.2;font-weight:800;letter-spacing:-.04em}
+.promotion-card-offer span{font-size:.78rem;font-weight:700}
+.promotion-card-details{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 18px;margin:0}
+.promotion-card-details>div{min-width:0}
+.promotion-card-details dt{font-size:.66rem;font-weight:800;letter-spacing:.045em;text-transform:uppercase;color:#77869a}
+.promotion-card-details dd{margin:3px 0 0;font-size:.81rem;color:#30445b;overflow-wrap:anywhere}
+.promotion-card-details dd span{padding:0 4px;color:#8591a0}
+.promotion-card-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:auto;padding-top:12px;border-top:1px solid #edf0f3}
+.checkout-bundle-offers{padding:15px 17px;border:1px solid #dfe7ed;border-radius:13px;background:#fff}
+.checkout-bundle-offers h3{font-weight:800;color:#213951}
+.checkout-bundle-offers>p{margin-bottom:10px}
+.checkout-bundle-list{display:grid;gap:9px;padding-left:18px}
+.checkout-bundle-list li{padding-left:2px;color:#344a60}
+.checkout-bundle-list li strong,.checkout-bundle-list li span,.checkout-bundle-list li small{display:block}
+.checkout-bundle-list li span{font-size:.79rem;color:#53687d}
+.checkout-bundle-list li small{font-size:.7rem;color:#78879a}
+.checkout-discount-current{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:13px 15px;border:1px solid #dce5eb;border-radius:12px;background:#f8fafb}
+.checkout-discount-current div{display:grid;gap:2px;min-width:0}
+.checkout-discount-current div span{font-size:.69rem;color:#728196;font-weight:700;text-transform:uppercase;letter-spacing:.04em}
+.checkout-discount-current div strong{color:#263d54;overflow-wrap:anywhere}
+.checkout-discount-current .checkout-discount-amount{color:#28684f;white-space:nowrap;font-variant-numeric:tabular-nums}
+.customer-points-banner p{max-width:620px;margin:8px 0 0;color:#d4dfeb;font-size:.82rem;line-height:1.55}
+.customer-points-change{font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
+.customer-points-change.is-positive{color:#237252}.customer-points-change.is-negative{color:#a24545}
+@media(max-width:575px){.promotion-campaign-card .card-body,.bundle-offer-card .card-body{padding:17px}.promotion-card-details{grid-template-columns:1fr 1fr;gap:10px}.promotion-card-heading{gap:8px}.checkout-discount-current{align-items:flex-start}.customer-points-banner{padding:22px 20px}.customer-points-banner strong{font-size:2.2rem}}

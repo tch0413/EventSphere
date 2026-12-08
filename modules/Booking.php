@@ -493,13 +493,15 @@ function bookingView(): void {
    foreach($cats as $c){$available=inventory((int)$s['id'],(int)$c['id'])['available'];echo '<tr><td>'.e($c['name']).'<div class="small text-muted">'.e($c['eligibility']).'</div></td><td>'.e($c['type']).'</td><td>'.money($c['price']).'</td><td>'.($available?e($available):'<span class="badge text-bg-secondary">Sold out</span>').'</td>';if($canReserve)echo '<td><input aria-label="Quantity '.e($c['name']).'" class="form-control" type="number" name="qty['.e($c['id']).']" min="0" max="'.min(100,(int)$ev['max_per_order'],$available).'" value="0" style="max-width:90px"'.(!$available?' readonly':'').'></td>';echo '</tr>';}
    echo '</tbody></table></div>';
    if($canReserve){
-    echo '<p class="small text-muted">Enter a manual or creator code, or leave it blank for automatic offers. After reserving, review the best eligible discount and alternatives before paying. Loyalty points are never redeemed without your confirmation; only one discount applies per booking.</p>';
-    field('promo_code','Optional promo code');
-    field('redeem_points','Optional loyalty points to redeem','number',0,'min="0"');
+    echo '<p class="small text-muted">'.e(tr('Reserve your tickets first, then compare eligible discounts and enter a manual or creator code before payment. Only one discount can be selected.')).'</p>';
     if(bundleOfferSchemaReady()){
      $offers=all("SELECT b.name,b.discount_percent,b.minimum_quantity,b.max_uses,b.starts_at,b.ends_at,b.event_id,b.active,(SELECT COUNT(*) FROM bundle_redemptions r WHERE r.bundle_offer_id=b.id) used FROM bundle_offers b WHERE b.active=1 AND b.discount_percent IS NOT NULL AND (b.event_id IS NULL OR b.event_id=?) ORDER BY b.discount_percent DESC",[$info['event_id']]);
      $offers=array_values(array_filter($offers,fn(array $offer):bool=>bundleOfferEligible($offer,(int)$info['event_id'],(int)$offer['minimum_quantity'],1,time(),(int)$offer['used'])));
-     if($offers){echo '<div class="alert alert-info" role="status"><strong>Automatic bundle savings</strong><ul class="mb-0">';foreach($offers as $offer)echo '<li>'.e($offer['name']).' — '.e($offer['discount_percent']).'% off with at least '.e($offer['minimum_quantity']).' paid tickets.</li>';echo '</ul>Eligible offers are applied automatically at checkout; only one discount can apply to a booking.</div>';}
+     if($offers){
+      echo '<aside class="checkout-bundle-offers mb-3" aria-label="'.e(tr('Automatic bundle offers')).'"><h3 class="h6">'.e(tr('Automatic bundle offers')).'</h3><p class="small text-muted">'.e(tr('Offers are shown in checkout when your event and ticket quantity qualify. Compare them with other discounts before confirming.')).'</p><ul class="checkout-bundle-list mb-0">';
+      foreach($offers as $offer)echo '<li><strong>'.e($offer['name']).'</strong><span>'.e($offer['discount_percent']).'% '.e(tr('off')).' · '.e(tr('Minimum')).' '.e($offer['minimum_quantity']).' '.e(tr('paid tickets')).'</span><small>'.e($offer['starts_at']).' – '.e($offer['ends_at']).' '.e(tr('MYT')).'</small></li>';
+      echo '</ul></aside>';
+     }
     }
     $legacyFilter=bundleOfferSchemaReady()?' AND discount_percent IS NULL':'';
     $bundles=all('SELECT id,name,price FROM bundle_offers WHERE session_id=? AND active=1'.$legacyFilter,[$s['id']]);
@@ -543,23 +545,30 @@ function bookingView(): void {
    $attempts=(int)scalar('SELECT COUNT(*) FROM payment_transactions WHERE order_id=?',[$id]);
    if($attempts===0){
     $candidates=bookingDiscountCandidates($o,$items,(int)$u['id']);$recommended=bookingBestDiscount($candidates);
-    panel('Best discount recommendation');
+    panel('Compare discount options');
     if($recommended){
      $original=cents($o['subtotal'])+cents($o['fee_total']);$recommendedTotal=$original-(int)$recommended['discount'];
-     tbl(['Original price','Recommended offer','Savings','Final payable'],[[money(myr($original)),e($recommended['label']),money(myr((int)$recommended['discount'])),money(myr($recommendedTotal))]]);
-     if($recommended['confirmation_required'])echo '<p class="small text-muted">Loyalty points are recommended, but will not be applied until you explicitly select and confirm them.</p>';
-    }else echo '<p>No eligible discount is available for this booking.</p>';
+     tbl(['Original price (including fees)','Best eligible offer','Savings','Final payable'],[[money(myr($original)),e($recommended['label']),money(myr((int)$recommended['discount'])),money(myr($recommendedTotal))]]);
+     echo '<p class="small text-muted">'.e(tr('This is a recommendation only. Select an option below to apply it; discounts cannot be combined.')).'</p>';
+    }else echo '<p>'.e(tr('No automatic discount is currently eligible. You can enter a valid manual or creator code below.')).'</p>';
     $options=['none'=>'No discount'];
     foreach($candidates as $candidate)$options[$candidate['choice']]=$candidate['label'].' · save '.money(myr((int)$candidate['discount']));
     $options['promo_code']='Manual or creator promo code (enter code)';
     $selectedChoice=($o['discount_source']??null)==='points'?'points':(($o['discount_source']??null)!==null?$o['discount_source'].':'.(int)$o['discount_ref']:'none');
     if(!isset($options[$selectedChoice]))$selectedChoice='none';
+    if(($o['discount_source']??null)!==null){
+     $selectedLabel=null;
+     foreach($candidates as $candidate)if($candidate['source']===$o['discount_source']&&($candidate['source']==='points'||(int)$candidate['ref']===(int)$o['discount_ref'])){$selectedLabel=$candidate['label'];break;}
+     if($o['discount_source']==='points')$selectedLabel='Loyalty points · '.number_format((int)$o['discount_ref']).' '.tr('points');
+     $selectedLabel??=tr('Selected discount will be revalidated before payment');
+     echo '<div class="checkout-discount-current" role="status"><div><span>'.e(tr('Currently selected')).'</span><strong>'.e($selectedLabel).'</strong></div><strong class="checkout-discount-amount">−'.money($o['discount_total']).'</strong></div>';
+    }
     $pointsCandidate=null;foreach($candidates as $candidate)if($candidate['source']==='points'){$pointsCandidate=$candidate;break;}
     startForm('select_booking_discount',['order_id'=>$id,'checkout_version'=>$version]);
     choices('discount_choice','Choose one eligible discount',$options,$selectedChoice);
     field('promo_code','Manual or creator promo code','text','','maxlength="100" autocomplete="off"');
     field('redeem_points','Points to redeem when Loyalty points is selected','number',($o['discount_source']??null)==='points'?$o['discount_ref']:($pointsCandidate['points']??0),'min="0" step="1"');
-    echo '<p class="small text-muted">Only one discount applies. The selected offer, point balance, savings, and redemption limits are revalidated before payment.</p>';
+    echo '<p class="small text-muted">'.e(tr('Enter a code only for Manual or creator code. Enter points only when Loyalty points is selected. The selected offer, balance, savings and redemption limits are checked again before payment.')).'</p>';
     endForm('Update discount selection');
     endPanel();
    }

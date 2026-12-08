@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/AnalyticsOverview.php';
 /** Admin-only, read-only analytics. Never accepts a raw SQL expression from the URL. */
 function analyticsDefinitions(): array {
  return [
@@ -95,14 +96,14 @@ function analyticsValue(float $value,string $unit): string {
  return $unit==='money'?'RM '.number_format($value,2,'.',','):number_format((int)round($value));
 }
 /** Server-side SVG chart; labels are escaped, no third-party JS or external network dependency. */
-function analyticsSvg(array $series,string $unit,bool $large=false): string {
+function analyticsSvg(array $series,string $unit,bool $large=false,string $kind='line'): string {
  $w=760;$h=$large?310:225;$left=65;$right=20;$top=22;$bottom=$large?54:38;
  $pw=$w-$left-$right;$ph=$h-$top-$bottom;
  $max=max(1.0,...array_values($series));
  // Friendly grid maximum, with an integer ceiling for count charts.
  $ceiling=$unit==='count'?max(1,(int)ceil($max/4)*4):max(1,ceil($max/4)*4);
  $n=count($series);$points=[];$xValues=[];$i=0;
- foreach($series as $bucket=>$value){$x=$left+($n>1?$i*$pw/($n-1):$pw/2);$y=$top+$ph-($value/$ceiling*$ph);$points[]=[$x,$y,$bucket,$value];$xValues[]=$x;$i++;}
+ foreach($series as $bucket=>$value){$x=$left+($kind==='bar'?($i+.5)*$pw/max(1,$n):($n>1?$i*$pw/($n-1):$pw/2));$y=$top+$ph-($value/$ceiling*$ph);$points[]=[$x,$y,$bucket,$value];$xValues[]=$x;$i++;}
  $svg='<svg xmlns="http://www.w3.org/2000/svg" class="t4y-analytics-svg" viewBox="0 0 '.$w.' '.$h.'" role="img" aria-label="'.e(tr('Chart showing historical values for selected period')).'">';
  for($line=0;$line<=4;$line++){$y=$top+$line*$ph/4;$value=$ceiling*(4-$line)/4;
   $svg.='<line x1="'.$left.'" y1="'.round($y,1).'" x2="'.($w-$right).'" y2="'.round($y,1).'" stroke="#e6ecf3" stroke-width="1"/>';
@@ -111,12 +112,18 @@ function analyticsSvg(array $series,string $unit,bool $large=false): string {
  if($points){
   $lineCoords=implode(' ',array_map(fn($p)=>round($p[0],1).','.round($p[1],1),$points));
   $first=$points[0];$last=end($points);
-  $fillCoords=$left.','.($top+$ph).' '.$lineCoords.' '.round($last[0],1).','.($top+$ph);
-  $svg.='<polygon points="'.e($fillCoords).'" fill="#e6f0f9" opacity="0.9"/>';
-  $svg.='<polyline points="'.e($lineCoords).'" fill="none" stroke="#173754" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>';
+  $fillCoords=round($first[0],1).','.($top+$ph).' '.$lineCoords.' '.round($last[0],1).','.($top+$ph);
+  if($kind!=='bar'){ $svg.='<polygon class="es-an-area" points="'.e($fillCoords).'" fill="#e6f0f9" opacity="0.9"/>';
+  $svg.='<polyline class="es-an-line" pathLength="1" points="'.e($lineCoords).'" fill="none" stroke="#173754" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>'; }
   $stride=max(1,(int)ceil($n/($large?10:6)));
   foreach($points as $idx=>$point){[$x,$y,$bucket,$value]=$point;
-   $svg.='<circle cx="'.round($x,1).'" cy="'.round($y,1).'" r="'.($large?4:3).'" fill="#c69c53" stroke="#ffffff" stroke-width="1.2"><title>'.e($bucket.' · '.analyticsValue((float)$value,$unit)).'</title></circle>';
+   $tooltip=$bucket.' · '.analyticsValue((float)$value,$unit);
+   if($idx>0){$change=esInsightsDelta((float)$value,(float)$points[$idx-1][3],$unit);$diff=$change['difference'];$tooltip.=' · '.esInsightsText('Previous bucket').' ('.$points[$idx-1][2].'): '.analyticsValue((float)$points[$idx-1][3],$unit).' · '.($diff>0?'↑ +':($diff<0?'↓ −':'— ')).analyticsValue(abs($diff),$unit).($change['percent']===null?' · '.esInsightsText('Percentage change unavailable'):' ('.($change['percent']>0?'+':'').number_format($change['percent'],1).'%)');}
+   $tip=e($tooltip);
+   if($kind==='bar'){$bw=max(2,min(36,$pw/max(1,$n)*.68));$svg.='<rect class="es-an-col" x="'.round($x-$bw/2,1).'" y="'.round($y,1).'" width="'.round($bw,1).'" height="'.round(max(0,$top+$ph-$y),1).'" rx="2" fill="#537e9a"/>';}
+   else $svg.='<circle class="es-an-point" cx="'.round($x,1).'" cy="'.round($y,1).'" r="'.($large?4:3).'" fill="#c69c53" stroke="#ffffff" stroke-width="1.2"/>';
+   $hitLeft=$idx===0?$left:($x+$points[$idx-1][0])/2;$hitRight=$idx===$n-1?$w-$right:($x+$points[$idx+1][0])/2;
+   $svg.='<rect class="es-an-hit" x="'.round($hitLeft,1).'" y="'.$top.'" width="'.round($hitRight-$hitLeft,1).'" height="'.$ph.'" fill="transparent" tabindex="0" aria-label="'.$tip.'" data-an-tip="'.$tip.'"><title>'.$tip.'</title></rect>';
    if($idx%$stride===0||$idx===$n-1){
     $shortLabel=($n>50&&str_contains($bucket,' '))?substr($bucket,5,5).' '.substr($bucket,11,2):($n>25&&strlen($bucket)===10?substr($bucket,5):$bucket);
     $svg.='<text x="'.round($x,1).'" y="'.($top+$ph+22).'" text-anchor="middle" class="t4y-chart-axis">'.e($shortLabel).'</text>';
@@ -174,7 +181,9 @@ function analyticsBarSvg(array $series,string $unit,bool $large=false): string {
  $i=0;foreach($series as $name=>$value){$y=$top+$i*$rowH;$length=round($value/$max*$width,1);$caption=tr($name);$short=function_exists('mb_strimwidth')?mb_strimwidth($caption,0,$large?32:25,'…','UTF-8'):substr($caption,0,$large?32:25);
   $svg.='<text class="t4y-chart-axis" x="'.($left-10).'" y="'.($y+19).'" text-anchor="end">'.e($short).'</text>';
   $svg.='<rect x="'.$left.'" y="'.$y.'" width="'.$width.'" height="25" rx="8" fill="#eef3f8"/>';
-  $svg.='<rect x="'.$left.'" y="'.$y.'" width="'.$length.'" height="25" rx="8" fill="#173754"><title>'.e($name.' · '.analyticsValue((float)$value,$unit)).'</title></rect>';
+  $tip=e($name.' · '.analyticsValue((float)$value,$unit));
+  $svg.='<rect class="es-an-bar" x="'.$left.'" y="'.$y.'" width="'.$length.'" height="25" rx="8" fill="#173754"/>';
+  $svg.='<rect class="es-an-hit" x="0" y="'.$y.'" width="'.$w.'" height="25" fill="transparent" tabindex="0" aria-label="'.$tip.'" data-an-tip="'.$tip.'"><title>'.$tip.'</title></rect>';
   $svg.='<text class="t4y-chart-axis" x="'.($left+$width+10).'" y="'.($y+18).'">'.e(analyticsValue((float)$value,$unit)).'</text>';
   $i++;
  }
@@ -187,17 +196,22 @@ function analyticsBreakdownCard(string $key,array $period,int $eventId): void {
  echo '<a class="analytics-detail-link" href="'.e(url('analytics',$params)).'">'.e(tr('View details')).' <span aria-hidden="true">↗</span></a></section>';
 }
 
-function adminAnalyticsSection(): string { $value=$_GET['section']??'sales';return is_string($value)&&in_array($value,['sales','attendance','breakdown'],true)?$value:'sales';}
+function adminAnalyticsSection(): string { $value=$_GET['section']??match($_GET['tab']??''){'finance'=>'sales','events'=>'breakdown',default=>'overview'};return is_string($value)&&in_array($value,['overview','sales','attendance','tickets','refunds','breakdown'],true)?$value:'overview';}
 function adminAnalyticsOverview(): void {
  requireRole('admin');
  $period=analyticsPeriod($_GET);$eventId=analyticsEventId($_GET);
- if($eventId && !(bool)scalar('SELECT COUNT(*) FROM events WHERE id=?',[$eventId]))$eventId=0;
- echo '<p class="text-muted">'.e(tr('Explore SICC performance using real recorded transactions.')).'</p>';
- $section=adminAnalyticsSection();echo '<nav class="admin-task-nav" aria-label="Analytics categories">';foreach(['sales'=>'Sales & refunds','attendance'=>'Attendance','breakdown'=>'Performance breakdown'] as $k=>$label)echo '<a class="admin-task-link'.($section===$k?' active':'').'"'.($section===$k?' aria-current="page"':'').' href="'.e(url('dashboard',['tab'=>'analytics','section'=>$k]+analyticsPeriodParams($period,$eventId))).'">'.e(tr($label)).'</a>';echo '</nav>';
+ if($eventId && !(bool)scalar('SELECT COUNT(*) FROM events WHERE id=?',[$eventId]))throw new DomainException(tr('Unknown event.'));
+ $section=adminAnalyticsSection();$data=esAnalyticsDataSet($period,$eventId);
+ $data['comparison']=esInsightsComparison($data,$period,$eventId);
+ if($section==='sales'||esReportRequested())$data['finance']=esInsightsFinance($data,$period,$eventId);
+ if(in_array($section,['overview','breakdown'],true)||esReportRequested())$data['event_status']=esInsightsEventStatus($period,$eventId);
+ if($section==='breakdown'&&!esReportRequested())$data['performance']=esInsightsEventPage($period,$eventId,$_GET);
+ if(esReportRequested())esAnalyticsExport($data,$period,$eventId);
+ echo '<div class="es-an-toolbar"><p class="text-muted">'.e(tr('Explore SICC performance using real recorded transactions.')).'</p>';esAnalyticsExportControl($period,$eventId,$section);echo '</div>';
+ echo '<nav class="admin-task-nav es-an-tabs" aria-label="Analytics categories">';foreach(['overview'=>'Overview','sales'=>'Revenue','attendance'=>'Attendance','tickets'=>'Ticket mix','refunds'=>'Refunds','breakdown'=>'Event performance'] as $k=>$label)echo '<a class="admin-task-link'.($section===$k?' active':'').'"'.($section===$k?' aria-current="page"':'').' href="'.e(url('dashboard',['tab'=>'analytics','section'=>$k]+analyticsPeriodParams($period,$eventId))).'">'.e(esAnalyticsText($label)).'</a>';echo '</nav>';
  analyticsFilters($period,$eventId,'dashboard');
- echo '<div class="analytics-grid">';if($section==='breakdown'){foreach(array_keys(analyticsBreakdownDefinitions()) as $key)analyticsBreakdownCard($key,$period,$eventId);}else{foreach($section==='attendance'?['admissions']:['revenue','bookings','tickets','refunds'] as $key)analyticsChartCard($key,$period,$eventId);}echo '</div>';
- if($section==='sales')refundAnalyticsOverview($period,$eventId);
- echo '<p class="analytics-footnote">'.e(tr('Figures use payment, ticket issuance, refund processing, and admission dates as appropriate.')).'</p>';
+ esAnalyticsRenderOverview($data,$period,$eventId,$section);
+ // Customer Care analytics remains available under Customer Care > More tools.
 }
 /** Read-only JSON endpoint called only when an Admin zooms/pans a time-series graph. */
 function adminAnalyticsData(): never {
@@ -219,7 +233,7 @@ function adminAnalyticsData(): never {
    'granularity'=>tr(ucfirst($period['granularity'])),
    'unit'=>$defs[$chart]['unit'],
    'total'=>analyticsValue(array_sum($series),$defs[$chart]['unit']),
-   'svg'=>analyticsSvg($series,$defs[$chart]['unit'],true),
+   'svg'=>analyticsSvg($series,$defs[$chart]['unit'],true,in_array($chart,['bookings','tickets','admissions'],true)?'bar':'line'),
    'rows'=>array_map(static fn($date,$value)=>[
     'period'=>(string)$date,'value'=>analyticsValue((float)$value,$defs[$chart]['unit'])
    ],array_keys($series),array_values($series))
@@ -254,7 +268,7 @@ function adminAnalyticsDetails(): void {
   echo '<button type="button" class="btn btn-outline-secondary btn-sm" data-zoom-action="full">'.e(tr('10-year view')).'</button></div>';
   echo '<span class="analytics-zoom-visible" aria-live="polite" data-zoom-visible>'.e($period['from']).' – '.e($period['to']).'</span></div>';
   echo '<p class="analytics-zoom-help">'.e(tr('Scroll over the chart to zoom; drag left or right to move through time.')).'</p>';
-  echo '<div class="analytics-large-panel analytics-zoom-plot" data-zoom-plot tabindex="0" aria-label="'.e(tr('Interactive chart; use zoom buttons or mouse wheel')).'">'.analyticsSvg($series,$def['unit'],true).'</div>';
+  echo '<div class="analytics-large-panel analytics-zoom-plot" data-zoom-plot tabindex="0" aria-label="'.e(tr('Interactive chart; use zoom buttons or mouse wheel')).'">'.analyticsSvg($series,$def['unit'],true,in_array($chart,['bookings','tickets','admissions'],true)?'bar':'line').'</div>';
   echo '<div class="analytics-zoom-feedback" role="status" aria-live="polite" data-zoom-feedback></div></section>';
  }else echo '<div class="analytics-large-panel">'.analyticsBarSvg($series,$def['unit'],true).'</div>';
  panel(tr('Detailed data'));

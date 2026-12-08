@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once dirname(__DIR__).'/app/email_recovery.php';
 function base32Encode(string $bytes): string {
  $abc='ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';$bits='';foreach(str_split($bytes) as $ch)$bits.=str_pad(decbin(ord($ch)),8,'0',STR_PAD_LEFT);
  $out='';foreach(str_split($bits,5) as $part)$out.=$abc[bindec(str_pad($part,5,'0'))];return $out;
@@ -41,107 +42,109 @@ function recoveryFactorCode(int $factorId,string $raw): bool {
   }
  }return false;
 }
+const ES_EMAIL_FACTOR='email-otp-v1';
 function mfaBeginChallenge(int $userId): void {
- tx(function()use($userId){
-  $u=authLockAccount($userId);authAccountThrottleCheck($userId);
-  must(hash_equals(authCredentialFingerprint($u),(string)($_SESSION['pending_auth_fingerprint']??'')),'Credentials changed. Sign in again.');
-  q('UPDATE mfa_challenges SET expires_at=NOW() WHERE user_id=? AND verified_at IS NULL',[$userId]);
-  $nonce=token(24);q('INSERT INTO mfa_challenges(user_id,challenge_hash,expires_at) VALUES(?,?,DATE_ADD(NOW(),INTERVAL 5 MINUTE))',[$userId,hash('sha256',$nonce)]);
-  $_SESSION['mfa_challenge']=(int)db()->lastInsertId();$_SESSION['challenge_nonce']=$nonce;
- });
+ $u=one('SELECT * FROM users WHERE id=?',[$userId]);
+ must($u && hash_equals(authCredentialFingerprint($u),(string)($_SESSION['pending_auth_fingerprint']??'')),'Credentials changed. Sign in again.');
+ $_SESSION['es_mfa_login_deadline']=time()+900;
+ try{esOtpIssue($u,'mfa_login');$_SESSION['pending_mfa']=time()+ES_EMAIL_OTP_TTL;}
+ catch(Throwable $error){authClearPendingLogin();throw $error;}
+}
+function esMfaPendingAccount(): array {
+ must(!user()&&!empty($_SESSION['pending_uid'])&&($_SESSION['es_mfa_login_deadline']??0)>time(),'Verification expired. Sign in again.');
+ $u=one('SELECT * FROM users WHERE id=?',[(int)$_SESSION['pending_uid']]);
+ must($u&&$u['status']==='active'&&hash_equals(authCredentialFingerprint($u),(string)($_SESSION['pending_auth_fingerprint']??'')),'Credentials changed. Sign in again.');
+ return $u;
+}
+function esMfaPassword(array $u): void {
+ $id=(int)$u['id'];loginSourceBudget();authAccountThrottleCheck($id);
+ $pw=$_POST['current_password']??null;
+ if(!is_string($pw)||strlen($pw)>256||!password_verify($pw,$u['password_hash'])){authAccountThrottleFailure($id);throw new DomainException('Incorrect current password.');}
+}
+function esMfaCurrentSession(array $u): void {
+ must(!empty($_SESSION['login_key'])&&hash_equals((string)$u['current_session_hash'],hash('sha256',(string)$_SESSION['login_key'])),'Your session changed. Sign in again.');
 }
 function mfaHandle(): void {
- $a=(string)($_POST['action']??'');if(!in_array($a,['mfa_start','mfa_activate','mfa_login','mfa_disable','mfa_regenerate'],true))return;
- if($a==='mfa_login'){
-  must(!user(),'Sign out before starting another sign-in.');
-  must(!empty($_SESSION['pending_uid'])&&($_SESSION['pending_mfa']??0)>time(),'MFA challenge has expired. Sign in again.');
-  $id=(int)$_SESSION['pending_uid'];$code=req('code',80);
-  loginSourceBudget();authAccountThrottleCheck($id);
+ $a=$_POST['action']??'';
+ if(!in_array($a,['mfa_start','mfa_activate','mfa_login','mfa_disable','mfa_disable_start','mfa_regenerate','es_mfa_resend','es_mfa_settings_resend','es_mfa_cancel'],true))return;
+ must(($_GET['page']??'')==='mfa','Use the MFA page.');verifyCsrf();
+ if($a==='es_mfa_cancel'){
+  if(user()){esOtpClear('mfa_enable');esOtpClear('mfa_disable');go('mfa');}
+  authClearPendingLogin();go('login');
+ }
+ if($a==='mfa_login'||$a==='es_mfa_resend'){
+  $u=esMfaPendingAccount();$id=(int)$u['id'];authAccountThrottleCheck($id);
+  if($a==='es_mfa_resend'){loginSourceBudget();esOtpIssue($u,'mfa_login');$_SESSION['pending_mfa']=time()+ES_EMAIL_OTP_TTL;go('mfa');}
+  $s=esOtpState('mfa_login');if(!$s||!$s['verified'])esOtpVerify('mfa_login',req('code',6));
   $portal=(string)($_SESSION['pending_login_portal']??'');
-  $success=tx(function()use($id,$code,$portal){
-   $u=authLockAccount($id);
-   must(hash_equals(authCredentialFingerprint($u),(string)($_SESSION['pending_auth_fingerprint']??'')),'Credentials changed. Sign in again.');
-   must(in_array($portal,['customer','organiser','staff','admin'],true) && (bool)scalar('SELECT COUNT(*) FROM user_roles WHERE user_id=? AND role=?',[$id,$portal]),'Sign-in role is no longer available.');
-   $ch=one('SELECT * FROM mfa_challenges WHERE id=? AND user_id=? FOR UPDATE',[(int)($_SESSION['mfa_challenge']??0),$id]);
-   must((bool)$ch && hash_equals($ch['challenge_hash'],hash('sha256',(string)($_SESSION['challenge_nonce']??''))) && !$ch['verified_at'] && strtotime($ch['expires_at'])>time() && (int)$ch['attempts']<5,'MFA challenge expired or locked. Sign in again.');
-   q('UPDATE mfa_challenges SET attempts=attempts+1 WHERE id=?',[$ch['id']]);
-   $factor=one("SELECT * FROM mfa_factors WHERE user_id=? AND status='active' FOR UPDATE",[$id]);must((bool)$factor,'Authenticator not found.');
-   $valid=verifyFactorCode($factor,$code)||recoveryFactorCode((int)$factor['id'],$code);
-   if($valid){q('UPDATE mfa_challenges SET verified_at=NOW() WHERE id=?',[$ch['id']]);completeLogin($u,true);$_SESSION['login_portal']=$portal;}
-   return $valid;
+  $ok=tx(function()use($u,$id,$portal){
+   $locked=authLockAccount($id,$u);
+   must(in_array($portal,['customer','organiser','staff','admin'],true)&&(bool)scalar('SELECT COUNT(*) FROM user_roles WHERE user_id=? AND role=?',[$id,$portal]),'Sign-in role is no longer available.');
+   $factor=one("SELECT * FROM mfa_factors WHERE user_id=? AND status='active' FOR UPDATE",[$id]);must((bool)$factor,'MFA settings changed. Sign in again.');
+   // Legacy TOTP remains an additional requirement, never a substitute for email.
+   if($factor['encrypted_secret']!==ES_EMAIL_FACTOR){$legacy=optional('legacy_code',80);if(!verifyFactorCode($factor,$legacy)&&!recoveryFactorCode((int)$factor['id'],$legacy))return false;}
+   esOtpConsume($locked,'mfa_login');completeLogin($locked,true);$_SESSION['login_portal']=$portal;return true;
   });
-  if(!$success){authAccountThrottleFailure($id);authAccountThrottleCheck($id);throw new DomainException('Invalid or expired authenticator/recovery code.');}
-  unset($_SESSION['pending_login_portal'],$_SESSION['challenge_nonce'],$_SESSION['mfa_challenge']);
-  message('Authenticator verified.');afterUnifiedLogin();
+  if(!$ok){authAccountThrottleFailure($id);throw new DomainException('Invalid authenticator or recovery code.');}
+  esOtpClear('mfa_login');message('Login verified.');afterUnifiedLogin();
  }
- $u=requireLogin();
- if($a==='mfa_start'){
-  must(password_verify((string)($_POST['current_password']??''),$u['password_hash']),'Password re-verification failed.');
-  $factor=one('SELECT * FROM mfa_factors WHERE user_id=?',[$u['id']]);must(!$factor||$factor['status']!=='active','MFA is already active.');
-  $secret=base32Encode(random_bytes(20));
-  tx(function()use($u,$secret){
-   authLockAccount((int)$u['id'],$u);
-   $current=one('SELECT * FROM mfa_factors WHERE user_id=? FOR UPDATE',[$u['id']]);must(!$current||$current['status']!=='active','MFA is already active.');
-   q("INSERT INTO mfa_factors(user_id,encrypted_secret,status) VALUES(?,?,'pending') ON DUPLICATE KEY UPDATE encrypted_secret=VALUES(encrypted_secret),status='pending',last_accepted_step=NULL",[$u['id'],encryptFactor($secret)]);
+ $u=requireLogin();$id=(int)$u['id'];$factor=one('SELECT * FROM mfa_factors WHERE user_id=?',[$id]);$active=$factor&&$factor['status']==='active';
+ if(in_array($a,['mfa_start','mfa_disable_start'],true)){
+  esMfaPassword($u);$purpose=$a==='mfa_start'?'mfa_enable':'mfa_disable';must($active===($purpose==='mfa_disable'),'MFA settings changed. Refresh and try again.');
+  esOtpIssue($u,$purpose);esOtpClear($purpose==='mfa_enable'?'mfa_disable':'mfa_enable');go('mfa');
+ }
+ if($a==='es_mfa_settings_resend'){
+  loginSourceBudget();$purpose=$active?'mfa_disable':'mfa_enable';$s=esOtpState($purpose);must($s&&(int)$s['uid']===$id&&$s['sent']+300>time(),'Repeat password confirmation to request a code.');
+  // Re-confirm current password for a new enrollment/disable attempt; no indefinite resend grant.
+  esMfaPassword($u);esOtpIssue($u,$purpose);go('mfa');
+ }
+ if($a==='mfa_activate'||$a==='mfa_disable'){
+  $purpose=$a==='mfa_activate'?'mfa_enable':'mfa_disable';must($active===($purpose==='mfa_disable'),'MFA settings changed. Refresh and try again.');
+  $s=esOtpState($purpose);if(!$s||!$s['verified'])esOtpVerify($purpose,req('code',6));
+  $ok=tx(function()use($u,$id,$purpose){
+   $locked=authLockAccount($id,$u);esMfaCurrentSession($locked);
+   $f=one('SELECT * FROM mfa_factors WHERE user_id=? FOR UPDATE',[$id]);$enabled=$f&&$f['status']==='active';must($enabled===($purpose==='mfa_disable'),'MFA settings changed. Refresh and try again.');
+   if($enabled&&$f['encrypted_secret']!==ES_EMAIL_FACTOR){$legacy=optional('legacy_code',80);if(!verifyFactorCode($f,$legacy)&&!recoveryFactorCode((int)$f['id'],$legacy))return false;}
+   esOtpConsume($locked,$purpose);
+   if($purpose==='mfa_enable'){
+    q("INSERT INTO mfa_factors(user_id,encrypted_secret,status,enabled_at) VALUES(?,?,'active',NOW()) ON DUPLICATE KEY UPDATE encrypted_secret=VALUES(encrypted_secret),status='active',enabled_at=NOW(),last_accepted_step=NULL",[$id,ES_EMAIL_FACTOR]);
+    if($f)q('DELETE FROM mfa_recovery_codes WHERE factor_id=?',[$f['id']]);audit('mfa_activated','users',$id,'Email verified');
+   }else{q("UPDATE mfa_factors SET status='disabled' WHERE id=?",[$f['id']]);q('DELETE FROM mfa_recovery_codes WHERE factor_id=?',[$f['id']]);audit('mfa_removed','users',$id,'Email verified');}
+   authInvalidateChallenges($id);return true;
   });
-  $_SESSION['mfa_setup_visible_until']=time()+300;audit('mfa_setup_begin','users',(int)$u['id']);message('Enter this setup key in your authenticator and verify its 6-digit code.');go('mfa');
+  if(!$ok){authAccountThrottleFailure($id);throw new DomainException('Invalid authenticator or recovery code.');}
+  esOtpClear($purpose);message($purpose==='mfa_enable'?'MFA enabled.':'MFA disabled.');go('mfa');
  }
- if($a==='mfa_activate'){
-  must(($_SESSION['mfa_setup_visible_until']??0)>time(),'Repeat recent password verification to finish enrolment.');
-  tx(function()use($u){
-   authLockAccount((int)$u['id'],$u);
-   $factor=one("SELECT * FROM mfa_factors WHERE user_id=? AND status='pending' FOR UPDATE",[$u['id']]);must((bool)$factor,'No pending authenticator.');
-   must(verifyFactorCode($factor,req('code',6)),'Authenticator code invalid or expired.');
-   q("UPDATE mfa_factors SET status='active',enabled_at=NOW() WHERE id=?",[$factor['id']]);
-   q('UPDATE mfa_challenges SET expires_at=NOW() WHERE user_id=? AND verified_at IS NULL',[$u['id']]);
-   q('DELETE FROM mfa_recovery_codes WHERE factor_id=?',[$factor['id']]);
-   $codes=[];for($i=0;$i<8;$i++){$raw=strtoupper(token(6));$codes[]=$raw;q('INSERT INTO mfa_recovery_codes(factor_id,code_hash) VALUES(?,?)',[$factor['id'],password_hash($raw,PASSWORD_DEFAULT)]);}
-   $_SESSION['recovery_codes']=$codes;audit('mfa_activated','users',(int)$u['id']);
-  });unset($_SESSION['mfa_setup_visible_until']);message('MFA activated. Save your single-use recovery codes securely.');go('mfa');
- }
- if($a==='mfa_regenerate'||$a==='mfa_disable'){
-  must(password_verify((string)($_POST['current_password']??''),$u['password_hash']),'Incorrect current password.');
-  tx(function()use($u,$a){
-   authLockAccount((int)$u['id'],$u);
-   $factor=one("SELECT * FROM mfa_factors WHERE user_id=? AND status='active' FOR UPDATE",[$u['id']]);must((bool)$factor,'No active factor.');
-   $code=req('code',80);must(verifyFactorCode($factor,$code)||recoveryFactorCode((int)$factor['id'],$code),'Invalid authenticator/recovery code.');
-   q('UPDATE mfa_challenges SET expires_at=NOW() WHERE user_id=? AND verified_at IS NULL',[$u['id']]);
-   if($a==='mfa_disable'){
-    q("UPDATE mfa_factors SET status='disabled' WHERE id=?",[$factor['id']]);q('DELETE FROM mfa_recovery_codes WHERE factor_id=?',[$factor['id']]);audit('mfa_removed','users',(int)$u['id']);
-   }else{
-    q('DELETE FROM mfa_recovery_codes WHERE factor_id=?',[$factor['id']]);$codes=[];for($i=0;$i<8;$i++){$raw=strtoupper(token(6));$codes[]=$raw;q('INSERT INTO mfa_recovery_codes(factor_id,code_hash) VALUES(?,?)',[$factor['id'],password_hash($raw,PASSWORD_DEFAULT)]);}$_SESSION['recovery_codes']=$codes;audit('mfa_recovery_rotated','users',(int)$u['id']);
-   }
-  });if($a==='mfa_disable')unset($_SESSION['recovery_codes'],$_SESSION['mfa_setup_visible_until']);message('MFA security settings updated.');go('mfa');
+ if($a==='mfa_regenerate'){
+  esMfaPassword($u);must($active&&$factor['encrypted_secret']!==ES_EMAIL_FACTOR,'Recovery codes are only available for existing authenticator accounts.');
+  $ok=tx(function()use($u,$id){$locked=authLockAccount($id,$u);esMfaCurrentSession($locked);$f=one("SELECT * FROM mfa_factors WHERE user_id=? AND status='active' FOR UPDATE",[$id]);must($f&&$f['encrypted_secret']!==ES_EMAIL_FACTOR,'No active authenticator.');$code=req('legacy_code',80);if(!verifyFactorCode($f,$code)&&!recoveryFactorCode((int)$f['id'],$code))return false;q('DELETE FROM mfa_recovery_codes WHERE factor_id=?',[$f['id']]);$codes=[];for($i=0;$i<8;$i++){$raw=strtoupper(token(6));$codes[]=$raw;q('INSERT INTO mfa_recovery_codes(factor_id,code_hash) VALUES(?,?)',[$f['id'],password_hash($raw,PASSWORD_DEFAULT)]);}$_SESSION['recovery_codes']=$codes;audit('mfa_recovery_rotated','users',$id);return true;});
+  if(!$ok){authAccountThrottleFailure($id);throw new DomainException('Invalid authenticator or recovery code.');}go('mfa');
  }
 }
-/** Presentation only: the original challenge handler owns all authentication decisions. */
-function mfaChallengeView(bool $failed=false, int $retrySeconds=0): void {
- $expired=(int)($_SESSION['pending_mfa']??0)<=time();
- echo '<section class="es-mfa-stage"><div class="es-mfa-card"><div class="es-mfa-mark" aria-hidden="true"><svg viewBox="0 0 48 48" fill="none"><path d="M24 5 40 12v12c0 9-7 16-16 20C15 40 8 33 8 24V12L24 5Z" stroke="currentColor" stroke-width="2.4"/><path d="m17 24 5 5 10-11" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></div><p class="es-mfa-kicker">'.e(APP_NAME).' · SICC</p><h1>'.e(esUiText('Verify your identity')).'</h1>';
- if($expired){echo '<p class="es-mfa-alert" role="alert">'.e(esUiText('Verification expired. Sign in again.')).'</p>';}
- else{
-  echo '<p class="es-mfa-copy">'.e(esUiText('Enter your 6-digit authenticator code.')).'</p>';
-  if($failed)echo '<div class="es-mfa-alert" role="alert">'.e($retrySeconds>0?str_replace('{seconds}',(string)$retrySeconds,tr('Too many sign-in attempts. Try again in {seconds} seconds.')):esUiText('Verification failed. Check your code or sign in again.')).'</div>';
-  startForm('mfa_login');
-  echo '<label for="f_code" class="form-label">'.e(esUiText('Verification or recovery code')).'</label><input id="f_code" class="form-control es-mfa-code" name="code" type="text" required maxlength="80" autocomplete="one-time-code" autocapitalize="off" spellcheck="false" aria-describedby="es-mfa-help"'.($failed?' aria-invalid="true"':'').'><p id="es-mfa-help" class="es-mfa-help">'.e(esUiText('You can also use an unused recovery code.')).'</p><button class="btn btn-primary es-mfa-submit" type="submit">'.e(esUiText('Verify and continue')).'</button></form>';
- }
- echo '<a class="es-mfa-back" href="'.e(url('login')).'">← '.e(tr('Back to sign in')).'</a></div></section>';
+function esMfaLegacyField(): void {field('legacy_code','Existing authenticator or recovery code','text','','required autocomplete="off" maxlength="80"');}
+function mfaChallengeView(bool $failed=false,int $retrySeconds=0): void {
+ $s=esOtpState('mfa_login');$valid=!empty($_SESSION['pending_uid'])&&($_SESSION['es_mfa_login_deadline']??0)>time();
+ esAuthShellOpen('Verify your login','Enter the verification code sent to your registered email.');
+ if($failed&&!isset($GLOBALS['es_otp_error']))echo '<p class="alert alert-warning" role="alert">'.e(tr('Verification failed. Check your code or sign in again.')).'</p>';
+ if($valid){
+  $factor=one("SELECT encrypted_secret FROM mfa_factors WHERE user_id=? AND status='active'",[(int)$_SESSION['pending_uid']]);
+  startForm('mfa_login');if(!$s||!$s['verified']){esOtpCodeField();esOtpTiming('mfa_login');}
+  if($factor&&$factor['encrypted_secret']!==ES_EMAIL_FACTOR)esMfaLegacyField();esOtpButton('Verify and log in');esOtpResend('es_mfa_resend','mfa_login');
+ }else echo '<p class="alert alert-warning">'.e(tr('Verification expired. Sign in again.')).'</p>';
+ startForm('es_mfa_cancel');echo '<button class="btn btn-link">'.e(tr('Cancel verification')).'</button></form>';esAuthShellClose();echo '<script defer src="assets/email-otp.js"></script>';
 }
 function mfaView(): void {
- if(!empty($_SESSION['pending_uid'])){mfaChallengeView();return;}
- $u=requireLogin();$factor=one('SELECT * FROM mfa_factors WHERE user_id=?',[$u['id']]);
- if(isset($_SESSION['recovery_codes'])){
-  $codes=$_SESSION['recovery_codes'];unset($_SESSION['recovery_codes']);panel('Save these recovery codes now — shown once');echo '<div class="code-token">'.e(implode(' | ',$codes)).'</div><p>Each code may be used once. Do not share them.</p>';endPanel();
- }
- if($factor && $factor['status']==='pending' && ($_SESSION['mfa_setup_visible_until']??0)>time()){
-  $key=decryptFactor($factor['encrypted_secret']);$uri='otpauth://totp/'.rawurlencode(APP_NAME).':'.rawurlencode($u['email']).'?secret='.$key.'&issuer='.rawurlencode(APP_NAME).'&digits=6&period=30';
-  panel('Authenticator enrolment');echo '<p>Manually enter this setup key into your authenticator application:</p><div class="code-token">'.e($key).'</div><p class="small text-muted">Provisioning URI: '.e($uri).'</p>';
-  startForm('mfa_activate');field('code','6-digit code','text');endForm('Activate MFA');endPanel();return;
- }
- if(!$factor||$factor['status']!=='active'){
-  panel('Enable authenticator-based MFA');echo '<p>Requires password confirmation, authenticator verification, encrypted secret storage, and one-time recovery codes.</p>';startForm('mfa_start');field('current_password','Confirm account password','password');endForm('Start enrolment');endPanel();return;
- }
- echo '<p>'.b('MFA active','success').' Each new login now requires a fresh factor challenge.</p>';
- panel('Regenerate recovery codes');startForm('mfa_regenerate');field('current_password','Current password','password');field('code','Current 6-digit code or recovery code');endForm('Regenerate single-use codes');endPanel();
- panel('Remove MFA');startForm('mfa_disable');field('current_password','Current password','password');field('code','Authenticator or recovery code');endForm('Disable MFA');endPanel();
+ if(!empty($_SESSION['pending_uid'])&&!user()){mfaChallengeView();return;}
+ $u=requireLogin();$id=(int)$u['id'];$f=one('SELECT * FROM mfa_factors WHERE user_id=?',[$id]);$active=$f&&$f['status']==='active';$legacy=$active&&$f['encrypted_secret']!==ES_EMAIL_FACTOR;$purpose=$active?'mfa_disable':'mfa_enable';$s=esOtpState($purpose);
+ if(isset($_SESSION['recovery_codes'])){$codes=$_SESSION['recovery_codes'];unset($_SESSION['recovery_codes']);panel('Save these recovery codes now — shown once');echo '<div class="code-token">'.nl2br(e(implode("\n",$codes))).'</div>';endPanel();}
+ panel('Multi-Factor Authentication');echo '<p>'.b($active?tr('MFA enabled.'):tr('MFA disabled.'),$active?'success':'secondary').'</p><p>'.e(tr('Email verification adds an extra step to sign-in. Your password remains unchanged.')).'</p>';
+ if(!empty($GLOBALS['es_otp_error']))echo '<p class="alert alert-warning" role="alert">'.e(tr($GLOBALS['es_otp_error'])).'</p>';
+ if($legacy)echo '<p class="alert alert-info">'.e(tr('Your existing authenticator is retained as an additional security check.')).'</p>';
+ if($s&&(int)$s['uid']===$id&&$s['expires']>time()){
+  startForm($active?'mfa_disable':'mfa_activate');if(!$s['verified']){esOtpCodeField();esOtpTiming($purpose);}if($legacy)esMfaLegacyField();esOtpButton($active?'Disable MFA':'Enable MFA');
+  startForm('es_mfa_settings_resend');field('current_password','Current password','password','','required autocomplete="current-password"');esOtpButton('Resend code');
+  startForm('es_mfa_cancel');echo '<button class="btn btn-link">'.e(tr('Cancel verification')).'</button></form>';
+ }else{startForm($active?'mfa_disable_start':'mfa_start');field('current_password','Current password','password','','required autocomplete="current-password"');esOtpButton($active?'Request MFA disable code':'Send verification code');}
+ endPanel();if($legacy){panel('Regenerate recovery codes');startForm('mfa_regenerate');field('current_password','Current password','password','','required autocomplete="current-password"');esMfaLegacyField();endForm('Regenerate recovery codes');endPanel();}
+ echo '<script defer src="assets/email-otp.js"></script>';
 }

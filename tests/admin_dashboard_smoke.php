@@ -19,23 +19,27 @@ function cents(mixed $v): int {return (int)round((float)$v*100);}
 function myr(int $c): string {return number_format($c/100,2,'.','');}
 function customerPortalView(string $page): void {echo 'CUSTOMER VIEW';}
 function staffPermissions(?array $u=null): array {return [];}
-define('APP_TZ','Asia/Kuching');
+
+function postButton(string $action,string $label,string $css='btn btn-primary',array $extra=[]): string {return '<form method="post"><input type="hidden" name="action" value="'.e($action).'"><button class="'.e($css).'">'.e($label).'</button></form>';}
+
 require_once dirname(__DIR__).'/app/i18n.php';
 require_once dirname(__DIR__).'/app/layout.php';
 require_once dirname(__DIR__).'/shared/AdminAnalytics.php';
+require_once dirname(__DIR__).'/features/RefundPolicy.php';
 require_once dirname(__DIR__).'/shared/Dashboard.php';
 function verify(bool $condition,string $message): void {if(!$condition)throw new RuntimeException($message);echo "PASS $message\n";}
 function renderDashboard(string $tab): string {$_GET=['page'=>'dashboard','tab'=>$tab];ob_start();layoutTop('Administrator Dashboard');dashboardView();layoutBottom();return (string)ob_get_clean();}
 $overview=renderDashboard('overview');
 verify(substr_count($overview,'class="stat"')===4,'Overview displays four key metrics');
-verify(!str_contains($overview,'class="analytics-grid"')&&!str_contains($overview,'class="table-responsive"'),'Overview has no charts or detailed tables');
+verify(!str_contains($overview,'class="analytics-grid"')&&!str_contains($overview,'class="table-responsive"'),'Overview keeps detailed analytics and tables separate');
+verify(str_contains($overview,'role-admin-preview'),'Overview shows compact live chart and event-status preview');
 verify(str_contains($overview,'id="adminSidebar"')&&!str_contains($overview,'id="managementNavigation"'),'Admin sidebar replaces management dropdown');
 $analytics=renderDashboard('analytics');
-verify(str_contains($analytics,'class="analytics-grid"')&&str_contains($analytics,'name="tab" value="analytics"'),'Analytics and filters stay on separate view');
+verify(str_contains($analytics,'class="analytics-grid es-an-grid"')&&str_contains($analytics,'name="tab" value="analytics"'),'Analytics and filters stay on separate view');
 $finance=renderDashboard('finance');
-verify(str_contains($finance,'Historical paid tickets')&&str_contains($finance,'Gross charged')&&!str_contains($finance,'class="analytics-grid"'),'Finance preserves detailed ticket and financial metrics');
+verify(str_contains($finance,'Historical paid tickets')&&str_contains($finance,'Gross charged')&&str_contains($finance,'class="analytics-grid es-an-grid"')&&!str_contains($finance,'View event reporting and PDF export'),'Legacy finance link opens consolidated revenue analytics');
 $events=renderDashboard('events');
-verify(str_contains($events,'Published events')&&str_contains($events,'class="table-responsive"'),'Event overview preserves summary table');
+verify(str_contains($events,'Event comparison')&&str_contains($events,'class="table-responsive"'),'Legacy event link opens consolidated event comparison');
 $fixture=['id'=>3,'full_name'=>'Test Staff','roles'=>['staff']];$_SESSION['login_portal']='staff';
 $staff=renderDashboard('overview');
 verify(str_contains($staff,'My staff tasks')&&str_contains($staff,'?page=staff_tasks'),'Staff dashboard links to assigned tasks');

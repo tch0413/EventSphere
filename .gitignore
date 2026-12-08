@@ -14,3 +14,6 @@
 /storage/development/
 
 /config/development.lock
+/vendor/
+/config/mail.local.php
+.env.local

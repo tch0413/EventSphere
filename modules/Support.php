@@ -1,5 +1,7 @@
 <?php
 declare(strict_types=1);
+require_once dirname(__DIR__).'/features/SupportCare.php';
+require_once dirname(__DIR__).'/features/SupportCareView.php';
 function supportCanManage(array $case): bool {
  if(isAdmin())return true;
  $u=user();if(!$u)return false;
@@ -7,6 +9,7 @@ function supportCanManage(array $case): bool {
  return false;
 }
 function supportHandle(): void {
+ careHandle();
  $a=(string)($_POST['action']??'');if(!in_array($a,['staff_help','case_create','refund_create','case_message','case_manage','case_archive','refund_decision','refund_retry','refund_withdraw'],true))return;
  if($a==='staff_help'){
   must(time()-(int)($_SESSION['staffhelp_last']??0)>600,'A recent request was received; try later if required.');
@@ -17,6 +20,11 @@ function supportHandle(): void {
   message('If these staff details match an account, an unverified request was recorded. Admin will require a separate identity check.');go('login');
  }
  $u=requireLogin();
+ if(in_array($a,['case_create','case_message','case_manage','case_archive'],true)&&careReady()){
+  if($a==='case_create')throw new DomainException('Use the new Customer Care request form.');
+  $legacy=one('SELECT type FROM support_cases WHERE id=?',[careInt('id')]);
+  must((bool)$legacy&&$legacy['type']==='refund','Use the Customer Care case actions.');
+ }
  if($a==='case_create'){
   $type=req('type');must(in_array($type,['general','booking','ticket','payment','dispute','staff'],true),'Invalid case type.');
   $subject=req('subject',160);$text=req('description',5000);$event=(int)($_POST['event_id']??0);
@@ -92,8 +100,10 @@ function supportHandle(): void {
  }
 }
 function supportView(): void {
+ if(careView())return;
  $u=requireLogin();$id=(int)($_GET['id']??0);$tid=(int)($_GET['ticket_id']??0);
  if(!$id&&$tid){refundPolicyTicketPreview($tid,$u);return;}
+ if(!$id&&isAdmin()&&careQueryText('task')==='refunds'){careAdminRefundQueue();return;}
  if($id){
   $c=one('SELECT * FROM support_cases WHERE id=?',[$id]);must((bool)$c&&((int)$c['user_id']===(int)$u['id']||supportCanManage($c)),'Support case not accessible.');
   if(adminTaskIs('detail')){
@@ -103,7 +113,7 @@ function supportView(): void {
   if($c['type']==='refund')refundCaseSummary($c);
   refundRebookingPrompt($c,(int)$u['id']);
   refundWithdrawalView($c,(int)$u['id']);
-  if($c['type']==='refund')echo '<p><a href="'.e(url('support')).'">'.rf('Support & refund history').'</a></p>';
+  if($c['type']==='refund')echo '<p><a href="'.e(url('support',isAdmin()?['task'=>'refunds']:['care'=>'refunds'])).'">'.rf('Support & refund history').'</a></p>';
   $msgs=all('SELECT m.*,u.full_name FROM case_messages m JOIN users u ON u.id=m.user_id WHERE case_id=? ORDER BY m.id',[$id]);foreach($msgs as $m)echo '<div class="alert alert-light border"><strong>'.e($m['full_name']).'</strong> <span class="small">'.e($m['created_at']).'</span><p>'.e($m['body']).'</p></div>';
   startForm('case_message',['id'=>$id]);area('body','New reply');endForm('Post reply');endPanel();
  }

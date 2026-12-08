@@ -65,14 +65,26 @@ try {
  if($page==='event_category_image')eventCategoryImage();
  if($page==='analytics_data')adminAnalyticsData();
  // Possession-based verification remains separate; logout is POST + CSRF only.
+ if($page==='reset' && $_SERVER['REQUEST_METHOD']==='GET')go('forgot');
  if($page==='verify' && $_SERVER['REQUEST_METHOD']==='GET')uamHandle();
  if($page==='transfer')bookingHandle();
  if($_SERVER['REQUEST_METHOD']==='POST'){
   verifyCsrf();
   $action=(string)($_POST['action']??'');must($action!=='','Form action required.');
-  customerPortalHandle();uamHandle();venueHandle();eventCategoryHandle();eventHandle();sessionHandle();categoryHandle();bookingHandle();supportHandle();scheduleHandle();staffTaskHandle();
+  esRecoveryHandle();customerPortalHandle();uamHandle();venueHandle();eventCategoryHandle();eventHandle();sessionHandle();categoryHandle();bookingHandle();supportHandle();scheduleHandle();staffTaskHandle();
   policyHandle();rewardsHandle();mfaHandle();recommendationHandle();checkinHandle();notificationHandle();
   throw new DomainException('Unknown or unsupported form action.');
+ }
+ if(esReportRequested() && in_array($page,['support','policy','report','ticket_pdf'],true)){
+  if($page==='support'){
+   $u=requireLogin();$id=careQueryInt('id');$task=careQueryText('task');$view=careQueryText('care');
+   if($id){esReportRefundSummary($u,$id);}
+   must(!isset($_GET['id'])&&!isset($_GET['ticket_id']),'Invalid report request.');requireRole('admin');
+   if($task==='refunds'||$view==='refunds')careAdminRefundQueue();
+   must(in_array($view,['','disputes','appeals'],true)&&in_array($task,['','list'],true),'Invalid support report.');must(careReady(),'Customer Care database upgrade required.');careAdminQueue($u,$view);
+  }
+  if($page==='policy'){requireRole('admin');must(in_array(careQueryText('task'),['','list'],true),'Invalid policy report.');careAdminPolicyHistory(careQueryText('policy_view')==='previous'?'previous':'published');}
+  exportHandle($page);
  }
  if($page==='ticket_pdf'||($page==='report'&&isset($_GET['pdf'])))exportHandle($page);
  $pages=[
@@ -135,12 +147,18 @@ try {
  }
  if($e instanceof LoginThrottled){http_response_code(429);header('Retry-After: '.$e->seconds);}
  else http_response_code(http_response_code()>=400?http_response_code():422);
+ if(in_array($page,['forgot','reset'],true)&&!user()){
+  $_GET['page']='forgot';$GLOBALS['es_otp_error']=$e->getMessage();layoutTop('Password recovery');esRecoveryView();layoutBottom();return;
+ }
+ if($page==='mfa'){
+  $account=user();if($account && (int)($account['force_password_change']??0)===1)go('account',['tab'=>'security']);
+  $GLOBALS['es_otp_error']=$e->getMessage();layoutTop('Multi-Factor Authentication');
+  if(!empty($_SESSION['pending_uid'])&&!user())mfaChallengeView(true,$e instanceof LoginThrottled?$e->seconds:0);
+  elseif(user())mfaView();else echo '<a href="'.e(url('login')).'">'.e(tr('Back to sign in')).'</a>';layoutBottom();return;
+ }
  if(uamScopedRequest($page)){
   try{uamRecover($page,$e);}catch(Throwable $renderError){uamUnexpected($page,$renderError);}
   return;
- }
- if($page==='mfa'&&!empty($_SESSION['pending_uid'])&&!user()){
-  layoutTop('Multi-Factor Authentication');mfaChallengeView(true,$e instanceof LoginThrottled?$e->seconds:0);layoutBottom();return;
  }
  // Keep the selected sign-in page visible on wrong-role or wrong-password errors.
  // Credentials are never repeated back into HTML or stored in a flash message.

@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once dirname(__DIR__).'/app/role_workspace.php';
 require_once dirname(__DIR__).'/app/demo_email_policy.php';
 require_once dirname(__DIR__).'/app/security_hardening.php';
 require_once dirname(__DIR__).'/app/venue_booking_policy.php';
@@ -271,7 +272,7 @@ function eventRescheduleControls(array $event,array $sessions): void {
  startForm('event_reschedule',['event_id'=>$event['id']]);field('start_at','New start for first session','datetime-local',datetimeInput($active[0]['start_at']));area('reason','Rescheduling reason');echo '<button class="btn btn-primary" type="submit">Review event reschedule</button></form>';endPanel();
 }
 function eventView(): void {
- $u=requireLogin();$admin=isAdmin();$organiser=hasRole('organiser');$id=(int)($_GET['id']??0);
+ $u=requireLogin();$admin=isAdmin();$organiser=hasRole('organiser');$id=(int)($_GET['id']??0);$organiserSplit=!$admin&&$organiser&&roleWorkspaceName($u)==='organiser';$organiserView=$organiserSplit?roleOrganiserEventView():'';
  if($id){$e=one('SELECT e.*,v.name venue_name FROM events e JOIN venues v ON v.id=e.venue_id WHERE e.id=?',[$id]);must((bool)$e && eventAllowed($id),'Not authorised for this event.');
   $sessions=all('SELECT * FROM event_sessions WHERE event_id=? ORDER BY start_at,id',[$id]);
   if(adminTaskIs('details')){
@@ -301,9 +302,10 @@ function eventView(): void {
   echo '<a href="'.e(url('session',['event_id'=>$id])).'">Open Session Management</a>';endPanel();
   if($admin)eventRescheduleControls($e,$sessions);
   }
- if(adminTaskEnabled())return;
+ if(adminTaskEnabled()||$organiserSplit)return;
  }
- if(adminTaskIs('requests')){panel($organiser&&!$admin?'My Event Requests':'Event applications');
+ if($organiserSplit&&$organiserView==='requests')echo '<div class="role-page-actions"><a class="btn btn-primary" href="'.e(url('events',['organiser_view'=>'create'])).'">+ '.e(tr('Create event request')).'</a></div>';
+ if(adminTaskIs('requests')&&(!$organiserSplit||$organiserView==='requests')){panel($organiser&&!$admin?'My Event Requests':'Event applications');
  if($admin){
   $awaitingReview=($_GET['application_status']??'')==='awaiting_review';
   echo '<form method="get" class="row g-2 align-items-end mb-3"><input type="hidden" name="page" value="events"><input type="hidden" name="task" value="requests"><div class="col-sm-6"><label class="form-label" for="applicationStatus">'.e(tr('Status')).'</label><select class="form-select" id="applicationStatus" name="application_status"><option value=""'.(!$awaitingReview?' selected':'').'>'.e(tr('All statuses')).'</option><option value="awaiting_review"'.($awaitingReview?' selected':'').'>'.e(tr('Pending proposals')).'</option></select></div><div class="col-auto"><button class="btn btn-primary" type="submit">'.e(tr('Apply filters')).'</button></div></form>';
@@ -315,9 +317,10 @@ function eventView(): void {
  $rows[]=$organiser&&!$admin?[e($a['title']),e($a['venue_name']),e($a['preferred_start']),b($a['status']),$controls]:[$proposal,e($a['full_name']),e($a['venue_name']),e($a['preferred_start']),b($a['status']),$controls];}
  tbl($organiser&&!$admin?['Event request','Preferred venue','Proposed start','Status','Actions']:['Proposal','Applicant','Venue','Preferred start','Status','Actions'],$rows);endPanel();}
  if($admin&&adminTaskIs('list')){eventAdminOverview();eventAdminList();}
- if((!$admin&&$organiser)&&adminTaskIs('list')){panel('Event directory');$ev=$admin?all('SELECT id,title,status FROM events ORDER BY id DESC'):all('SELECT e.id,e.title,e.status FROM events e JOIN event_organisers o ON o.event_id=e.id WHERE o.user_id=?',[$u['id']]);
+ if((!$admin&&$organiser)&&adminTaskIs('list')&&(!$organiserSplit||$organiserView==='events')){panel('Event directory');$ev=$admin?all('SELECT id,title,status FROM events ORDER BY id DESC'):all('SELECT e.id,e.title,e.status FROM events e JOIN event_organisers o ON o.event_id=e.id WHERE o.user_id=?',[$u['id']]);
  tbl(['Event','Status','Manage'],array_map(fn($x)=>[e($x['title']),b($x['status']),'<a href="'.e(url('events',['id'=>$x['id']])).'">Open</a>'],$ev));endPanel();}
- if(!$admin && !isset($_GET['id']) && ($organiser||hasRole('customer'))){
+ if(!$admin && !isset($_GET['id']) && ($organiser||hasRole('customer'))&&(!$organiserSplit||$organiserView==='create')){
+   if($organiserSplit)echo '<div class="role-page-actions"><a class="btn btn-outline-primary" href="'.e(url('events',['organiser_view'=>'requests'])).'">← '.e(tr('Event requests')).'</a></div>';
   $editing=isset($_GET['application_id'])?one('SELECT * FROM event_applications WHERE id=? AND applicant_id=?',[(int)$_GET['application_id'],$u['id']]):null;
    if(isset($_GET['application_id']))must((bool)$editing&&in_array($editing['status'],['pending','revision'],true),'This application cannot be edited.');
    $values=$editing??[];$draft=$_SESSION['event_application_draft']??null;

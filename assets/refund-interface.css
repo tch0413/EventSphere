@@ -35,3 +35,12 @@
 .refund-ticket-row input[type=checkbox] { flex-shrink:0; }
 .refund-ticket-note { grid-column:1/-1; padding-inline-start:1.5rem; }
 @media(max-width:400px){.refund-ticket-row { grid-template-columns:minmax(0,1fr); }.refund-ticket-row strong { padding-inline-start:1.5rem; }}
+
+@media print {
+ @page { margin: 14mm; }
+ body.refund-printing #refund-print-summary { border:0!important; font-size:11pt; }
+ body.refund-printing #refund-print-summary::before { content:"EventSphere  /  SICC"; display:block; color:#142b45; font-weight:700; font-size:20pt; padding:0 0 10pt; margin-bottom:16pt; border-bottom:2pt solid #b39253; }
+ body.refund-printing #refund-print-summary h3 { color:#142b45; font-size:17pt; }
+ body.refund-printing #refund-print-summary .refund-stage { break-inside:avoid; }
+ body.refund-printing #refund-print-summary .refund-facts { overflow-wrap:anywhere; }
+}

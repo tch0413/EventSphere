@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require_once __DIR__.'/demo_email_policy.php';
 require_once __DIR__.'/uam_phase02_rules.php';
+require_once __DIR__.'/staff_credentials.php';
 function uamP02Target(int $id,bool $lock=false): array {
  $u=one('SELECT * FROM users WHERE id=?'.($lock?' FOR UPDATE':''),[$id]);if(!$u)uamP02Fail('id','Select an existing account.');
  $u['roles']=array_column(all('SELECT role FROM user_roles WHERE user_id=? ORDER BY role',[$id]),'role');sort($u['roles']);return $u;
@@ -49,19 +50,21 @@ function uamPhase02Handle(string $action,array $in): void {
   message($result);go('account',uamPhase02Params($action));
  }
  if($action==='staff_create'){
-  tx(function()use($in){
+  unset($_SESSION['new_staff']);
+  $handoff=tx(function()use($in,$actorId){
    $cat=one('SELECT * FROM staff_categories WHERE id=? FOR UPDATE',[$in['staff_category_id']]);
    if(!$cat||!(int)$cat['active'])uamP02Fail('staff_category_id','Select an active staff category.');
    try{uamP02Permissions(json_decode($cat['permissions_json'],true));}catch(UamFormError){uamP02Fail('staff_category_id','Select an active staff category.');}
    $shown=$GLOBALS['uam_submission']['categories'][(string)$cat['id']]??'';
    if(!hash_equals((string)$shown,uamP02Fingerprint([$cat['name'],$cat['permissions_json'],(int)$cat['active']])))uamP02Fail('staff_category_id','Category permissions changed. Review them again before creating staff.');
    if(one('SELECT id FROM users WHERE email=?',[$in['email']]))uamP02Fail('email','This email address cannot be used. Check it or use another address.');
-   $temp=bin2hex(random_bytes(8)).'a1';$staff='S'.strtoupper(substr(token(5),0,9));
+   $temp=staffTemporaryPassword();$staff=staffNewId();
    q('INSERT INTO users(full_name,email,phone,password_hash,staff_id,staff_category_id,verified_at,force_password_change) VALUES(?,?,?,?,?,?,NOW(),1)',[$in['full_name'],$in['email'],$in['phone'],securityPasswordHash($temp),$staff,$cat['id']]);
    $id=(int)db()->lastInsertId();q("INSERT INTO user_roles(user_id,role) VALUES(?,'staff')",[$id]);
-   notify($id,'Staff onboarding','Your Staff ID is '.$staff.'. A private credential message was queued. Change your temporary password at first sign-in.');
-   authPrivateMail($in['email'],APP_NAME.' staff onboarding credential','Your Staff ID is '.$staff.'. Temporary password: '.$temp.'. Change this credential at first sign-in.');audit('staff_create','users',$id);
-  });message('Staff account created. Private credentials were queued; first-login password change is required.');go('uam',['task'=>'list','role'=>'staff']);
+   notify($id,'Staff onboarding','Your staff account is ready. Change your temporary password at first sign-in.');
+   audit('staff_create','users',$id);
+   return staffCredentialEnvelope($actorId,$id,$staff,$temp,false);
+  });$_SESSION['new_staff']=$handoff;go('uam',['task'=>'list','account_type'=>'staff']);
  }
  if(in_array($action,['category_staff','category_staff_update'],true)){
   if($action==='category_staff_update'&&isset($in['review_only']))throw new UamPermissionReview($in);
@@ -80,6 +83,7 @@ function uamPhase02Handle(string $action,array $in): void {
    audit('staff_permissions_updated','staff_categories',$in['id'],'affected staff count='.count($staff));return 'Staff category updated. Permissions take effect immediately.';
   });message($result);go('uam',['task'=>'permissions']);
  }
+ if($action==='staff_reset')unset($_SESSION['new_staff']);
  $result=tx(function()use($action,$in,$actorId,&$selfRevoked){
   $event=null;
   if(in_array($action,['assign_organiser','revoke_organiser'],true)){$event=one('SELECT * FROM events WHERE id=? FOR UPDATE',[$in['event_id']]);if(!$event)uamP02Fail('event_id','Select an existing event.');}
@@ -96,8 +100,9 @@ function uamPhase02Handle(string $action,array $in): void {
   if($u['status']!=='active')uamP02Fail('id','Select an active account.');
   if($action==='staff_reset'){
    if(!in_array('staff',$u['roles'],true)||in_array('admin',$u['roles'],true)||$in['id']===$actorId)uamP02Fail('id','Select an active staff account without Administrator access.');
-   $temp=bin2hex(random_bytes(9)).'B2';q('UPDATE users SET password_hash=?,force_password_change=1,current_session_hash=NULL WHERE id=?',[securityPasswordHash($temp),$in['id']]);authInvalidateChallenges($in['id']);
-   authPrivateMail($u['email'],APP_NAME.' staff recovery credential','Your Staff ID is '.$u['staff_id'].'. Temporary password: '.$temp.'. Change it at first sign-in.');audit('admin_verified_staff_reset','users',$in['id'],'Identity check confirmed; no credential logged');return 'Staff reset completed. Private credentials were queued; first-login password change is required.';
+   $temp=staffTemporaryPassword();$staff=trim((string)($u['staff_id']??''))!==''?(string)$u['staff_id']:staffNewId();
+   q('UPDATE users SET password_hash=?,staff_id=?,force_password_change=1,current_session_hash=NULL WHERE id=?',[securityPasswordHash($temp),$staff,$in['id']]);authInvalidateChallenges($in['id']);
+   audit('admin_verified_staff_reset','users',$in['id'],'Identity check confirmed; no credential logged');return staffCredentialEnvelope($actorId,$in['id'],$staff,$temp,true);
   }
   $role=$action==='role_add'?$in['role']:'organiser';$hasRole=in_array($role,$u['roles'],true);
   if($action==='assign_organiser'&&one('SELECT user_id FROM event_organisers WHERE event_id=? AND user_id=?',[$in['event_id'],$in['id']]))return 'No changes were needed.';
@@ -106,6 +111,7 @@ function uamPhase02Handle(string $action,array $in): void {
   if($action==='assign_organiser'){q('INSERT INTO event_organisers(event_id,user_id) VALUES(?,?)',[$in['event_id'],$in['id']]);audit('assign_organiser','events',$in['event_id'],'user '.$in['id']);return 'Organiser assigned. Newly granted roles require signing in again.';}
   audit('add_role','users',$in['id'],$role);return 'Role granted. The user must sign in again before using changed roles.';
  });
+ if($action==='staff_reset'){$_SESSION['new_staff']=$result;go('uam',['task'=>'list','account_type'=>'staff']);}
  if($selfRevoked){sessionLogout();message($result);go('login');}
  message($result);go('uam',uamPhase02Params($action));
  }catch(PDOException $error){if((string)$error->getCode()==='23000')uamP02Fail('_form','A duplicate or conflicting record prevented this change. Review the current records and try again.');throw $error;}

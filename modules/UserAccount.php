@@ -82,40 +82,16 @@ function uamHandle(): void {
   must($page==='login','Use the shared sign-in page.');
   must(!user(),'You are already signed in.');
   loginUnified(req('login'),(string)($_POST['password']??''));
-  if(!empty($_SESSION['pending_mfa'])){message('Enter your authenticator code.');go('mfa');}
+  if(!empty($_SESSION['pending_mfa'])){go('mfa');}
   message('Login successful.');afterUnifiedLogin();
  }
- if($action==='forgot'){
-  $email=ensureEmail(req('email'));$u=one("SELECT id FROM users WHERE email=? AND status='active'",[$email]);
-  if($u)try{tx(function()use($u){
-   $account=authLockAccount((int)$u['id']);
-   if(!(bool)scalar("SELECT COUNT(*) FROM user_roles WHERE user_id=? AND role IN ('staff','admin')",[$u['id']])
-      && !(bool)scalar("SELECT COUNT(*) FROM auth_tokens WHERE user_id=? AND purpose='reset' AND used_at IS NULL AND expires_at>DATE_ADD(NOW(),INTERVAL 50 MINUTE)",[$u['id']])){
-    $raw=issueAuthToken((int)$u['id'],'reset');authQueueNotice((int)$u['id'],$account['email'],APP_NAME.' password reset','Reset within one hour: '.mailLink('reset',$raw));
-   }
-  });}catch(DomainException){/* A concurrently deactivated account receives the same public response. */}
-  message('If this email belongs to an eligible account, a reset notification has been queued.');go('forgot');
- }
- if($action==='reset'){
-  $raw=req('token',128);$pw=(string)($_POST['password']??'');
-  must((bool)preg_match('/^[0-9a-f]{48}$/D',$raw),'Reset link invalid or expired.');
-  uamPasswordPolicy($pw);must(hash_equals($pw,$_POST['confirm']),'Enter the same new password in both fields.');
-  tx(function()use($raw,$pw){
-   $lookup=one("SELECT user_id FROM auth_tokens WHERE token_hash=? AND purpose='reset'",[hash('sha256',$raw)]);
-   must((bool)$lookup,'Reset link invalid or expired.');authLockAccount((int)$lookup['user_id']);
-   $r=one("SELECT * FROM auth_tokens WHERE token_hash=? AND purpose='reset' AND expires_at>NOW() AND used_at IS NULL FOR UPDATE",[hash('sha256',$raw)]);
-   must((bool)$r,'Reset link invalid or expired.');
-   must(!(bool)scalar("SELECT COUNT(*) FROM user_roles WHERE user_id=? AND role IN ('staff','admin')",[$r['user_id']]),'This account requires administrator-assisted recovery.');
-   q('UPDATE users SET password_hash=?,current_session_hash=NULL WHERE id=?',[securityPasswordHash($pw),$r['user_id']]);
-   authInvalidateChallenges((int)$r['user_id']);
-   audit('reset_password','users',(int)$r['user_id']);
-  });authClearPendingLogin();message('Password changed. Sign in again.');go('login');
- }
+ if(in_array($action,['forgot','reset'],true))go('forgot'); // Retired reset-link forms.
  if($action==='password_change'){
   $u=requireLogin();$newPw=$_POST['new_password'];uamPasswordPolicy($newPw);
   must(hash_equals($newPw,$_POST['confirm_new_password']),'New passwords do not match.');
   $id=(int)$u['id'];authAccountThrottleCheck($id);
   if(!password_verify($_POST['current_password'],$u['password_hash'])){authAccountThrottleFailure($id);throw new UamFormError(['current_password'=>'The current password is incorrect. Re-enter it and try again.']);}
+  if(!empty($u['force_password_change'])&&password_verify($newPw,$u['password_hash']))throw new UamFormError(['new_password'=>'Choose a password different from your temporary password.']);
   $newLoginKey=token();
   tx(function()use($u,$id,$newPw,$newLoginKey){
    $locked=authLockAccount($id,$u);
@@ -147,7 +123,7 @@ function uamView(string $page): void {
  }
  if($page==='login'||$page==='booking_signin'||$page==='forgot'||loginPortalForPage($page)!==null){loginScreensView($page);return;}
  if($page==='reset'){
-  uamPublicForm('reset');return;
+  go('forgot');
  }
  if(in_array($page,['account','uam'],true)){uamPhase02View($page);return;}
 }

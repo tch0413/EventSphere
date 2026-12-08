@@ -48,5 +48,9 @@ try {
   $subject='Session reminder: '.$r['booking_ref'];
   if(!(int)scalar('SELECT COUNT(*) FROM notifications WHERE user_id=? AND subject=?',[$r['user_id'],$subject]))notify((int)$r['user_id'],$subject,'Your SICC event session begins at '.$r['start_at'].' MYT. Check your e-tickets.');
  }
+ require_once dirname(__DIR__).'/features/SupportCare.php';
+ require_once dirname(__DIR__).'/app/auth.php';
+ $careUpdated=careReady()?careSweep():0;
+ echo 'Customer Care cases updated '.$careUpdated."\n";
  echo 'Expired holds '.$expired.', outbox deliveries '.$n.', reminders checked '.count($reminders)."\n";
 } catch(Throwable $e){fwrite(STDERR,"Background job failed. Review private transport/database configuration.\n");exit(1);}

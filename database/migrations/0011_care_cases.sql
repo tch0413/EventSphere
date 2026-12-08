@@ -1,0 +1,23 @@
+CREATE TABLE IF NOT EXISTS care_cases (
+ case_id BIGINT UNSIGNED PRIMARY KEY,
+ category VARCHAR(32) NOT NULL,
+ assigned_to BIGINT UNSIGNED NULL,
+ booking_id BIGINT UNSIGNED NULL,
+ payment_id BIGINT UNSIGNED NULL,
+ workflow VARCHAR(24) NOT NULL DEFAULT 'open',
+ response_due_at DATETIME NULL,
+ first_response_at DATETIME NULL,
+ resolved_at DATETIME NULL,
+ closed_at DATETIME NULL,
+ organiser_id BIGINT UNSIGNED NULL,
+ organiser_requested_at DATETIME NULL,
+ organiser_prompt TEXT NULL,
+ organiser_response TEXT NULL,
+ organiser_responded_at DATETIME NULL,
+ FOREIGN KEY(case_id) REFERENCES support_cases(id),
+ FOREIGN KEY(assigned_to) REFERENCES users(id),
+ FOREIGN KEY(booking_id) REFERENCES booking_orders(id),
+ FOREIGN KEY(payment_id) REFERENCES payment_transactions(id),
+ FOREIGN KEY(organiser_id) REFERENCES users(id),
+ INDEX(assigned_to,workflow), INDEX(workflow,response_due_at), INDEX(organiser_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

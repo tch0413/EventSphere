@@ -5,6 +5,7 @@ require_once dirname(__DIR__).'/app/security_hardening.php';
 require_once dirname(__DIR__).'/app/i18n.php';
 require_once __DIR__.'/RefundInterface.php';
 require_once __DIR__.'/RefundV6.php';
+require_once __DIR__.'/CareDashboard.php';
 function policyTiers(string $input): array {
  // Zero-based minimum elapsed days. Sorting adjacent thresholds makes overlaps/gaps impossible.
  $rows=preg_split('/[,;\n]+/',trim($input));$tiers=[];
@@ -59,27 +60,9 @@ function refundPolicyHistoryFilters(array $input): array {
 }
 function policyView(): void {
  requireRole('admin');
- echo '<p class="text-muted">'.rf('Manage the refund terms used by Customer Support. Published versions are immutable; a new version applies to future purchases only.').'</p>';
- echo '<p><a class="btn btn-sm btn-outline-primary" href="'.e(url('support',['task'=>'refunds'])).'">'.rf('Open refund request queue').'</a></p>';
- if(adminTaskIs('list')){
-  panel('Published policy history');
-  [$search,$scope]=refundPolicyHistoryFilters($_GET);
-  echo '<form method="get" class="row g-2 align-items-end mb-3"><input type="hidden" name="page" value="policy"><input type="hidden" name="task" value="list"><div class="col-md-6"><label class="form-label" for="policy-search">'.rf('Search policy, event or ticket type').'</label><input class="form-control" id="policy-search" name="q" maxlength="160" value="'.e($search).'"></div><div class="col-md-4"><label class="form-label" for="policy-scope">'.rf('Scope').'</label><select class="form-select" id="policy-scope" name="scope">';
-  foreach([''=>'All scopes','platform'=>'Platform default','event'=>'Event','category'=>'Ticket category'] as $key=>$label)echo '<option value="'.e($key).'"'.($scope===$key?' selected':'').'>'.rf($label).'</option>';
-  echo '</select></div><div class="col-md-2"><button class="btn btn-primary" type="submit">'.rf('Filter').'</button> <a href="'.e(url('policy',['task'=>'list'])).'">'.rf('Clear').'</a></div></form>';
-  $where=[];$args=[];
-  if($search!==''){$where[]='(v.name LIKE ? OR e.title LIKE ? OR c.name LIKE ?)';$args=array_fill(0,3,'%'.$search.'%');}
-  if($scope==='platform')$where[]='v.event_id IS NULL AND v.category_id IS NULL';
-  if($scope==='event')$where[]='v.event_id IS NOT NULL AND v.category_id IS NULL';
-  if($scope==='category')$where[]='v.category_id IS NOT NULL';
-  $p=all('SELECT v.*,e.title event_title,c.name category_name,t.name template_name FROM refund_policy_versions v LEFT JOIN events e ON e.id=v.event_id LEFT JOIN ticket_categories c ON c.id=v.category_id LEFT JOIN refund_policy_templates t ON t.id=v.template_id'.($where?' WHERE '.implode(' AND ',$where):'').' ORDER BY v.id DESC LIMIT 100',$args);
-  echo '<p class="small text-muted">'.rf('Showing up to 100 matching versions. Scope precedence: ticket category → event → platform default.').'</p>';
-  if(!$p)echo '<p class="text-muted">'.rf('No matching published policies.').'</p>';
-  foreach($p as $v){
-   echo '<details class="border rounded p-3 mb-2"><summary class="fw-semibold">'.e($v['name']).' · v'.e($v['version_no']).' · '.rf(refundPolicyScope($v)).'</summary><div class="mt-3"><p class="small text-muted">Policy #'.e($v['id']).' · '.rf('Published').' '.e($v['published_at']).' MYT</p><dl class="row"><dt class="col-sm-4">'.rf('Event').'</dt><dd class="col-sm-8">'.(isset($v['event_title'])?e($v['event_title']):rf('All events')).'</dd><dt class="col-sm-4">'.rf('Ticket category').'</dt><dd class="col-sm-8">'.(isset($v['category_name'])?e($v['category_name']):rf('All ticket types in scope')).'</dd><dt class="col-sm-4">'.rf('Template').'</dt><dd class="col-sm-8">'.(isset($v['template_name'])?e($v['template_name']):rf('None')).'</dd><dt class="col-sm-4">'.rf('Additional fees on ordinary requests').'</dt><dd class="col-sm-8">'.rf($v['fee_refundable']?'Refundable':'Not refundable').'</dd></dl>';
-   refundPolicyTierTable(all('SELECT minimum_seconds,percentage FROM refund_tiers WHERE policy_id=? ORDER BY minimum_seconds DESC',[$v['id']]));echo '</div></details>';
-  }endPanel();
- }
+ $view=careQueryText('policy_view')==='previous'?'previous':'published';
+ echo '<div class="care-workspace care-dash">';carePolicyHeader(adminTaskCurrent('policy'),$view);
+ if(adminTaskIs('list'))careAdminPolicyHistory($view);
  if(adminTaskIs('template')){
   panel('Create reusable template');echo '<p class="text-muted">'.rf('A template is a reusable label for policy versions; creating it does not publish a policy.').'</p>';startForm('policy_template');field('name','Template name','text','','required maxlength="160"');endForm('Create template');endPanel();
   panel('Existing templates');$templates=all('SELECT id,name,active FROM refund_policy_templates ORDER BY name LIMIT 100');tbl(['Template','Status'],array_map(fn($t)=>[e($t['name']),rf($t['active']?'Active':'Inactive')],$templates));endPanel();
@@ -97,6 +80,7 @@ function policyView(): void {
   echo '<div class="alert alert-warning">'.rf('Publishing changes the terms for future purchases in the selected scope. Review the scope and tiers before submitting.').'</div>';
   endForm('Publish a new policy version');endPanel();
  }
+ echo '</div>';
 }
 /** Shared allowlist for the form, submission validation and rebooking prompt. */
 function refundReasonOptions(): array {

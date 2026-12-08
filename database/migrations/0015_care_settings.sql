@@ -1,0 +1,3 @@
+CREATE TABLE IF NOT EXISTS care_settings (
+ setting_key VARCHAR(48) PRIMARY KEY, setting_value INT UNSIGNED NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

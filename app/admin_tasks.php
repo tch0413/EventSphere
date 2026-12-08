@@ -3,7 +3,7 @@ declare(strict_types=1);
 /** Presentation routing only: existing view/POST authorization remains authoritative. */
 function adminTaskGroups(): array {
  return [
- 'Insights'=>[['dashboard','overview','Overview'],['dashboard','analytics','Sales & analytics'],['dashboard','finance','Revenue summary'],['dashboard','events','Event performance'],['report','','Reports']],
+ 'Overview'=>[['dashboard','analytics','Sales & analytics'],['report','','Reports']],
  'Events'=>[['events','requests','Event applications'],['events','list','Event directory'],['event_category','list','Event categories'],['session','list','Event sessions']],
  'Venue directory'=>[['venue','list','Venue directory']],
  'Ticket operations'=>[['booking','list','Bookings'],['booking','tickets','Issued tickets'],['booking','payments','Payment transactions'],['booking','complimentary','Complimentary tickets'],['category','list','Ticket types'],['checkin','scan','Scan tickets'],['checkin','manual','Manual check-in'],['checkin','history','Admission history']],
@@ -120,6 +120,10 @@ function adminTaskTitle(string $page,string $fallback): string {
  return $options[$task]??$fallback;
 }
 function adminTaskToolbar(string $page): void {
+ if($page==='support' && function_exists('careReady') && careReady() && !isset($_GET['ticket_id'])){
+  $id=careQueryInt('id');$refund=$id?scalar('SELECT type FROM support_cases WHERE id=?',[$id])==='refund':(careQueryText('task')==='refunds'||careQueryText('care')==='refunds');
+  if(!$refund)return;
+ }
  $task=adminTaskCurrent($page);$options=adminTaskOptions($page);if(!$options)return;
  $links=match($page){
  'events'=>isset($_GET['id'])?['details','status','translations','sessions']:['requests','list'],
@@ -129,7 +133,7 @@ function adminTaskToolbar(string $page): void {
  'rewards'=>match($task){'promotions','promo_create','promo_edit'=>['promotions','promo_create'],'bundles','bundle_create'=>['bundles','bundle_create'],default=>[]},
  'policy'=>['list','template','publish'], 'checkin'=>[],default=>array_keys($options)};
  $params=[];foreach(['id','order_id','event_id'] as $k)if(isset($_GET[$k])&&is_scalar($_GET[$k]))$params[$k]=(string)$_GET[$k];
- if(isset($_GET['id'])||isset($_GET['order_id']))echo '<a class="admin-back" href="'.e(adminTaskLink($page,$page==='events'?'list':'list')).'">← '.e(tr('Back to records')).'</a>';
+ if(isset($_GET['id'])||isset($_GET['order_id']))echo '<a class="admin-back" href="'.e(adminTaskLink($page,$page==='support'&&!empty($refund)?'refunds':'list')).'">← '.e(tr('Back to records')).'</a>';
  if(count($links)<2)return;
  echo '<nav class="admin-task-nav" aria-label="'.e(tr('Related actions')).'">';
  foreach($links as $k){if(!isset($options[$k]))continue;$selected=$task===$k;echo '<a class="admin-task-link'.($selected?' active':'').'" href="'.e(adminTaskLink($page,$k,$params)).'"'.($selected?' aria-current="page"':'').'>'.e(tr($options[$k])).'</a>';}

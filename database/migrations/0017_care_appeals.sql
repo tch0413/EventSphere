@@ -1,0 +1,5 @@
+CREATE TABLE IF NOT EXISTS care_appeals (
+ case_id BIGINT UNSIGNED PRIMARY KEY, decision_id BIGINT UNSIGNED NOT NULL,
+ submitted_by BIGINT UNSIGNED NOT NULL, reason TEXT NOT NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ FOREIGN KEY(case_id) REFERENCES support_cases(id), FOREIGN KEY(decision_id) REFERENCES care_decisions(id), FOREIGN KEY(submitted_by) REFERENCES users(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

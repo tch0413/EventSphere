@@ -60,7 +60,9 @@ function venueDirectoryView():void {
   $f=venueQuery($_GET);$levels=array_column(all('SELECT DISTINCT level_no FROM venues ORDER BY level_no'),'level_no');venueFilters($f,'venue',$levels);
   [$where,$params]=venueCriteria($f);$total=(int)scalar('SELECT COUNT(*) FROM venues v'.$where,$params);$pages=max(1,(int)ceil($total/6));$page=min($f['venue_page'],$pages);$offset=($page-1)*6;
   $rows=all('SELECT v.*,p.name parent_name FROM venues v LEFT JOIN venues p ON p.id=v.parent_id'.$where.' ORDER BY v.level_no,v.name,v.id LIMIT 6 OFFSET '.$offset,$params);
-  echo '<p class="ven-result-count" role="status">'.e(venueText('Matching venues')).': '.$total.' · '.e(venueText('Showing')).' '.count($rows).'</p>';
+  echo '<div id="venue-results" class="ven-results-heading" tabindex="-1">';
+  if($f['level']!=='')echo '<h2>'.e(venueText('Level')).' '.e($f['level']).'</h2>';
+  echo '<p class="ven-result-count" role="status">'.e(venueText('Matching venues')).': '.$total.' · '.e(venueText('Showing')).' '.count($rows).'</p></div>';
   if(!$rows)venueNotice('No matching venues. Change or reset the filters.','venue',false);
   else {
    echo '<div class="ven-card-grid" role="region" aria-label="'.e(venueText('Venue results')).'">';
@@ -80,7 +82,7 @@ function venueDirectoryView():void {
  }catch(DomainException){http_response_code(422);venueNotice('Check the venue filters and try again.');}
  catch(Throwable){http_response_code(503);venueNotice('Venue information could not be loaded. Try again or contact the administrator.');}
  echo '<details class="ven-help"><summary>'.e(venueText('Capacity and record status information')).'</summary><p>'.e(venueText(venueCapacityNote())).'</p><p>'.e(venueText(venueStatusNote())).'</p></details>';
- echo '<nav class="ven-actions" aria-label="'.e(venueText('Related actions')).'"><a href="'.e(venueUrl('floor')).'">'.e(venueText('Browse floor directory')).'</a><a href="'.e(venueUrl('venue',['task'=>'layouts'])).'">'.e(venueText('Venue layouts')).'</a><a href="'.e(venueUrl('venue',['task'=>'blocks'])).'">'.e(venueText('Recorded unavailable periods')).'</a></nav></section>';
+ echo '<nav class="ven-actions" aria-label="'.e(venueText('Related actions')).'"><a href="'.e(venueUrl('floor')).'">'.e(venueText('Browse floor directory')).'</a><a href="'.e(venueUrl('venue',['task'=>'layouts'])).'">'.e(venueText('Venue layouts')).'</a><a href="'.e(venueUrl('venue',['task'=>'blocks'])).'">'.e(venueText('Recorded unavailable periods')).'</a></nav></section><script src="assets/venue-directory-scroll.js?v='.e((string)filemtime(dirname(__DIR__).'/assets/venue-directory-scroll.js')).'" defer></script>';
 }
 function venueDetailView():void {
  requireRole('admin','organiser');echo '<section class="ven-detail ven-redesign">';

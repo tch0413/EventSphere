@@ -14,7 +14,10 @@
     const groupMatches=group.querySelector('summary').textContent.toLocaleLowerCase().includes(query);
     let visible=0;
     group.querySelectorAll('.customer-side-link').forEach(link=>{const match=!query||groupMatches||link.textContent.toLocaleLowerCase().includes(query);link.hidden=!match;if(match)visible++;});
-    group.hidden=visible===0;count+=visible;
+    group.hidden=visible===0;
+    const overviewShell=group.closest('.admin-overview-shell');
+    if(overviewShell)overviewShell.hidden=group.hidden;
+    count+=visible;
     if(query&&visible)group.open=true;else if(!query&&filtering)group.open=original.get(group);
    });
    directLinks.forEach(link=>{const match=!query||link.textContent.toLocaleLowerCase().includes(query);link.hidden=!match;if(match)count++;});

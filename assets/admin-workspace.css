@@ -50,3 +50,23 @@
 .admin-workspace .admin-quick-action{color:#25445f;background:#fff;border-color:#b9c6d1}
 .admin-workspace .admin-quick-action:hover,.admin-workspace .admin-quick-action:focus-visible,.admin-workspace .admin-quick-action:active{color:#fff;background:#213951;border-color:#213951;transform:none}
 @media(prefers-reduced-motion:reduce){.admin-workspace a.admin-metric-link,.admin-workspace .admin-quick-action{transition:none;transform:none}}
+
+/* Sidebar navigation is interactive, not editable text. Keep keyboard focus visible. */
+.admin-sidebar .admin-nav-group>summary,.admin-sidebar .customer-side-link{-webkit-user-select:none;user-select:none;caret-color:transparent}
+.admin-sidebar .admin-nav-group>summary *,.admin-sidebar .customer-side-link *{caret-color:transparent}
+.admin-sidebar .admin-nav-group>summary:focus-visible,.admin-sidebar .customer-side-link:focus-visible{outline:2px solid #a6813c;outline-offset:2px}
+
+/* Overview: separate dashboard link and native disclosure hit targets. */
+.admin-sidebar .admin-overview-shell{position:relative;min-width:0}
+.admin-sidebar .admin-overview-shell[hidden]{display:none!important}
+.es-admin .admin-sidebar .admin-overview-group>summary{position:relative;padding:0;min-height:44px;display:flex;justify-content:flex-end;gap:0}
+.admin-sidebar .admin-overview-group>summary:after{content:none;display:none}
+.admin-sidebar .admin-overview-link{position:absolute;z-index:1;top:5px;left:0;right:44px;min-height:44px;padding:9px 10px;color:#f2f5f8;font-size:13px;font-weight:700;text-decoration:none;border-radius:7px;caret-color:transparent}
+.es-role-admin.es-admin .admin-sidebar .admin-overview-link .es-icon{color:inherit}
+.admin-sidebar .admin-overview-link:hover{color:#fff;text-decoration:none}
+.admin-sidebar .admin-overview-link:focus-visible{outline:2px solid #a6813c;outline-offset:-2px}
+.admin-sidebar .admin-overview-chevron{width:44px;height:44px;display:grid;place-items:center;flex:none;color:inherit}
+.admin-sidebar .admin-overview-chevron:before{content:"";width:8px;height:8px;border-right:2px solid currentColor;border-top:2px solid currentColor;transform:rotate(45deg)}
+.admin-sidebar .admin-overview-group[open]>summary .admin-overview-chevron:before{transform:rotate(135deg)}
+.es-role-admin.es-admin .admin-sidebar .admin-overview-group>summary.admin-overview-current{background:#efce86;color:#14283f}
+.es-role-admin.es-admin .admin-sidebar .admin-overview-active>.admin-overview-link{color:#14283f}

@@ -1,0 +1,118 @@
+/* Shared UI caret policy: loaded by layoutTop on every HTML page, including guest/login/error pages.
+   Never disable keyboard navigation or the visible text cursor in editable controls. */
+html, body, body * { caret-color: transparent !important; }
+body :is(input:not([type]),input[type=text],input[type=search],input[type=email],input[type=password],input[type=tel],input[type=url],input[type=number],input[type=date],input[type=time],input[type=datetime-local],input[type=month],input[type=week],textarea,[contenteditable]:not([contenteditable=false]),[contenteditable]:not([contenteditable=false]) *) { caret-color: auto !important; }
+body :is(button,a,summary,[role=button],[role=tab],label,select) { cursor: pointer; }
+body :is(button,summary,[role=button],[role=tab]) { -webkit-user-select:none;user-select:none; }
+body :is(a,button,summary,[role=button],[role=tab]):focus-visible { outline:2px solid #b18a40;outline-offset:3px; }
+/* Do not remove literal data, text selection in reports, or meaningful focus outlines. */
+.es-role-admin.es-admin .admin-workspace .admin-sidebar {background:linear-gradient(145deg,#10263d,#17354b);color:#fff;border-color:#17354b}
+.es-role-admin .admin-sidebar .customer-side-logo{color:#fff;border-color:#ffffff30}
+.es-role-admin .admin-sidebar .customer-side-logo small{color:#f3ce80}
+.es-role-admin .admin-sidebar .customer-side-emblem{background:#fff;color:#9b6a1c}
+.es-role-admin .admin-sidebar .es-nav-search input{background:#203b53;color:#fff;border-color:#657e91}
+.es-role-admin .admin-sidebar .es-nav-search input::placeholder{color:#d9e3ec}
+.es-role-admin .admin-sidebar .es-nav-empty{color:#fff}
+.es-role-admin .admin-sidebar .admin-nav-group{border-color:#ffffff20}
+.es-role-admin .admin-sidebar .admin-nav-group summary,.es-role-admin .admin-sidebar .customer-side-link,.es-role-admin .admin-sidebar .es-icon,.es-role-admin .admin-sidebar .admin-nav-group summary:after{color:#f2f5f8}
+.es-role-admin.es-admin .admin-sidebar .admin-nav-group[open]>summary,.es-role-admin .admin-sidebar .admin-nav-group summary:hover,.es-role-admin .admin-sidebar .customer-side-link:hover{background:#29465d;color:#fff}
+.es-role-admin.es-admin .admin-sidebar .customer-side-link.active,.es-role-admin.es-admin .admin-sidebar .admin-nav-direct.active{background:#efce86;color:#14283f;box-shadow:none}
+.es-role-admin.es-admin .admin-sidebar .customer-side-link.active .es-icon{color:#14283f}
+.es-role-admin.es-admin .admin-sidebar .admin-nav-events .admin-nav-links{border-left:0}
+/* Overview is a split dashboard link and disclosure, so keep their colours in sync.
+   The active rule must follow the generic open/hover group rules above. */
+.es-role-admin.es-admin .admin-sidebar .admin-overview-shell > .admin-overview-link{color:#f2f5f8}
+.es-role-admin.es-admin .admin-sidebar .admin-overview-shell > .admin-overview-link:hover{color:#fff}
+.es-role-admin.es-admin .admin-sidebar .admin-overview-shell > .admin-overview-link .es-icon{color:inherit}
+.es-role-admin.es-admin .admin-sidebar .admin-overview-shell.admin-overview-active > .admin-overview-link,
+.es-role-admin.es-admin .admin-sidebar .admin-overview-shell.admin-overview-active > .admin-overview-link:hover{color:#14283f}
+.es-role-admin.es-admin .admin-sidebar .admin-overview-shell.admin-overview-active > .admin-overview-group > summary{background:#efce86;color:#14283f}
+.es-role-customer{background:#f7f5f1}
+.es-role-customer.es-glass-portal .customer-sidebar{background:#fff;border-color:#e7e1d7}
+.es-role-customer.es-glass-portal .customer-welcome{background:linear-gradient(90deg,#102a43 0%,#1b3b53ed 44%,#18344b45 100%),url('images/sicc-hero.jpg') center 55%/cover;color:#fff;border:0;min-height:210px}
+.es-role-customer.es-glass-portal .customer-welcome h2,.es-role-customer.es-glass-portal .customer-welcome p{color:#fff}
+.es-role-customer.es-glass-portal .customer-welcome p{max-width:42ch}
+.es-role-customer.es-glass-portal .customer-welcome-kicker,.es-role-customer.es-glass-portal .customer-welcome-dot{color:#e9c77e}
+.es-role-customer.es-glass-portal .customer-welcome .btn-light{background:#f0d18d;border-color:#f0d18d;color:#172d42}
+.es-role-customer .customer-welcome-decoration{display:none}
+.es-role-customer .customer-stats{grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:18px}
+.es-role-customer .customer-stat .es-icon{width:21px;height:21px;color:#a57528;margin-inline-end:5px}
+.role-customer-overview{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:16px;margin-bottom:24px}
+.role-reward-preview{border-radius:16px;background:linear-gradient(125deg,#142b43,#2e4a5c);color:white;padding:22px;display:flex;flex-direction:column;align-items:flex-start;gap:8px}
+.role-reward-preview strong{font-size:2rem;line-height:1.1;color:white}
+.role-reward-preview>span{color:#f0d18d;font-weight:700}
+.es-operations-workspace{background:#f1f4f7;color:#172e43}
+.es-role-staff.es-operations-workspace{background:#eef4f3}
+.es-operations-workspace .site-header{background:#fff;border-bottom:1px solid #dce4ec}
+.es-operations-workspace .nav-shell{max-width:1600px;padding-inline:24px}
+.es-operations-workspace .brand-monogram,.es-operations-workspace .brand-subtitle{color:#173047}
+.es-operations-workspace .brand-subtitle small{color:#775625}
+.es-operations-workspace .language-trigger,.es-operations-workspace .user-trigger{background:#fff;color:#203c56;border:1px solid #dce4ec}
+.es-operations-workspace .main-shell-customer{max-width:1600px!important;padding-inline:24px}
+.es-operations-workspace .navbar-collapse:empty{display:none!important}
+.role-operations-sidebar .customer-side-link{gap:10px;display:flex;align-items:center;min-height:43px;margin:3px 0}
+.role-operations-sidebar .es-icon{width:19px;height:19px;flex:none}
+.es-role-organiser .role-operations-sidebar{background:#fff;border-color:#dce4ec}
+.es-role-organiser .role-operations-sidebar .customer-side-link.active{background:#213e59;color:#fff}
+.es-role-staff .role-operations-sidebar{background:#143d40;color:#fff;border-color:#143d40}
+.es-role-staff .role-operations-sidebar .customer-side-logo{color:#fff;border-color:#ffffff30}
+.es-role-staff .role-operations-sidebar .customer-side-logo small{color:#b5e2d7}
+.es-role-staff .role-operations-sidebar .customer-side-link{color:#fff}
+.es-role-staff .role-operations-sidebar .customer-side-link:hover{background:#27565a}
+.es-role-staff .role-operations-sidebar .customer-side-link.active{background:#c9e6df;color:#153d40}
+.role-hero{position:relative;isolation:isolate;overflow:hidden;border-radius:18px;background:linear-gradient(120deg,#102a43,#294961);color:#fff;padding:28px clamp(20px,3vw,36px);margin-bottom:17px;min-height:180px;display:flex;align-items:center}
+.role-hero-organiser{background:linear-gradient(90deg,#102a43 0%,#1b3b53f5 52%,#18344b69 100%),url('images/sicc-hero.jpg') center 55%/cover}
+.role-hero-staff{background:linear-gradient(120deg,#12393e,#28605e)}
+.role-hero-content{max-width:740px;position:relative;z-index:1}
+.role-kicker{font-size:.76rem;letter-spacing:.12em;text-transform:uppercase;font-weight:800;color:#efd08a;margin:0 0 8px}
+.role-hero h1{font-size:clamp(1.65rem,3vw,2.5rem);font-weight:800;color:#fff;margin:0 0 8px}
+.role-hero h1 span{color:#efd08a}
+.role-hero-content>p:not(.role-kicker){color:#e6eef4;margin-bottom:18px}
+.role-page-actions{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px}
+.role-hero .role-page-actions{margin:0}
+.role-hero .btn-primary{background:#efd08a;border-color:#efd08a;color:#102a43}
+.role-hero .btn-light{background:#fff;color:#173047}
+.role-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px;margin-bottom:18px}
+.role-metric{display:flex;align-items:center;gap:12px;padding:17px 14px;border:1px solid #dce4ec;border-radius:14px;background:#fff;text-decoration:none;color:#173047;min-width:0;box-shadow:0 4px 12px #17283d06}
+.role-metric:hover{border-color:#ae873e;color:#173047}
+.role-metric-icon{display:grid;place-items:center;width:42px;height:42px;border-radius:11px;background:#f8f0dc;color:#996b23;flex:none}
+.role-metric-icon .es-icon{width:23px;height:23px}
+.role-metric small{display:block;line-height:1.25;color:#45596c;font-weight:600}
+.role-metric strong{display:block;font-size:1.85rem;line-height:1.25;font-variant-numeric:tabular-nums}
+.role-arrow{margin-inline-start:auto;color:#64798b}
+.es-role-staff .role-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+.es-role-staff .role-metric-icon{background:#dceee8;color:#28605e}
+.role-dashboard-grid{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(230px,1fr);gap:16px;align-items:start}
+.role-staff-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.role-panel{border:1px solid #dce4ec;border-radius:16px;padding:20px;background:#fff;min-width:0}
+.role-panel h2{font-size:1.13rem;font-weight:750;color:#173047;margin-bottom:10px}
+.role-panel-heading{display:flex;justify-content:space-between;align-items:start;gap:10px;margin-bottom:12px}
+.role-panel-heading a{font-size:.86rem;white-space:nowrap}
+.role-empty{padding:25px 10px;text-align:center;color:#53687b}
+.role-empty .es-icon{display:block;margin:0 auto 12px;width:35px;height:35px;color:#a57528}
+.role-action-list{display:grid;gap:4px}
+.role-action-list a{display:flex;align-items:center;gap:12px;padding:12px 4px;border-bottom:1px solid #e7edf3;text-decoration:none;color:#173047}
+.role-action-list a:last-child{border-bottom:0}.role-action-list a .es-icon{width:22px;height:22px;color:#a57528}.role-action-list a span:last-child{margin-inline-start:auto}
+@media(max-width:1250px){.role-metrics,.es-role-customer .customer-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.role-dashboard-grid{grid-template-columns:1fr}}
+@media(max-width:991px){.es-operations-workspace .main-shell-customer{padding-inline:16px}.es-operations-workspace .nav-shell{padding-inline:16px}.role-customer-overview{grid-template-columns:1fr}}
+@media(max-width:575px){.role-metrics,.es-role-customer .customer-stats,.es-role-staff .role-metrics{grid-template-columns:1fr}.role-hero{padding:22px 18px}.role-panel{padding:14px}}
+.role-profile-label{display:block;font-size:.64rem;line-height:1.2;font-weight:600;color:#66788a;text-align:start}
+.es-operations-workspace #mainNavigation[hidden]{display:none!important}
+.es-role-customer .customer-welcome h1{color:#fff;font-size:clamp(1.5rem,3vw,2.45rem);font-weight:800;margin:8px 0 12px}
+.es-role-customer .customer-nav-symbol .es-icon{width:18px;height:18px}
+.es-role-admin .admin-sidebar .admin-nav-group[open]{background:#1b384e;border-radius:9px}
+.es-role-admin.es-admin .admin-sidebar .admin-nav-direct{color:#f2f5f8}
+.role-admin-kicker{display:block;margin-bottom:6px;color:#866221;font-size:.75rem;font-weight:800;letter-spacing:.09em;text-transform:uppercase}
+.role-admin-preview{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:16px;margin:18px 0}
+.role-admin-preview svg{width:100%;height:auto;max-height:190px}
+.role-status-row{display:grid;grid-template-columns:1fr auto;gap:4px 10px;margin:8px 0;font-size:.83rem;color:#34506a}
+.role-status-track{height:6px;grid-column:1/-1;background:#edf1f5;border-radius:99px;overflow:hidden}.role-status-track>span{display:block;height:100%;background:#b48a4d;border-radius:99px}
+.es-role-customer .customer-discovery .customer-event-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media(max-width:1350px){.es-role-customer .customer-discovery .customer-event-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:767px){.role-admin-preview,.es-role-customer .customer-discovery .customer-event-grid{grid-template-columns:1fr}}
+.role-sidebar-tools{border-top:1px solid #e1e7ed;padding-top:7px;margin-top:7px}
+.role-sidebar-tools summary{display:flex;align-items:center;gap:10px;padding:11px 10px;list-style:none;font-size:.85rem;font-weight:700;color:#294258;border-radius:8px}
+.role-sidebar-tools summary::-webkit-details-marker{display:none}
+.role-sidebar-tools summary:after{content:'›';margin-inline-start:auto;font-size:1.25rem;line-height:1}
+.role-sidebar-tools[open] summary:after{transform:rotate(90deg)}
+.role-sidebar-tools .customer-side-link{margin-inline-start:10px}

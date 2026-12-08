@@ -91,3 +91,15 @@
 .uam-wizard-primary{margin-inline-start:auto;justify-content:flex-end}
 .uam-wizard-footer [hidden]{display:none!important}
 @media(max-width:400px){.uam-wizard-footer .btn{white-space:normal}.uam-wizard-primary{max-width:100%}}
+
+/* Staff credential handoff, limited to the administrator's staff list. */
+.es-staff-credential{max-width:680px;margin-inline:auto;border:1px solid #dbc38c;border-radius:18px;background:#fff;box-shadow:0 8px 25px #162e4310}
+.es-staff-credential .card-body{padding:clamp(18px,3vw,32px)}
+.es-credential-success{display:grid;place-items:center;width:44px;height:44px;background:#e3f4e8;color:#17673a;border-radius:50%;font-size:26px;font-weight:700;margin-bottom:12px}
+.es-staff-credential h2{font-size:1.4rem;font-weight:750;color:#142b43}
+.es-staff-credential dl{background:#fbf6e9;border:1px solid #d8bd80;border-radius:12px;padding:8px 16px}
+.es-staff-credential dl>div{padding:12px 0;display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:space-between}
+.es-staff-credential dl>div+div{border-top:1px solid #e5d7b6}
+.es-staff-credential dd{margin:0;display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-width:0}
+.es-staff-credential code{font-size:1rem;color:#142b43;overflow-wrap:anywhere;user-select:all;cursor:text}
+.es-staff-credential [data-staff-copy-status]:empty{display:none}

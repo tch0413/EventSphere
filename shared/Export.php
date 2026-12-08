@@ -1,47 +1,40 @@
 <?php
 declare(strict_types=1);
-/** No third-party PDF runtime needed; simple ASCII Type1 export for reports and ticket reference summaries. */
+require_once __DIR__.'/ReportExport.php';
+require_once __DIR__.'/ReportCentre.php';
+/** The existing ticket, event and refund access rules remain authoritative. */
 function pdfOutput(string $file,string $heading,array $lines): never {
- $lines=array_merge([$heading,APP_NAME.' / SICC · Educational prototype','Generated '.date('Y-m-d H:i:s').' MYT',''], $lines);
- $ops=['BT','/F1 10 Tf','45 780 Td','13 TL'];
- foreach(array_slice($lines,0,53) as $line){
-  $ascii=iconv('UTF-8','ASCII//TRANSLIT//IGNORE',mbSafe((string)$line,130));$ascii=$ascii===false?'?':$ascii;
-  $ascii=str_replace(['\\','(',')'],['\\\\','\\(','\\)'],$ascii);
-  $ops[]='('.$ascii.') Tj';$ops[]='T*';
- }$ops[]='ET';$stream=implode("\n",$ops)."\n";
- $objects=[
-  '<< /Type /Catalog /Pages 2 0 R >>',
-  '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
-  '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
-  '<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>',
-  '<< /Length '.strlen($stream).' >>'."\nstream\n".$stream.'endstream'
- ];
- $pdf="%PDF-1.4\n";$offsets=[0];foreach($objects as $i=>$obj){$offsets[]=strlen($pdf);$pdf.=($i+1).' 0 obj'."\n".$obj."\nendobj\n";}
- $xref=strlen($pdf);$pdf.="xref\n0 ".(count($objects)+1)."\n0000000000 65535 f \n";
- for($i=1;$i<count($offsets);$i++)$pdf.=sprintf('%010d 00000 n ',$offsets[$i])."\n";
- $pdf.='trailer << /Size '.(count($objects)+1).' /Root 1 0 R >>'."\nstartxref\n".$xref."\n%%EOF\n";
- header('Content-Type: application/pdf');header('Content-Disposition: attachment; filename="'.preg_replace('/[^a-zA-Z0-9_.-]/','_',$file).'"');header('Content-Length: '.strlen($pdf));echo $pdf;exit;
+ esReportDeliver(pathinfo($file,PATHINFO_FILENAME),$heading,[['Details',85]],array_map(fn($line)=>[(string)$line],$lines),'pdf','Selected document',false);
+}
+function esReportRefundSummary(array $u,int $id): never {
+ $case=one('SELECT * FROM support_cases WHERE id=?',[$id]);
+ must((bool)$case&&$case['type']==='refund'&&((int)$case['user_id']===(int)$u['id']||supportCanManage($case)),'Refund request not accessible.');
+ [$format]=esReportOptions();must($format==='pdf','Choose PDF for an individual refund summary.');
+ $kind=refundCaseReason($case);$withdrawn=refundIsWithdrawn($case);
+ $rows=[['Request reference','#'.$case['id']],['Submitted at',esReportDate($case['submitted_at']??null)],['Refund reason',$kind?refundReasonOptions()[$kind]:'Unclassified / legacy'],['Frozen request estimate',$case['estimate']===null?'Not available':money($case['estimate'])],['Decision',$withdrawn?'Request withdrawn':$case['approval_status']],['Payout status',$withdrawn?'Not applicable':$case['financial_status']]];
+ foreach(refundStatusStages($case) as [$label,$state])$rows[]=[$label,['done'=>'Recorded','stop'=>'Attention','current'=>'Current stage','waiting'=>'Not reached'][$state]??$state];
+ esReportDeliver('Refund_Summary_'.$id,'Refund request summary',[['Information',34],['Details',80]],$rows,'pdf','Selected request',false,[$withdrawn?'No refund will be paid for this withdrawn request.':'The frozen estimate is not a payout confirmation. Approval and financial settlement are separate.']);
 }
 function exportHandle(string $page): void {
  if($page==='ticket_pdf'){
   $u=requireLogin();$id=(int)($_GET['order_id']??0);
-  $o=one('SELECT * FROM booking_orders WHERE id=?',[$id]);must((bool)$o&&($o['user_id']===$u['id']||isAdmin())&&$o['status']==='paid','Ticket export not permitted.');
+  $o=one('SELECT * FROM booking_orders WHERE id=?',[$id]);must((bool)$o&&((int)$o['user_id']===(int)$u['id']||isAdmin())&&$o['status']==='paid','Ticket export not permitted.');
   $tickets=all('SELECT t.* FROM tickets t JOIN booking_items bi ON bi.id=t.booking_item_id WHERE bi.order_id=? ORDER BY t.id',[$id]);
-  $lines=['Order '.$o['booking_ref'],'Paid '.money($o['grand_total']),'This text summary does not replace live ticket validation.'];
-  foreach($tickets as $t)$lines=array_merge($lines,['Ticket '.$t['ticket_code'].' ['.$t['status'].']','QR payload: '.ticketPayload($t),'']);
-  pdfOutput('tickets_'.$o['booking_ref'].'.pdf','Ticket summary / signed QR payloads',$lines);
+  $rows=[];foreach($tickets as $t)$rows[]=[$t['ticket_code'],$t['status'],ticketPayload($t)];
+  esReportDeliver('Tickets_'.$o['booking_ref'],'Booking and ticket summary',[['Ticket reference',24],['Status',18],['Signed QR payload',85]],$rows,'pdf','Selected paid booking',true,['Booking: '.$o['booking_ref'].' · Paid: '.money($o['grand_total']),'Private ticket reference: keep this document secure. This summary does not replace live ticket validation.']);
  }
- if($page==='report'&&isset($_GET['pdf'])){
+ if($page==='report'&&esReportRequested()&&isset($_GET['report_kind']))esReportCentreDownload();
+ if($page==='report'&&(isset($_GET['pdf'])||esReportRequested())){
   $u=requireRole('admin','organiser');$scope=(int)($_GET['event_id']??0);
   if(!isAdmin())must($scope>0&&eventAllowed($scope),'Choose one of your assigned events.');
-  $where=$scope?' WHERE e.id='.(int)$scope:'';
-  if(!isAdmin())$where.=' AND e.id IN(SELECT event_id FROM event_organisers WHERE user_id='.(int)$u['id'].')';
-  $events=all('SELECT e.id,e.title,e.status FROM events e'.$where.' ORDER BY e.id');
-  $lines=[];foreach($events as $ev){
-   $orders=(int)scalar('SELECT COUNT(*) FROM booking_orders o JOIN event_sessions s ON s.id=o.session_id WHERE s.event_id=?',[$ev['id']]);
-   $issued=(int)scalar('SELECT COUNT(*) FROM tickets t JOIN booking_items bi ON bi.id=t.booking_item_id JOIN booking_orders o ON o.id=bi.order_id JOIN event_sessions s ON s.id=o.session_id WHERE s.event_id=?',[$ev['id']]);
-   $lines[]=$ev['title'].' | '.$ev['status'].' | orders '.$orders.' | tickets '.$issued;
-  }pdfOutput('eventsphere_event_report.pdf','Event status and ticket report',$lines);
+  $where=[];$params=[];if($scope){$where[]='e.id=?';$params[]=$scope;}
+  if(!isAdmin()){$where[]='EXISTS(SELECT 1 FROM event_organisers eo WHERE eo.event_id=e.id AND eo.user_id=?)';$params[]=(int)$u['id'];}
+  $filter=$where?' WHERE '.implode(' AND ',$where):'';
+  esReportLimit((int)scalar('SELECT COUNT(*) FROM events e'.$filter,$params));
+  $events=all('SELECT e.id,e.title,e.status,COUNT(DISTINCT o.id) booking_orders,COUNT(DISTINCT t.id) tickets_issued FROM events e LEFT JOIN event_sessions s ON s.event_id=e.id LEFT JOIN booking_orders o ON o.session_id=s.id LEFT JOIN booking_items bi ON bi.order_id=o.id LEFT JOIN tickets t ON t.booking_item_id=bi.id'.$filter.' GROUP BY e.id,e.title,e.status ORDER BY e.id',$params);
+  $rows=[];foreach($events as $ev)$rows[]=[$ev['id'],$ev['title'],$ev['status'],(int)$ev['booking_orders'],(int)$ev['tickets_issued']];
+  [$format,,$summary]=esReportRequested()?esReportOptions():['pdf','filtered',true];
+  esReportDeliver('Event_Report','Event status and ticket report',[['Event ID',16],['Event',55],['Status',22,'status'],['Booking orders',22,'integer'],['Tickets issued',22,'integer']],$rows,$format,$scope?'Selected event':'All authorised events',$summary,$summary?['Booking orders: '.number_format(array_sum(array_column($rows,3))).' · Tickets issued: '.number_format(array_sum(array_column($rows,4)))]:[]);
  }
 }
 function guestTicketView(): void {

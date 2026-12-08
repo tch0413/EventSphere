@@ -70,3 +70,52 @@
 @media(max-width:1399px){.es-glass-portal .navbar-expand-xxl .nav-shell{gap:8px;flex-wrap:wrap}.es-glass-portal .navbar-expand-xxl .header-actions{margin-inline-start:auto;order:2!important}.es-glass-portal .navbar-expand-xxl .navbar-collapse{order:4!important;flex-basis:100%;padding-block:10px;border-top:1px solid #d4e0ea}.es-glass-portal .navbar-expand-xxl .nav-link{padding:10px 13px!important}}
 .es-glass-mfa .main-content{min-height:0}.es-glass-mfa .main-shell{padding-block:0}.es-glass-mfa .site-header .navbar{min-height:64px;padding-block:8px}.es-glass-mfa .footer-inner{min-height:0;padding-block:10px;gap:8px 16px}.es-glass-mfa .footer-client{display:none}.es-glass-mfa .es-mfa-stage{padding-block:22px}
 @media(max-height:760px) and (min-width:768px){.es-mfa-card{padding:24px 34px}.es-mfa-mark{width:58px;height:58px;margin-bottom:13px}.es-mfa-mark svg{width:32px;height:32px}.es-mfa-copy{margin-bottom:17px}.es-glass-mfa .es-mfa-stage{padding-block:15px}}
+
+/* Unified login redesign only. Reuses the existing SICC venue photograph. */
+.es-glass-login .es-sicc-login.login-split{grid-template-columns:minmax(0, .9fr) minmax(0,1fr);align-items:center;gap:clamp(24px,5vw,90px);padding:clamp(24px,5vw,85px);min-height:calc(100dvh - 128px);background:linear-gradient(110deg,rgba(5,33,78,.69),rgba(9,48,105,.16) 60%,rgba(14,36,66,.18)),url('images/sicc-hero.jpg') center center/cover no-repeat}
+.es-glass-login .es-sicc-login .login-side{background:none;border:0;border-radius:0;min-height:0;align-items:center;justify-content:center;text-align:center;padding:24px 0 clamp(24px,15vh,160px);color:white;overflow:visible}
+.es-glass-login .es-sicc-login .login-side:before,.es-glass-login .es-sicc-login .login-side:after{content:none}
+.es-sicc-brand-mark{display:grid;place-items:center;width:76px;height:76px;border-radius:20px;background:#fff;color:#bd8515;box-shadow:0 8px 25px #102b4440;margin-bottom:12px}
+.es-sicc-brand-mark svg{width:48px;height:48px}
+.es-glass-login .es-sicc-login .login-side h2{max-width:none;overflow-wrap:normal;color:#fff;font-size:clamp(2.1rem,4vw,4.2rem);text-shadow:0 2px 14px #102b4480;letter-spacing:-.045em}
+.es-glass-login .es-sicc-login .login-side p{color:#fff;max-width:28ch;font-size:clamp(1.05rem,1.9vw,1.9rem);font-weight:650;line-height:1.3;text-shadow:0 2px 9px #102b44}
+.es-glass-login .es-sicc-login .login-form-card{border:1.5px solid #ffffffe6;border-radius:30px;padding:clamp(22px,4vw,60px);background:linear-gradient(145deg,#dce9f5e8,#fff5eddb);box-shadow:0 18px 60px #071a3833;backdrop-filter:blur(20px);min-width:0;justify-content:center}
+.es-glass-login .es-sicc-login .compact-login-inner{max-width:560px}
+.es-glass-login .es-sicc-login h1{color:#0e203c;font-size:clamp(2rem,3.6vw,3.4rem);text-align:center;margin:0 0 6px}
+.es-sicc-login-subtitle{text-align:center;font-size:clamp(1rem,1.5vw,1.25rem);color:#263d57;margin:0 0 24px}
+.es-glass-login .es-sicc-login .form-label{font-size:1rem;color:#10213d;font-weight:700}
+.es-glass-login .es-sicc-login .form-control{min-height:54px;background:#fff;color:#10213d;border-radius:12px;padding-inline-start:45px}
+.es-glass-login .es-sicc-login .uam-input-row{position:relative;gap:0}
+.es-sicc-login .uam-input-row:before{content:'';pointer-events:none;position:absolute;left:14px;top:17px;width:20px;height:20px;z-index:2;background: center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a77822' stroke-width='1.8' stroke-linecap='round'%3E%3Ccircle cx='12' cy='7' r='4'/%3E%3Cpath d='M4 21v-2a8 8 0 0 1 16 0v2'/%3E%3C/svg%3E")}
+.es-sicc-login .uam-input-row:has([name=password]):before{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a77822' stroke-width='1.8' stroke-linecap='round'%3E%3Crect x='4' y='10' width='16' height='11' rx='2'/%3E%3Cpath d='M8 10V7a4 4 0 0 1 8 0v3m-4 5v2'/%3E%3C/svg%3E")}
+.es-glass-login .es-sicc-login .uam-input-row:has([name=password]) input{padding-inline-end:53px}
+.es-glass-login .es-sicc-login .uam-input-row [data-uam-visibility]{position:absolute;right:5px;top:5px;min-height:44px;width:44px;padding:0;font-size:0;background:transparent;border:0;border-radius:8px;z-index:3}
+.es-sicc-login [data-uam-visibility]:after{content:'';display:inline-block;width:23px;height:23px;background: center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23546b80' stroke-width='1.8'%3E%3Cpath d='M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z'/%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3C/svg%3E")}
+.es-sicc-login [data-uam-visibility][aria-pressed=true]:after{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23546b80' stroke-width='1.8' stroke-linecap='round'%3E%3Cpath d='M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Zm1-9 18 18'/%3E%3C/svg%3E")}
+.es-glass-login .es-sicc-login [data-uam-submit]{background:linear-gradient(105deg,#f3d487,#e9b94f);color:#10213d;border:1px solid #d5a94c;border-radius:12px;min-height:54px;font-size:1.08rem;box-shadow:0 6px 14px #8c642023}
+.es-glass-login .es-sicc-login [data-uam-submit]:hover{background:#efc56e;color:#10213d}
+.es-glass-login .es-sicc-login .login-forgot-link{color:#174a9a;font-weight:650}
+.es-glass-login .es-sicc-login .uam-required{display:none}
+.es-glass-login .es-sicc-login .login-under-form,.es-glass-login .es-sicc-login .compact-login-help{color:#253c54}
+.es-glass-login .es-sicc-login .login-back{color:#253c54}
+.es-glass-login .es-sicc-login :is(a,button,input):focus-visible{outline:3px solid #95631a;outline-offset:3px}
+@media(max-width:767px){.es-glass-login .es-sicc-login.login-split{grid-template-columns:1fr;gap:20px;padding:24px 16px;background-position:40% center}.es-glass-login .es-sicc-login .login-side{padding:8px 0;gap:4px}.es-sicc-brand-mark{width:56px;height:56px;border-radius:15px;margin:0}.es-sicc-brand-mark svg{width:36px;height:36px}.es-glass-login .es-sicc-login .login-side h2{font-size:2rem;margin:4px 0}.es-glass-login .es-sicc-login .login-side p{font-size:1rem}.es-glass-login .es-sicc-login .login-form-card{border-radius:20px;padding:24px 18px}}
+
+/* Email recovery and MFA use the existing unified login glass shell. */
+.es-otp-shell .compact-login-inner{width:100%}
+.es-glass-login .es-otp-shell h1{font-size:clamp(1.7rem,2.7vw,2.6rem)}
+.es-otp-shell .es-sicc-login-subtitle{font-size:1rem;margin-bottom:20px}
+.es-otp-steps{display:flex;list-style:none;gap:6px;padding:0;margin:0 0 24px;justify-content:space-between;text-align:center}
+.es-otp-steps li{flex:1;color:#334761;font-size:.78rem;display:flex;flex-direction:column;align-items:center;gap:5px}
+.es-otp-steps span{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:#fff;color:#183650;font-weight:700}
+.es-otp-steps li[aria-current=step] span{background:#e8bb5c;color:#10213d;box-shadow:0 0 0 3px #b4873b33}
+.es-otp-primary.btn{width:100%;min-height:46px;background:linear-gradient(105deg,#f3d487,#e9b94f);color:#10213d;border:1px solid #d5a94c;border-radius:10px;font-weight:700;margin:12px 0}
+.es-otp-primary.btn:hover{background:#efc56e;color:#10213d}
+.es-glass-login .es-otp-shell .form-control{padding-inline:14px}
+.es-otp-code.form-control{font-family:ui-monospace,monospace;font-size:clamp(1.1rem,3.2vw,1.65rem);letter-spacing:.55em;text-align:center;font-weight:700;padding:12px 0 12px .55em!important;background:#fff;border:1px solid #b7c7d9;max-width:100%}
+.es-otp-note{padding:10px 12px;background:#ffffff9c;border-radius:8px;font-size:.86rem;color:#263d57;margin:12px 0}
+.es-otp-timing{text-align:center;color:#263d57;font-size:.88rem;margin:12px 0 0}.es-otp-timing strong{font-variant-numeric:tabular-nums;color:#805813}
+.es-otp-resend.btn,.es-otp-back{color:#174a9a;font-weight:650;text-align:center;display:block;margin:8px auto}
+.es-otp-success{display:grid;place-items:center;width:76px;height:76px;margin:24px auto;border-radius:50%;background:#d7f2e2;color:#167449;font-size:2.5rem}
+
+.es-otp-password-row{display:flex;gap:6px;align-items:stretch}.es-otp-password-row .form-control{min-width:0;flex:1}.es-otp-password-row button{font-size:.8rem;white-space:normal;max-width:100px}

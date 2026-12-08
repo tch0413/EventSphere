@@ -230,6 +230,15 @@
     });
     form.querySelector('[data-uam-cancel]')?.addEventListener('click',event=>{if(state.dirty&&!window.confirm(t('Discard your unsaved changes?'))){event.preventDefault();return;}leaving=true;});
   });
+  // Credentials are one-time server-rendered content. Remove them from a cached page on departure.
+  document.querySelectorAll('[data-staff-copy]').forEach(button=>button.addEventListener('click',async()=>{
+    const value=document.getElementById(button.dataset.staffCopy);
+    const status=button.closest('[data-staff-credential]').querySelector('[data-staff-copy-status]');
+    if(!value)return;
+    try{await navigator.clipboard.writeText(value.textContent);status.textContent=t('Copied');}
+    catch{const selection=window.getSelection(),range=document.createRange();range.selectNodeContents(value);selection.removeAllRanges();selection.addRange(range);status.textContent=t('Copy the selected text manually.');}
+  }));
+  window.addEventListener('pagehide',()=>document.querySelectorAll('[data-staff-credential]').forEach(panel=>panel.remove()));
   document.querySelectorAll('[data-uam-visibility]').forEach(button=>button.addEventListener('click',()=>{
     const input=document.getElementById(button.dataset.uamVisibility), show=input.type==='password';
     input.type=show?'text':'password';button.setAttribute('aria-pressed',String(show));button.textContent=t(show?'Hide password':'Show password');

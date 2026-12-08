@@ -1,8 +1,10 @@
 <?php
 declare(strict_types=1);
+require_once dirname(__DIR__).'/app/role_workspace.php';
 require_once dirname(__DIR__).'/app/demo_email_policy.php';
 require_once dirname(__DIR__).'/app/venue_booking_policy.php';
 require_once dirname(__DIR__).'/features/RewardLedger.php';
+require_once dirname(__DIR__).'/app/experience_ui.php';
 /** Own the customer card bookmark action; do not alter Event Management's CRUD handler. */
 function customerPortalHandle(): void {
     if (!posted('customer_favourite')) return;
@@ -27,12 +29,14 @@ function customerPortalView(string $page): void {
             $upcoming = (int)scalar("SELECT COUNT(DISTINCT o.id) FROM booking_orders o JOIN event_sessions s ON s.id=o.session_id WHERE o.user_id=? AND o.status='paid' AND s.start_at>NOW()", [$u['id']]);
             $tickets = (int)scalar("SELECT COUNT(*) FROM tickets t JOIN booking_items bi ON bi.id=t.booking_item_id JOIN booking_orders o ON o.id=bi.order_id WHERE o.user_id=? AND o.status='paid' AND t.status='valid'", [$u['id']]);
             $favourites = (int)scalar('SELECT COUNT(*) FROM favorites WHERE user_id=?', [$u['id']]);
+            $points = rewardsBalance((int)$u['id']);
             $first = trim(explode(' ', trim((string)$u['full_name']))[0] ?? '');
-            echo '<section class="customer-welcome"><div><div class="customer-welcome-kicker">'.e(tr('YOUR SICC EXPERIENCE')).'</div><h2>'.e(tr('Welcome back')).($first!==''?', '.e($first):'').'<span class="customer-welcome-dot">.</span></h2>';
-            echo '<p>'.e(tr('Discover upcoming SICC events, reserve tickets and keep everything in one place.')).'</p><a class="btn btn-light" href="'.e(url('customer_bookings')).'">'.e(tr('My bookings')).' <span aria-hidden="true">↗</span></a></div><div class="customer-welcome-decoration" aria-hidden="true">'.e(APP_NAME).'</div></section>';
-            echo '<div class="customer-stats"><a class="customer-stat" href="'.e(url('customer_bookings')).'"><span>'.e(tr('Upcoming bookings')).'</span><strong>'.e($upcoming).'</strong><small>'.e(tr('View bookings')).' ↗</small></a>';
-            echo '<a class="customer-stat" href="'.e(url('customer_tickets')).'"><span>'.e(tr('Valid tickets')).'</span><strong>'.e($tickets).'</strong><small>'.e(tr('View my tickets')).' ↗</small></a>';
-            echo '<a class="customer-stat" href="'.e(url('customer_favorites')).'"><span>'.e(tr('Saved events')).'</span><strong>'.e($favourites).'</strong><small>'.e(tr('View saved events')).' ↗</small></a></div>';
+            echo '<section class="customer-welcome"><div><div class="customer-welcome-kicker">'.e(tr('YOUR SICC EXPERIENCE')).'</div><h1>'.e(tr('Welcome back')).($first!==''?', '.e($first):'').'<span class="customer-welcome-dot">.</span></h1>';
+            echo '<p>'.e(tr('Discover upcoming SICC events, reserve tickets and keep everything in one place.')).'</p><a class="btn btn-light" href="'.e(url('customer_events')).'">'.e(tr('Explore events')).' <span aria-hidden="true">↗</span></a></div><div class="customer-welcome-decoration" aria-hidden="true">'.e(APP_NAME).'</div></section>';
+            echo '<div class="customer-stats"><a class="customer-stat" href="'.e(url('customer_bookings')).'"><span>'.esUiIcon('calendar').' '.e(tr('Upcoming bookings')).'</span><strong>'.e($upcoming).'</strong><small>'.e(tr('View bookings')).' ↗</small></a>';
+            echo '<a class="customer-stat" href="'.e(url('customer_tickets')).'"><span>'.esUiIcon('ticket').' '.e(tr('Valid tickets')).'</span><strong>'.e($tickets).'</strong><small>'.e(tr('View my tickets')).' ↗</small></a>';
+            echo '<a class="customer-stat" href="'.e(url('customer_favorites')).'"><span>'.esUiIcon('heart').' '.e(tr('Saved events')).'</span><strong>'.e($favourites).'</strong><small>'.e(tr('View saved events')).' ↗</small></a><a class="customer-stat" href="'.e(url('customer_rewards')).'"><span>'.esUiIcon('gift').' '.e(tr('Rewards')).'</span><strong>'.e($points).'</strong><small>'.e(tr('View rewards')).' ↗</small></a></div>';
+            echo '<div class="role-customer-overview"><section class="card role-panel"><h2>'.e(tr('Upcoming bookings')).'</h2><p>'.e(tr($upcoming?'View your confirmed bookings.':'No upcoming bookings yet')).'</p><a class="btn btn-outline-primary" href="'.e(url($upcoming?'customer_bookings':'customer_events')).'">'.e(tr($upcoming?'View bookings':'Explore events')).'</a></section><section class="role-reward-preview"><span>'.e(tr('Rewards')).'</span><strong>'.e($points).'</strong><a class="btn btn-light" href="'.e(url('customer_rewards')).'">'.e(tr('View rewards')).' →</a></section></div>';
             customerEventsView(true, $u); break;
         case 'customer_events': customerEventsView(false, $u); break;
         case 'customer_bookings': customerBookingsView($u); break;
@@ -104,7 +108,15 @@ function customerEventsView(bool $dashboard, array $u): void {
         return stripos($ev['title'].' '.$ev['description'].' '.$ev['category_tag'].' '.$ev['venue_name'], $search)!==false;
     }));
     $saved = array_map('intval', array_column(all('SELECT event_id FROM favorites WHERE user_id=?',[$u['id']]),'event_id'));
-    echo '<section class="customer-discovery" id="customer-events"><div class="customer-section-heading"><div><div class="customer-section-kicker">'.e(tr('EXPLORE AT SICC')).'</div><h2>'.e($dashboard?tr('Events you can explore'):tr('Discover events')).'</h2><p>'.e(tr('Browse published events happening at the Sabah International Convention Centre.')).'</p></div><span class="customer-event-count">'.count($filtered).' '.e(tr(count($filtered)===1?'Event':'Events')).'</span></div>';
+    // Dashboard offers a small recommendation preview; the full directory retains its search and filters.
+    $recommended=false;
+    if($dashboard&&$search===''&&$category===''&&function_exists('recommendedEvents')){
+        $ids=array_map('intval',array_column(recommendedEvents($u,6),'id'));
+        $rank=array_flip($ids);
+        if($rank){usort($filtered,fn($a,$b)=>($rank[(int)$a['id']]??PHP_INT_MAX)<=>($rank[(int)$b['id']]??PHP_INT_MAX));$recommended=isset($filtered[0])&&isset($rank[(int)$filtered[0]['id']]);}
+    }
+    $previewLimit=3;
+    echo '<section class="customer-discovery" id="customer-events"><div class="customer-section-heading"><div><div class="customer-section-kicker">'.e(tr('EXPLORE AT SICC')).'</div><h2>'.e($recommended?roleWorkspaceText('Recommended events'):($dashboard?tr('Events you can explore'):tr('Discover events'))).'</h2><p>'.e(tr('Browse published events happening at the Sabah International Convention Centre.')).'</p></div><span class="customer-event-count">'.count($filtered).' '.e(tr(count($filtered)===1?'Event':'Events')).'</span></div>';
     echo '<form class="customer-discovery-filters" method="get" action=""><input type="hidden" name="page" value="'.($dashboard?'dashboard':'customer_events').'">';
     echo '<label class="visually-hidden" for="eventSearch">'.e(tr('Search events')).'</label><div class="customer-searchbox"><span aria-hidden="true">⌕</span><input id="eventSearch" type="search" name="search" value="'.e($search).'" maxlength="90" placeholder="'.e(tr('Search events, venues or interests')).'"></div>';
     echo '<label class="visually-hidden" for="eventCategory">'.e(tr('Event category')).'</label><select id="eventCategory" name="category"><option value="">'.e(tr('All categories')).'</option>';
@@ -113,7 +125,8 @@ function customerEventsView(bool $dashboard, array $u): void {
     if($search!==''||$category!=='')echo '<a class="customer-reset-search" href="'.e(url($dashboard?'dashboard':'customer_events')).'">'.e(tr('Clear')).'</a>';
     echo '</form>';
     if(!$filtered)echo '<div class="customer-empty-state"><div class="customer-empty-icon" aria-hidden="true">✦</div><h3>'.e(tr('No matching events right now')).'</h3><p>'.e(tr('Try another search, or check back for newly published SICC events.')).'</p><a href="'.e(url($dashboard?'dashboard':'customer_events')).'" class="btn btn-outline-primary">'.e(tr('View all events')).'</a></div>';
-    else {echo '<div class="customer-event-grid">';foreach($filtered as $ev)customerEventCard($ev,in_array((int)$ev['id'],$saved,true));echo '</div>';}
+    else {echo '<div class="customer-event-grid">';foreach($dashboard?array_slice($recommended?array_values(array_filter($filtered,fn($ev)=>isset($rank[(int)$ev['id']]))):$filtered,0,$previewLimit):$filtered as $ev)customerEventCard($ev,in_array((int)$ev['id'],$saved,true));echo '</div>';}
+    if($dashboard&&($recommended||count($filtered)>$previewLimit))echo '<a class="btn btn-outline-primary mt-3" href="'.e(url('customer_events',array_filter(['search'=>$search,'category'=>$category],fn($v)=>$v!==''))).'">'.e(tr('View all events')).' →</a>';
     echo '</section>';
 }
 function customerBookingsView(array $u): void {

@@ -1,0 +1,9 @@
+{
+    "name": "eventsphere/sicc-event-management",
+    "description": "SICC Integrated Event Management System",
+    "type": "project",
+    "require": {
+        "phpmailer/phpmailer": "^7.5",
+        "mpdf/mpdf": "^8.3"
+    }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "eventsphere/report-pdf-runtime",
+  "description": "Optional local PDF renderer for EventSphere reports",
+  "require": { "php": ">=8.3", "mpdf/mpdf": "^8.2.1" },
+  "config": { "allow-plugins": false, "sort-packages": true }
+}

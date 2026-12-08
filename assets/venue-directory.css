@@ -54,3 +54,8 @@
 .ven-redesign .vd-legend{display:flex;gap:.4rem;flex-wrap:wrap;font-size:.7rem;margin-top:.65rem}.ven-redesign .vd-legend span{padding:.2rem .4rem;border-radius:4px}.ven-redesign .vd-result h4{font-size:1rem;font-weight:800}.ven-redesign .vd-message{padding:.8rem;border-radius:8px;font-weight:700}.ven-redesign .vd-result .btn{width:100%;white-space:normal}
 @media(max-width:1250px){.ven-redesign .ven-filters{grid-template-columns:repeat(3,minmax(0,1fr))}.ven-redesign .ven-filters .ven-actions{grid-column:1/-1}.ven-redesign .ven-card-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:800px){.ven-redesign .ven-card-grid,.ven-redesign .ven-detail-hero,.ven-redesign .vd-calendar-layout{grid-template-columns:1fr}.ven-redesign .vd-filter,.ven-redesign .ven-filters{grid-template-columns:1fr}.ven-redesign .vd-day small{font-size:.58rem}.ven-redesign .vd-day{min-height:52px}}
+
+/* Floor selection: keep the results heading clear of the page header. */
+.ven-directory #venue-results{scroll-margin-top:84px;margin-block:1rem}
+.ven-directory #venue-results h2{font-size:1.3rem;font-weight:800;margin:0 0 .35rem}
+.ven-directory #venue-results .ven-result-count{margin:0}

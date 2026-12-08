@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__.'/demo_email_policy.php';
+require_once __DIR__.'/staff_credentials.php';
 function uamP02PermissionText(array $values): string {return implode(', ',array_map(fn($p)=>tr(is_string($p)?(uamPermissions()[$p]??'Unknown permission'):'Unknown permission'),$values));}
 function uamP02Values(array $defaults=[]): array {
  if(($_SERVER['REQUEST_METHOD']??'GET')!=='POST')return $defaults;
@@ -68,7 +69,7 @@ function uamP02UserResults(string $task='list'): void {
  if(in_array($task,['roles','assign','reset'],true))$where[]="u.status='active'";
  if($task==='reset'){$where[]="EXISTS (SELECT 1 FROM user_roles f WHERE f.user_id=u.id AND f.role='staff')";$where[]="NOT EXISTS (SELECT 1 FROM user_roles f WHERE f.user_id=u.id AND f.role='admin')";}
  $clause=$where?' WHERE '.implode(' AND ',$where):'';$total=(int)scalar('SELECT COUNT(*) FROM users u'.$clause,$params);$pages=max(1,(int)ceil($total/25));$page=min($filter['user_page'],$pages);$offset=($page-1)*25;
- $users=all('SELECT u.id,u.full_name,u.email,u.staff_id,u.status,sc.name staff_category,(SELECT GROUP_CONCAT(r.role ORDER BY r.role) FROM user_roles r WHERE r.user_id=u.id) roles FROM users u LEFT JOIN staff_categories sc ON sc.id=u.staff_category_id'.$clause.' ORDER BY u.id DESC LIMIT 25 OFFSET '.$offset,$params);
+ $users=all('SELECT u.id,u.full_name,u.email,u.staff_id,u.status,u.force_password_change,sc.name staff_category,(SELECT GROUP_CONCAT(r.role ORDER BY r.role) FROM user_roles r WHERE r.user_id=u.id) roles FROM users u LEFT JOIN staff_categories sc ON sc.id=u.staff_category_id'.$clause.' ORDER BY u.id DESC LIMIT 25 OFFSET '.$offset,$params);
  $fixed=($task==='list'&&$scope!=='all')||$task==='assign';$hideRoles=$scope==='organiser'&&in_array($task,['list','assign'],true);$staff=$scope==='staff'&&in_array($task,['list','reset'],true);
  echo '<form method="get" class="es-account-filter">';uamP02Hidden('page','uam');uamP02Hidden('task',$task);uamP02Hidden('account_type',$scope);
  echo '<div class="es-account-search"><label class="visually-hidden" for="uam-search">'.e(adminAccountLabel('Search by name, email or ID')).'</label><input class="form-control" id="uam-search" name="search" maxlength="80" placeholder="'.e(adminAccountLabel('Search by name, email or ID')).'" value="'.e($filter['search']).'"></div>';
@@ -78,13 +79,13 @@ function uamP02UserResults(string $task='list'): void {
  foreach($options as $key=>$values){$label=$key==='category_id'?'Staff category':ucfirst($key);echo '<div><label class="visually-hidden" for="uam-'.$key.'">'.e(adminAccountLabel($label)).'</label><select class="form-select" id="uam-'.$key.'" name="'.$key.'">';foreach($values as $v=>$name)echo '<option value="'.e($v).'"'.((string)$filter[$key]===(string)$v?' selected':'').'>'.e(adminAccountLabel($name)).'</option>';echo '</select></div>';}
  if(!$staff&&$filter['category_id'])uamP02Hidden('category_id',$filter['category_id']);
  echo '<button class="btn btn-primary">'.e(tr('Search')).'</button><a class="es-account-reset" href="'.e(url('uam',['task'=>$task,'account_type'=>$scope])).'">'.e(tr('Reset filters')).'</a></form>';
- $headers=$hideRoles?['ID','Name','Email','Status','Action']:($staff?['Staff ID','Name','Staff category','Email','Status','Action']:['ID','Name',$scope==='all'?'Email / Staff ID':'Email','Roles','Status','Action']);$rows=[];
+ $headers=$hideRoles?['ID','Name','Email','Status','Action']:($staff?['Staff ID','Name','Staff category','Email','Status','Password setup','Action']:['ID','Name',$scope==='all'?'Email / Staff ID':'Email','Roles','Status','Action']);$rows=[];
  foreach($users as $u){$initial=function_exists('mb_substr')?mb_substr(trim($u['full_name']),0,1):substr(trim($u['full_name']),0,1);$name='<span class="es-account-name"><span class="es-account-avatar" aria-hidden="true">'.e(strtoupper($initial)).'</span><span>'.e($u['full_name']).'</span></span>';
  $roles='<span class="es-account-role">'.e(implode(', ',array_map(fn($r)=>tr(ucfirst($r)),explode(',',(string)$u['roles'])))).'</span>';
  $status='<span class="es-account-status es-account-status-'.e($u['status']).'">'.e(tr(ucfirst($u['status']))).'</span>';
  $view='<a class="btn btn-sm btn-outline-primary" href="'.e(url('uam',['task'=>$task,'account_type'=>$scope,'selected_user'=>$u['id']])).'">'.e(tr($task==='list'?'View details':($task==='reset'?'Reset password':($task==='assign'?'Select organiser':'Select')))).'</a>';
  $email=e($u['email']).($scope==='all'&&!empty($u['staff_id'])?'<br><small>'.e($u['staff_id']).'</small>':'');
- $rows[]=$hideRoles?[e($u['id']),$name,$email,$status,$view]:($staff?[e($u['staff_id']??'—'),$name,'<span class="es-account-role">'.e($u['staff_category']??'—').'</span>',$email,$status,$view]:[e($u['id']),$name,$email,$roles,$status,$view]);}
+ $rows[]=$hideRoles?[e($u['id']),$name,$email,$status,$view]:($staff?[e($u['staff_id']??'—'),$name,'<span class="es-account-role">'.e($u['staff_category']??'—').'</span>',$email,$status,e(tr(empty($u['force_password_change'])?'No change required':'Change required')),$view]:[e($u['id']),$name,$email,$roles,$status,$view]);}
  echo '<section class="es-account-table">';tbl($headers,$rows);
  $pageParams=array_filter(['task'=>$task,'account_type'=>$scope,'search'=>$filter['search'],'role'=>$filter['role'],'status'=>$filter['status'],'category_id'=>$filter['category_id']],fn($v)=>$v!==null);
  echo '<div class="es-account-table-footer"><div class="es-account-footer-meta"><span>'.e(tr('Showing')).' '.($total?$offset+1:0).'–'.($offset+count($users)).' / '.$total.'</span>';
@@ -206,7 +207,7 @@ function uamP02StaffCreate(): void {
  if(!$cats){echo '<p>'.e(tr('Create an active staff category before provisioning staff.')).'</p><a href="'.e(url('uam',['task'=>'permissions'])).'">'.e(tr('Staff permissions')).'</a>';return;}
  $GLOBALS['uam_values']=uamP02Values();panel('Create staff account');uamFormOpen('staff_create',true,['categories'=>$context]);echo '<p data-uam-step-status aria-live="polite"></p><fieldset data-uam-step><legend>'.e(tr('Personal and contact information')).'</legend>';
  uamInput('full_name','text',160,'Enter your name, up to 160 characters.');uamInput('email','email',255,'Enter a complete email address, such as name@example.com.');uamInput('phone','tel',20,'Use 7–20 characters: digits, spaces, +, parentheses or hyphens; include digits.');echo '</fieldset><fieldset data-uam-step><legend>'.e(tr('Staff category and permission review')).'</legend>';
- uamP02Select('staff_category_id','Staff category',$options,$GLOBALS['uam_values']['staff_category_id']??'');echo '<p>'.e(tr('Permissions are shown with each category. Select deliberately; changes are checked again before creation.')).'</p></fieldset><fieldset data-uam-step><legend>'.e(tr('Review')).'</legend><dl data-uam-review></dl><p>'.e(tr('Private credentials will be queued. Staff must change the temporary password at first sign-in.')).'</p>';uamP02Check('confirmed','I reviewed the staff details and category permissions.');echo '</fieldset><div data-uam-wizard-controls class="uam-form-actions" hidden><button type="button" class="btn btn-outline-primary" data-uam-back>'.e(tr('Back')).'</button><button type="button" class="btn btn-primary" data-uam-next>'.e(tr('Next')).'</button></div>';uamFormClose('Create staff','uam',['task'=>'list','account_type'=>'staff']);endPanel();unset($GLOBALS['uam_values']);
+ uamP02Select('staff_category_id','Staff category',$options,$GLOBALS['uam_values']['staff_category_id']??'');echo '<p>'.e(tr('Permissions are shown with each category. Select deliberately; changes are checked again before creation.')).'</p></fieldset><fieldset data-uam-step><legend>'.e(tr('Review')).'</legend><dl data-uam-review></dl><p>'.e(tr('The generated Staff ID and temporary password will be shown once. Staff must change the password at first sign-in.')).'</p>';uamP02Check('confirmed','I reviewed the staff details and category permissions.');echo '</fieldset><div data-uam-wizard-controls class="uam-form-actions" hidden><button type="button" class="btn btn-outline-primary" data-uam-back>'.e(tr('Back')).'</button><button type="button" class="btn btn-primary" data-uam-next>'.e(tr('Next')).'</button></div>';uamFormClose('Create staff','uam',['task'=>'list','account_type'=>'staff']);endPanel();unset($GLOBALS['uam_values']);
 }
 function uamP02PermissionsFields(array $values): void {
  $action=$GLOBALS['uam_current_form'];echo '<fieldset id="uam-'.e($action).'-permissions" tabindex="-1" aria-describedby="uam-'.e($action).'-permissions-error"'.(uamFieldError($action,'permissions')?' aria-invalid="true"':'').'><legend>'.e(tr('Permissions')).' '.e(tr('Required')).'</legend>';
@@ -227,8 +228,16 @@ function uamP02PermissionReview(array $in): void {
  panel('Review permission changes');echo '<p>'.e($cat['name']).' → '.e($in['name']).'</p><p>'.e(tr('Permissions added')).': '.e(uamP02PermissionText(array_diff($in['permissions'],$before))).'</p><p>'.e(tr('Permissions removed')).': '.e(uamP02PermissionText(array_diff($before,$in['permissions']))).'</p><p>'.e(tr('Affected staff')).': '.count($staff).' <a href="'.e(url('uam',['task'=>'list','account_type'=>'staff','category_id'=>$cat['id']])).'">'.e(tr('View affected staff')).'</a></p><p>'.e(tr('Permissions take effect immediately. Existing category activation status is preserved.')).'</p>';
  uamFormOpen('category_staff_update',false,['review'=>uamP02Fingerprint([uamP02CategoryState($cat,$staff),$in['name'],$in['permissions']])]);foreach(['id','name'] as $key)uamP02Hidden($key,$in[$key]);foreach($in['permissions'] as $p)uamP02Hidden('permissions[]',$p);uamP02Check('confirmed','I reviewed the permission differences and affected staff.');uamFormClose('Confirm change','uam');endPanel();
 }
+function uamStaffCredentialView(array $credential): void {
+ echo '<section class="es-staff-credential card mb-4" data-staff-credential aria-labelledby="staff-credential-title"><div class="card-body"><span class="es-credential-success" aria-hidden="true">✓</span><h2 id="staff-credential-title">'.e(tr($credential['reset']?'Staff password reset completed':'Staff account created')).'</h2><p>'.e(tr('Copy the credentials and share them privately with the staff member. They are shown only once.')).'</p><dl>';
+ foreach(['id'=>'Staff ID','password'=>'Temporary password'] as $key=>$label){$id='staff-issued-'.$key;echo '<div><dt>'.e(tr($label)).'</dt><dd><code id="'.$id.'">'.e($credential[$key]).'</code><button class="btn btn-sm btn-outline-primary" type="button" data-staff-copy="'.$id.'">'.e(tr('Copy')).'</button></dd></div>';}
+ echo '</dl><p class="small">'.e(tr('A password change is required before the staff workspace can be opened.')).'</p><p aria-live="polite" data-staff-copy-status></p><a class="btn btn-primary" href="'.e(url('uam',['task'=>'list','account_type'=>'staff'])).'">'.e(tr('Done')).'</a></div></section>';
+}
 function uamPhase02View(string $page): void {
- if($page==='account'){uamP02Account();return;}requireRole('admin');unset($_SESSION['new_staff']);
+ if($page==='account'){uamP02Account();return;}$actor=requireRole('admin');
+ if(($_SERVER['REQUEST_METHOD']??'GET')==='GET'&&($_GET['task']??'list')==='list'&&($_GET['account_type']??'')==='staff'){
+  $credential=staffTakeCredentials($actor);if($credential)uamStaffCredentialView($credential);
+ }
  $requested=$_GET['task']??'list';if(!is_string($requested)||!array_key_exists($requested,adminTaskOptions('uam')))uamP02Fail('_form','Choose an available administration section.');$task=adminTaskCurrent('uam');
  if($task==='create'){uamP02StaffCreate();return;}if($task==='permissions'){uamP02Categories();return;}
  $id=uamP02Id($_GET,'selected_user',true);

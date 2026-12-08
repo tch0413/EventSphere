@@ -5,7 +5,7 @@ require_once __DIR__.'/demo_email_policy.php';
 /** No database or session work occurs when this file is loaded. */
 function authAssertRequestAllowed(?array $u, string $method, string $page, string $action): void {
  if (!$u) return;
- if ($method==='POST' && in_array($action,['login','register','forgot','reset','mfa_login'],true)) {
+ if ($method==='POST' && in_array($action,['login','register','forgot','reset','es_recovery_send','es_recovery_resend','es_recovery_verify','es_recovery_update','es_recovery_restart','mfa_login','es_mfa_resend'],true)) {
   throw new DomainException('Sign out before starting another sign-in or recovery flow.');
  }
  if ((int)($u['force_password_change']??0)!==1) return;
@@ -32,10 +32,11 @@ function authInvalidateChallenges(int $id): void {
  q('UPDATE auth_tokens SET used_at=NOW() WHERE user_id=? AND used_at IS NULL',[$id]);
  q('UPDATE account_password_otps SET used_at=NOW() WHERE user_id=? AND used_at IS NULL',[$id]);
  q('UPDATE mfa_challenges SET expires_at=NOW() WHERE user_id=? AND verified_at IS NULL',[$id]);
+ q('UPDATE auth_email_otps SET used_at=NOW() WHERE user_id=? AND used_at IS NULL',[$id]);
 }
 
 function authClearPendingLogin(): void {
- unset($_SESSION['pending_uid'],$_SESSION['pending_mfa'],$_SESSION['pending_login_portal'],$_SESSION['pending_auth_fingerprint'],$_SESSION['mfa_challenge'],$_SESSION['challenge_nonce'],$_SESSION['mfa_attempts']);
+ unset($_SESSION['pending_uid'],$_SESSION['pending_mfa'],$_SESSION['pending_login_portal'],$_SESSION['pending_auth_fingerprint'],$_SESSION['mfa_challenge'],$_SESSION['challenge_nonce'],$_SESSION['mfa_attempts'],$_SESSION['es_mfa_login_deadline'],$_SESSION['es_email_otp']['mfa_login']);
 }
 
 function authAccountThrottleCheck(int $id): void { loginThrottleCheck((string)$id,'account'); }

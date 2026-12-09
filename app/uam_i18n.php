@@ -5,6 +5,9 @@ function uamTranslation(string $label,string $locale): ?string {
  static $dictionary=null;
  if($dictionary!==null)return $dictionary[$label][$locale]??null;
  $rows=[
+ ["Registration progress", "Kemajuan pendaftaran", "注册进度", "註冊進度"],
+ ["Language changed. Your registration progress is preserved.", "Bahasa ditukar. Kemajuan pendaftaran anda dikekalkan.", "语言已切换，您的注册进度已保留。", "語言已切換，您的註冊進度已保留。"],
+ ["Language could not be changed. Your details are still here. Please try again.", "Bahasa tidak dapat ditukar. Maklumat anda masih di sini. Sila cuba lagi.", "无法切换语言，您填写的信息仍已保留。请重试。", "無法切換語言，您填寫的資料仍已保留。請重試。"],
  ["Request a verification code", "Minta kod pengesahan", "请求验证码", "請求驗證碼"],
  ["New password", "Kata laluan baharu", "新密码", "新密碼"],
  ["Show password", "Tunjukkan kata laluan", "显示密码", "顯示密碼"],

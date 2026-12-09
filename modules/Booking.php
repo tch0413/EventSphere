@@ -922,6 +922,17 @@ function bookingManagementView(array $u): void {
  if($page<$pages)echo '<a class="btn btn-sm btn-outline-secondary" href="'.e(url('booking',$base+['page'=>$page+1])).'">'.e(bookingManagementText('Next')).'</a>';
  echo '</nav></div>';endPanel();
 }
+function bookingProgress(string $active): void {
+ $steps=['choose'=>'Choose tickets','checkout'=>'Review & pay','confirmed'=>'Confirmation'];
+ $order=array_keys($steps);
+ $current=array_search($active,$order,true);
+ echo '<nav class="customer-booking-progress" aria-label="'.e(tr('Booking progress')).'"><ol>';
+ foreach($order as $index=>$key){
+  $state=$index<$current?' is-complete':($key===$active?' is-current':'');
+  echo '<li class="customer-booking-progress__step'.$state.'"'.($key===$active?' aria-current="step"':'').'><span class="customer-booking-progress__number">'.($index+1).'</span><span>'.e(tr($steps[$key])).'</span></li>';
+ }
+ echo '</ol></nav>';
+}
 function bookingView(): void {
  $u=user();$id=(int)($_GET['order_id']??0);$eventId=(int)($_GET['event_id']??0);
  $bookingTask=is_string($_GET['task']??null)?$_GET['task']:'';
@@ -933,22 +944,44 @@ function bookingView(): void {
   return;
  }
  if($eventId){
-  $ev=one("SELECT * FROM events WHERE id=? AND status='published'",[$eventId]);must((bool)$ev,'Event not open to public.');must(venueBookingAllowed((int)$ev['venue_id']),venueBookingMessage());
-  [$eventTitle,$eventDescription]=eventText((int)$ev['id'],$ev['title'],$ev['description']);echo '<h2 class="h5">'.e($eventTitle).'</h2><p>'.e($eventDescription).'</p><p class="small">Per-order limit: '.e($ev['max_per_order']).' · Checkout hold: '.e($ev['hold_minutes']).' minutes · Event fee: '.money($ev['fee_per_ticket']).' per paid ticket.</p>';
-  $ss=all("SELECT * FROM event_sessions WHERE event_id=? AND status='scheduled' AND end_at>NOW() ORDER BY start_at",[$eventId]);
-  foreach($ss as $s){panel($s['label'].' · '.$s['start_at'].' MYT');
-   echo '<p>Approved allocation: '.e($s['capacity']).' · Availability (live): '.inventory((int)$s['id'])['available'].'</p>';
-   $cats=all("SELECT * FROM ticket_categories WHERE session_id=? AND status='active' AND type!='complimentary'",[$s['id']]);
-   if(!$cats){echo '<p>No public ticket categories yet.</p>';endPanel();continue;}
-   $info=sessionBookingInfo((int)$s['id']);$open=$info&&venueSessionBookingAllowed((int)$s['id'])&&eventIsOnSale($info);$canReserve=$u&&emailActionAllowed($u)&&!(int)$u['force_password_change']&&in_array('customer',$u['roles'],true)&&$open&&inventory((int)$s['id'])['available']>0;
-   if(!$open)echo '<p class="alert alert-info">Ticket sales are currently closed.</p>';
-   elseif(!inventory((int)$s['id'])['available'])echo '<p class="alert alert-warning">Sold out.</p>';
-   if($canReserve){startForm('reserve',['session_id'=>$s['id']]);}
-   echo '<div class="table-responsive"><table class="table"><thead><tr><th>Category</th><th>Type</th><th>Price</th><th>Available</th>' .($canReserve?'<th>Qty</th>':'').'</tr></thead><tbody>';
-   foreach($cats as $c){$available=inventory((int)$s['id'],(int)$c['id'])['available'];echo '<tr><td>'.e($c['name']).'<div class="small text-muted">'.e($c['eligibility']).'</div></td><td>'.e($c['type']).'</td><td>'.money($c['price']).'</td><td>'.($available?e($available):'<span class="badge text-bg-secondary">Sold out</span>').'</td>';if($canReserve)echo '<td><input aria-label="Quantity '.e($c['name']).'" class="form-control" type="number" name="qty['.e($c['id']).']" min="0" max="'.min(100,(int)$ev['max_per_order'],$available).'" value="0" style="max-width:90px"'.(!$available?' readonly':'').'></td>';echo '</tr>';}
-   echo '</tbody></table></div>';
+  $ev=one("SELECT e.*,v.name AS venue_name FROM events e JOIN venues v ON v.id=e.venue_id WHERE e.id=? AND e.status='published' AND (e.visible_before_sales=1 OR e.sales_start<=NOW())",[$eventId]);must((bool)$ev,'Event not open to public.');must(venueBookingAllowed((int)$ev['venue_id']),venueBookingMessage());
+  [$eventTitle,$eventDescription]=eventText((int)$ev['id'],$ev['title'],$ev['description']);
+  bookingProgress('choose');
+  echo '<section class="customer-booking-event" aria-labelledby="customer-booking-event-title"><p class="customer-booking-eyebrow">'.e(tr('Choose tickets')).'</p><h2 id="customer-booking-event-title">'.e($eventTitle).'</h2><p>'.e($eventDescription).'</p><dl><div><dt>'.e(tr('Venue')).'</dt><dd>'.e($ev['venue_name']).'</dd></div><div><dt>'.e(tr('Maximum tickets per booking')).'</dt><dd>'.e($ev['max_per_order']).'</dd></div><div><dt>'.e(tr('Booking hold')).'</dt><dd>'.e($ev['hold_minutes']).' '.e(tr('minutes')).'</dd></div><div><dt>'.e(tr('Fee per paid ticket')).'</dt><dd>'.e(money($ev['fee_per_ticket'])).'</dd></div></dl></section>';
+  echo '<p class="customer-booking-intro">'.e(tr('Select a session and quantity. Availability is checked again when you reserve.')).'</p>';
+  $ss=all("SELECT s.*,v.name AS session_venue,v.level_no AS session_level FROM event_sessions s JOIN venues v ON v.id=s.venue_id WHERE s.event_id=? AND s.status='scheduled' AND s.end_at>NOW() ORDER BY s.start_at",[$eventId]);
+  foreach($ss as $s){
+   $sessionAvailable=(int)inventory((int)$s['id'])['available'];
+   $cats=all("SELECT * FROM ticket_categories WHERE session_id=? AND status='active' AND type!='complimentary' ORDER BY price ASC,id",[$s['id']]);
+   $availableByCategory=[];foreach($cats as $category)$availableByCategory[(int)$category['id']]=(int)inventory((int)$s['id'],(int)$category['id'])['available'];
+   $hasAvailableCategory=(bool)array_filter($availableByCategory,static fn(int $available):bool=>$available>0);
+   $info=sessionBookingInfo((int)$s['id']);$open=$info&&venueSessionBookingAllowed((int)$s['id'])&&eventIsOnSale($info);$canReserve=$u&&emailActionAllowed($u)&&!(int)$u['force_password_change']&&in_array('customer',$u['roles'],true)&&$open&&$sessionAvailable>0&&$hasAvailableCategory;
+   $start=strtotime((string)$s['start_at']);$end=strtotime((string)$s['end_at']);
+   echo '<article class="customer-booking-session"><header class="customer-booking-session__head"><div><p class="customer-booking-eyebrow">'.e(tr('Session')).'</p><h3>'.e($s['label']).'</h3><p>'.e(date('D, d M Y',$start)).' · '.e(date('g:i A',$start)).'–'.e(date('g:i A',$end)).' MYT</p><p class="customer-booking-session__venue">'.e(tr('Venue')).': '.e($s['session_venue']).' · '.e(tr('Level')).' '.e($s['session_level']).'</p></div><div class="customer-booking-availability"><span>'.e(tr('Tickets available')).'</span><strong>'.e($sessionAvailable).'</strong><small>'.e(tr('of')).' '.e($s['capacity']).' '.e(tr('allocated')).'</small></div></header>';
+   if(!$open)echo '<p class="alert alert-info">'.e(tr('Ticket sales are currently closed.')).'</p>';
+   elseif(!$sessionAvailable)echo '<p class="alert alert-warning">'.e(tr('Sold out')).'</p>';
+   if(!$cats)echo '<p class="text-muted">'.e(tr('No public ticket categories are available for this session.')).'</p>';
+   elseif($canReserve)startForm('reserve',['session_id'=>$s['id']]);
+   if($cats){
+    echo '<div class="customer-booking-ticket-list">';
+    foreach($cats as $c){
+     $available=$availableByCategory[(int)$c['id']]??0;
+     $quantityMax=min(100,(int)$ev['max_per_order'],$available);
+     $fieldId='booking-qty-'.(int)$s['id'].'-'.(int)$c['id'];
+     echo '<article class="customer-booking-ticket"><div class="customer-booking-ticket__details"><h4>'.e($c['name']).'</h4><span class="customer-booking-ticket__type">'.e(tr($c['type']==='free'?'Free admission':'Paid ticket')).'</span>';
+     if(!empty($c['eligibility']))echo '<p>'.e(tr('Eligibility')).': '.e($c['eligibility']).'</p>';
+     if(!empty($c['description']))echo '<p>'.e($c['description']).'</p>';
+     echo '<strong class="customer-booking-ticket__price">'.e($c['type']==='free'?tr('Free admission'):money($c['price'])).'</strong>';
+     if($c['type']==='paid'&&(float)$ev['fee_per_ticket']>0)echo '<small>'.e(tr('Plus fee per ticket')).': '.e(money($ev['fee_per_ticket'])).'</small>';
+     echo '<small>'.e($available).' '.e(tr('available')).'</small></div>';
+     if($canReserve)echo '<div class="customer-booking-quantity"><label for="'.e($fieldId).'">'.e(tr('Quantity')).'</label><input id="'.e($fieldId).'" aria-label="'.e(tr('Quantity')).' '.e($c['name']).'" aria-describedby="'.e($fieldId).'-help" class="form-control" type="number" inputmode="numeric" name="qty['.(int)$c['id'].']" min="0" max="'.$quantityMax.'" step="1" value="0"'.($available===0?' disabled':'').'><small id="'.e($fieldId).'-help">'.e(tr('Maximum')).' '.$quantityMax.'</small></div>';
+     elseif(!$available)echo '<span class="badge text-bg-secondary">'.e(tr('Sold out')).'</span>';
+     echo '</article>';
+    }
+    echo '</div>';
+   }
    if($canReserve){
-    echo '<p class="small text-muted">'.e(tr('Reserve your tickets first, then compare eligible discounts and enter a manual or creator code before payment. Only one discount can be selected.')).'</p>';
+    echo '<p class="small text-muted">'.e(tr('The per-order limit applies across all selected ticket categories. Free admission has no payment fee.')).'</p>';
     if(bundleOfferSchemaReady()){
      $offers=all("SELECT b.name,b.discount_percent,b.minimum_quantity,b.max_uses,b.starts_at,b.ends_at,b.event_id,b.active,(SELECT COUNT(*) FROM bundle_redemptions r WHERE r.bundle_offer_id=b.id) used FROM bundle_offers b WHERE b.active=1 AND b.discount_percent IS NOT NULL AND (b.event_id IS NULL OR b.event_id=?) ORDER BY b.discount_percent DESC",[$info['event_id']]);
      $offers=array_values(array_filter($offers,fn(array $offer):bool=>bundleOfferEligible($offer,(int)$info['event_id'],(int)$offer['minimum_quantity'],1,time(),(int)$offer['used'])));
@@ -960,26 +993,42 @@ function bookingView(): void {
     }
     $legacyFilter=bundleOfferSchemaReady()?' AND discount_percent IS NULL':'';
     $bundles=all('SELECT id,name,price FROM bundle_offers WHERE session_id=? AND active=1'.$legacyFilter,[$s['id']]);
-    choices('bundle_id','Optional bundle offer',['0'=>'None (use category quantities)']+array_column(array_map(fn($b)=>['id'=>$b['id'],'label'=>$b['name'].' · '.money($b['price'])],$bundles),'label','id'));
-    endForm('Reserve selected tickets');
-   }elseif($u&&$open&&in_array('customer',$u['roles'],true)&&!emailActionAllowed($u))echo '<a href="'.e(url('account')).'">Verify your email to reserve.</a>';
-   elseif($u&&$open&&!in_array('customer',$u['roles'],true))echo '<p>Only customer accounts can book tickets.</p>';
-   endPanel();
-  }return;
+    choices('bundle_id',tr('Optional bundle offer'),['0'=>tr('None (use category quantities)')]+array_column(array_map(fn($b)=>['id'=>$b['id'],'label'=>$b['name'].' · '.money($b['price'])],$bundles),'label','id'));
+    endForm(tr('Reserve selected tickets'));
+   }elseif($u&&$open&&in_array('customer',$u['roles'],true)&&!emailActionAllowed($u))echo '<a href="'.e(url('account')).'">'.e(tr('Verify your email to reserve.')).'</a>';
+   elseif($u&&$open&&!in_array('customer',$u['roles'],true))echo '<p>'.e(tr('Only customer accounts can book tickets.')).'</p>';
+  }
+  if(!$ss)echo '<p class="alert alert-info">'.e(tr('No upcoming sessions are available for this event.')).'</p>';
+  echo '<p><a class="btn btn-outline-primary" href="'.e(url(user()?'customer_events':'home')).'">← '.e(tr('Back to events')).'</a></p>';
+  return;
  }
  if(!$u){echo '<p>Browse <a href="?page=home">public events</a> or sign in to view bookings.</p>';return;}
  if(!$id && in_array('customer',$u['roles'],true) && ($_SESSION['login_portal']??'customer')==='customer'){ customerBookingsView($u);return; }
  if($id){
-  $o=one('SELECT o.*,s.start_at,s.label session_label,e.id event_id,e.category_tag,e.title event_title FROM booking_orders o JOIN event_sessions s ON s.id=o.session_id JOIN events e ON e.id=s.event_id WHERE o.id=?',[$id]);
+  $o=one('SELECT o.*,s.start_at,s.end_at,s.label session_label,v.name venue_name,e.id event_id,e.category_tag,e.title event_title FROM booking_orders o JOIN event_sessions s ON s.id=o.session_id JOIN venues v ON v.id=s.venue_id JOIN events e ON e.id=s.event_id WHERE o.id=?',[$id]);
   must((bool)$o && ((int)$o['user_id']===(int)$u['id']||isAdmin()),'Booking access denied.');
   $owner=(int)$o['user_id']===(int)$u['id'];
   $items=all('SELECT bi.*,c.name category_name,c.type category_type FROM booking_items bi JOIN ticket_categories c ON c.id=bi.category_id WHERE bi.order_id=? ORDER BY bi.id',[$id]);
   $o['event_category_id']=function_exists('promotionSchemaReady')&&promotionSchemaReady()?bookingEventCategoryId((int)$o['event_id']):null;
   $status=bookingDisplayStatus($o);
+  if(!adminTaskEnabled()&&$owner&&$status==='paid'){
+   bookingProgress('confirmed');
+   echo '<section class="customer-booking-confirmation" aria-labelledby="customer-booking-confirmation-title"><p class="customer-booking-eyebrow">'.e(tr('Booking reference')).' · '.e($o['booking_ref']).'</p><h2 id="customer-booking-confirmation-title">'.e(tr('Booking confirmed')).'</h2><p role="status">'.e(tr('Your booking is confirmed. Your tickets are ready in My tickets.')).'</p><dl><div><dt>'.e(tr('Event')).'</dt><dd>'.e($o['event_title']).'</dd></div><div><dt>'.e(tr('Session')).'</dt><dd>'.e($o['session_label']).' · '.e($o['start_at']).' MYT</dd></div><div><dt>'.e(tr('Venue')).'</dt><dd>'.e($o['venue_name']).'</dd></div></dl><dl class="customer-booking-totals"><div><dt>'.e(tr('Subtotal')).'</dt><dd>'.e(money($o['subtotal'])).'</dd></div><div><dt>'.e(tr('Discount')).'</dt><dd>−'.e(money($o['discount_total'])).'</dd></div><div><dt>'.e(tr('Fees')).'</dt><dd>'.e(money($o['fee_total'])).'</dd></div><div class="customer-booking-totals__grand"><dt>'.e(tr('Total paid')).'</dt><dd>'.e(money($o['grand_total'])).'</dd></div></dl><div class="customer-booking-confirmation__actions"><a class="btn btn-primary" href="'.e(url('customer_tickets')).'">'.e(tr('View my tickets')).'</a><a class="btn btn-outline-primary" href="'.e(url('customer_bookings')).'">'.e(tr('View my bookings')).'</a></div></section>';
+   return;
+  }
+  if(!adminTaskEnabled()&&$owner)bookingProgress('checkout');
   if(adminTaskEnabled()&&adminTaskIs('order_payments')){panel('Payment attempts');$pay=all('SELECT method,status,amount,created_at FROM payment_transactions WHERE order_id=? ORDER BY id DESC',[$id]);tbl(['Method','Status','Amount','Recorded at'],array_map(fn($t)=>[e($t['method']),b($t['status']),money($t['amount']),e($t['created_at'])],$pay));endPanel();return;}
   if(adminTaskIs('detail')){panel('Order '.$o['booking_ref']);echo '<p>Event: '.e($o['event_title']).' · Session: '.e($o['session_label']).' · '.e($o['start_at']).' MYT · Status: '.b($status).'</p>';
-  tbl(['Category','Quantity','Unit price','Unit fee','Before discounts'],array_map(fn($item)=>[e($item['category_name']),e($item['qty']),money($item['unit_price']),money($item['unit_fee']),money(myr((cents($item['unit_price'])+cents($item['unit_fee']))*(int)$item['qty']))],$items));
-  tbl(['Subtotal','Discount','Fees','Grand total'],[[money($o['subtotal']),money($o['discount_total']),money($o['fee_total']),money($o['grand_total'])]]);
+  if(!adminTaskEnabled())echo '<p class="customer-booking-context">'.e(tr('Venue')).': '.e($o['venue_name']).'</p>';
+  if(!adminTaskEnabled()){
+   echo '<div class="table-responsive customer-booking-summary-table"><table class="table"><thead><tr><th>'.e(tr('Ticket')).'</th><th>'.e(tr('Quantity')).'</th><th>'.e(tr('Ticket price')).'</th><th>'.e(tr('Fee')).'</th><th>'.e(tr('Line total')).'</th></tr></thead><tbody>';
+   foreach($items as $item){$price=cents($item['unit_price']);$unitFee=cents($item['unit_fee']);$quantity=(int)$item['qty'];echo '<tr><td>'.e($item['category_name']).'</td><td>'.$quantity.'</td><td>'.e($price===0?tr('Free admission'):money($item['unit_price'])).'</td><td>'.e(money($item['unit_fee'])).'</td><td>'.e(money(myr(($price+$unitFee)*$quantity))).'</td></tr>';}
+   echo '</tbody></table></div><dl class="customer-booking-totals"><div><dt>'.e(tr('Subtotal')).'</dt><dd>'.e(money($o['subtotal'])).'</dd></div><div><dt>'.e(tr('Discount')).'</dt><dd>−'.e(money($o['discount_total'])).'</dd></div><div><dt>'.e(tr('Fees')).'</dt><dd>'.e(money($o['fee_total'])).'</dd></div><div class="customer-booking-totals__grand"><dt>'.e(tr('Total payable')).'</dt><dd>'.e(money($o['grand_total'])).'</dd></div></dl>';
+  }
+  if(adminTaskEnabled()){
+   tbl(['Category','Quantity','Unit price','Unit fee','Before discounts'],array_map(fn($item)=>[e($item['category_name']),e($item['qty']),money($item['unit_price']),money($item['unit_fee']),money(myr((cents($item['unit_price'])+cents($item['unit_fee']))*(int)$item['qty']))],$items));
+   tbl(['Subtotal','Discount','Fees','Grand total'],[[money($o['subtotal']),money($o['discount_total']),money($o['fee_total']),money($o['grand_total'])]]);
+  }
   if($o['discount_source']==='bundle'&&bundleOfferSchemaReady()){
    $bundleOffer=one('SELECT name FROM bundle_offers WHERE id=? AND discount_percent IS NOT NULL',[$o['discount_ref']]);
    if($bundleOffer){panel('Bundle price breakdown');echo '<p>'.e($bundleOffer['name']).' · '.e(tr('Bundle savings apply to eligible paid tickets; ticket fees remain included.')).'</p>';tbl(['Original price (including fees)','Discount','Savings','Final payable'],[[money(myr(cents($o['subtotal'])+cents($o['fee_total']))),money($o['discount_total']),money($o['discount_total']),money($o['grand_total'])]]);endPanel();}

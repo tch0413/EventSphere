@@ -74,7 +74,7 @@ $spec=[
  'booking'=>['list'=>[],'tickets'=>[],'payments'=>[],'complimentary'=>[]], 'events'=>['requests'=>[],'list'=>[]],
  'support'=>['list'=>[],'refunds'=>[],'create'=>['case_create']], 'policy'=>['list'=>[],'template'=>['policy_template'],'publish'=>['policy_publish']],
  'rewards'=>['loyalty'=>['reward_program'],'promotions'=>[],'promo_create'=>['promo_create'],'bundles'=>[],'bundle_create'=>['bundle_create']],
- 'checkin'=>['scan'=>['checkin_scan','checkin_manual'],'manual'=>['checkin_scan','checkin_manual'],'history'=>[]]
+ 'checkin'=>['scan'=>['checkin_scan','checkin_scan','checkin_manual'],'manual'=>['checkin_scan','checkin_scan','checkin_manual'],'history'=>[]]
 ];
 foreach($spec as $page=>$tasks)foreach($tasks as $task=>$expected){
  $params=[];$uamTargetRoles=['customer'];

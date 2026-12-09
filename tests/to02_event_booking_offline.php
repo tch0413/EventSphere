@@ -64,6 +64,10 @@ verify(str_contains($source,'COUNT(DISTINCT o.id) booking_count')&&str_contains(
 verify(str_contains($source,'$perPage=20')&&str_contains($source,'$offset=($page-1)*$perPage')&&str_contains($source,'$pages=max(1'),'Record lists use bounded server-side pagination');
 $css=file_get_contents(dirname(__DIR__).'/assets/style.css');
 verify(str_contains($css,'.event-management-filters{')&&str_contains($css,'flex-wrap:wrap')&&str_contains($css,'@media(max-width:650px)'),'Event booking filters have existing responsive layout rules');
+verify(str_contains($css,'overflow-x:clip')&&str_contains($css,'max-width:100%;overflow-x:auto')&&str_contains($css,'-webkit-overflow-scrolling:touch'),'Page overflow is clipped while tables remain touch-scrollable');
+verify(str_contains($css,'.customer-booking-progress')&&str_contains($css,'.customer-booking-session')&&str_contains($css,'.customer-booking-ticket')&&str_contains($css,'@media(max-width:359px)')&&str_contains($css,'min-height:46px'),'Customer booking layout has narrow-screen stacking and touch-size controls down to 320px');
+ob_start();bookingProgress('checkout');$progress=(string)ob_get_clean();
+verify(str_contains($progress,'aria-label="Booking progress"')&&str_contains($progress,'aria-current="step"')&&str_contains($progress,'Review &amp; pay'),'Booking progress identifies the current step for assistive technology');
 $_GET=['page'=>'booking','task'=>'tickets'];
 ob_start();bookingTicketManagementTabs(7,'tickets');$ticketTabs=(string)ob_get_clean();
 verify(str_contains($ticketTabs,'Issued tickets')&&str_contains($ticketTabs,'Ticket types')&&str_contains($ticketTabs,'Complimentary tickets'),'Ticket operations expose the three event tabs');

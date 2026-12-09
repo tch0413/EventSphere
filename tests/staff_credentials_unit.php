@@ -44,7 +44,7 @@ $actor=['id'=>1,'roles'=>['admin']];$category=['id'=>2,'name'=>'Operations','per
 $input=['full_name'=>'Fixture Staff','email'=>'staff@example.invalid','phone'=>'0123456789','staff_category_id'=>2];
 $GLOBALS['uam_submission']=['categories'=>['2'=>uamP02Fingerprint([$category['name'],$category['permissions_json'],1])]];
 submitStaff('staff_create',$input);
-ck($accounts[11]['roles']===['staff']&&$accounts[11]['force_password_change']===1&&preg_match('/^STF[A-F0-9]{16}$/D',$accounts[11]['staff_id'])===1,'Unique-format ID, staff role and mandatory change persisted');
+ck($accounts[11]['roles']===['staff']&&$accounts[11]['force_password_change']===1&&preg_match('/^S[A-Z][0-9]{5}$/D',$accounts[11]['staff_id'])===1,'Unique-format ID, staff role and mandatory change persisted');
 $envelope=$_SESSION['new_staff'];$credential=staffTakeCredentials($actor);
 ck($credential!==null&&password_verify($credential['password'],$accounts[11]['password_hash'])&&$credential['id']===$accounts[11]['staff_id'],'Issued credentials match persisted ID and hash');
 ck(!str_contains(json_encode($envelope),$credential['password'])&&!str_contains(json_encode([$writes,$audits,$notices]),$credential['password']),'Plain password absent from session envelope, SQL writes, notices and audit');

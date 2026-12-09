@@ -60,7 +60,7 @@ function uamPhase02Handle(string $action,array $in): void {
    if(one('SELECT id FROM users WHERE email=?',[$in['email']]))uamP02Fail('email','This email address cannot be used. Check it or use another address.');
    $temp=staffTemporaryPassword();$staff=staffNewId();
    q('INSERT INTO users(full_name,email,phone,password_hash,staff_id,staff_category_id,verified_at,force_password_change) VALUES(?,?,?,?,?,?,NOW(),1)',[$in['full_name'],$in['email'],$in['phone'],securityPasswordHash($temp),$staff,$cat['id']]);
-   $id=(int)db()->lastInsertId();q("INSERT INTO user_roles(user_id,role) VALUES(?,'staff')",[$id]);
+   $id=(int)db()->lastInsertId();q("INSERT INTO user_roles(user_id,role) VALUES(?,'staff')",[$id]);roleCodeEnsure($id,'staff',$staff);
    notify($id,'Staff onboarding','Your staff account is ready. Change your temporary password at first sign-in.');
    audit('staff_create','users',$id);
    return staffCredentialEnvelope($actorId,$id,$staff,$temp,false);
@@ -107,7 +107,7 @@ function uamPhase02Handle(string $action,array $in): void {
   $role=$action==='role_add'?$in['role']:'organiser';$hasRole=in_array($role,$u['roles'],true);
   if($action==='assign_organiser'&&one('SELECT user_id FROM event_organisers WHERE event_id=? AND user_id=?',[$in['event_id'],$in['id']]))return 'No changes were needed.';
   if($action==='role_add'&&$hasRole)return 'No changes were needed.';
-  if(!$hasRole){q('INSERT INTO user_roles(user_id,role) VALUES(?,?)',[$in['id'],$role]);uamP02RevokeSessions($in['id']);$selfRevoked=$in['id']===$actorId;}
+  if(!$hasRole){q('INSERT INTO user_roles(user_id,role) VALUES(?,?)',[$in['id'],$role]);roleCodeEnsure((int)$in['id'],$role);uamP02RevokeSessions($in['id']);$selfRevoked=$in['id']===$actorId;}
   if($action==='assign_organiser'){q('INSERT INTO event_organisers(event_id,user_id) VALUES(?,?)',[$in['event_id'],$in['id']]);audit('assign_organiser','events',$in['event_id'],'user '.$in['id']);return 'Organiser assigned. Newly granted roles require signing in again.';}
   audit('add_role','users',$in['id'],$role);return 'Role granted. The user must sign in again before using changed roles.';
  });

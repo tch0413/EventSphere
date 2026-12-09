@@ -17,8 +17,9 @@ function customerPortalHandle(): void {
         if($existing)q('DELETE FROM favorites WHERE user_id=? AND event_id=?',[$u['id'],$eventId]);
         else q('INSERT IGNORE INTO favorites(user_id,event_id) VALUES(?,?)',[$u['id'],$eventId]);
     });
+    if(function_exists('recommendationForgetSelection'))recommendationForgetSelection((int)$u['id']);
     $return=(string)($_POST['return_to']??'customer_events');
-    if(!in_array($return,['dashboard','customer_events','customer_favorites'],true))$return='customer_events';
+    if(!in_array($return,['dashboard','customer_events','customer_favorites','customer_recommendations'],true))$return='customer_events';
     go($return);
 }
 /** Customer-only screens. All queries scope personal records to the authenticated user. */

@@ -24,13 +24,40 @@ function categoryHandle(): void {
  });message('Category saved.');go('category');
 }
 function categoryView(): void {
- $u=requireRole('admin','organiser');$sql="SELECT c.*,s.label session_label,e.id event_id,e.title event_title FROM ticket_categories c JOIN event_sessions s ON s.id=c.session_id JOIN events e ON e.id=s.event_id";
- if(!isAdmin())$sql.=' WHERE e.id IN(SELECT event_id FROM event_organisers WHERE user_id='.(int)$u['id'].')';
- $cats=all($sql.' ORDER BY c.id DESC LIMIT 200');
  if(adminTaskIs('list')){
- tbl(['Event / Session','Category','Type','Price','Quota','Status','Action'],array_map(fn($c)=>[e($c['event_title']).'<br>'.e($c['session_label']),e($c['name']).'<br><span class="small">'.e($c['eligibility']).'</span>',e($c['type']),money($c['price']),e($c['quota']),b($c['status']),isAdmin()?'<a href="'.e(url('category',['edit'=>$c['id']])).'">Edit</a> '.postButton('category_delete','Delete/archive','btn btn-sm btn-outline-danger',['id'=>$c['id']]):'—'],$cats));
+  $u=requireRole('admin','organiser');$eventId=filter_var($_GET['event_id']??null,FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);
+  $eventId=$eventId===false?0:(int)$eventId;
+  if(!$eventId){bookingManagementEvents($u,'list','category',true);return;}
+  $event=bookingManagementEvent($eventId,$u);
+  bookingManagementEventsReturn('category','list');
+  if(!adminTaskEnabled())bookingTicketManagementTabs($eventId,'list');
+  panel((string)$event['title'].' · #'.$eventId);
+  echo '<p class="text-muted">'.e(bookingManagementText('Status')).': '.e((string)$event['status']).'</p>';
+  $f=bookingManagementQuery($_GET,'ticket_type_');
+  $type=is_string($_GET['ticket_type_kind']??null)?substr(trim($_GET['ticket_type_kind']),0,20):'';
+  $categoryStatus=is_string($_GET['ticket_type_status']??null)?substr(trim($_GET['ticket_type_status']),0,20):'';
+  $sessions=all('SELECT id,label,start_at FROM event_sessions WHERE event_id=? ORDER BY start_at,id',[$eventId]);
+  echo '<form method="get" class="event-management-filters"><input type="hidden" name="page" value="category"><input type="hidden" name="task" value="list"><input type="hidden" name="event_id" value="'.$eventId.'"><label><span>'.e(bookingManagementText('Search records')).'</span><input class="form-control" type="search" name="ticket_type_search" maxlength="100" value="'.e($f['search']).'" placeholder="'.e(bookingManagementText('Ticket type')).'"></label><label><span>'.e(bookingManagementText('Session')).'</span><select class="form-select" name="ticket_type_session"><option value="">'.e(bookingManagementText('All sessions')).'</option>';
+  foreach($sessions as $session)echo '<option value="'.e($session['id']).'"'.($f['session']===(int)$session['id']?' selected':'').'>'.e($session['label'].' · '.$session['start_at']).'</option>';
+  echo '</select></label><label><span>'.e(bookingManagementText('Ticket type')).'</span><select class="form-select" name="ticket_type_kind"><option value="">'.e(bookingManagementText('All ticket types')).'</option>';
+  foreach(['paid'=>bookingManagementText('Paid'),'free'=>bookingManagementText('Public free'),'complimentary'=>bookingManagementText('Complimentary tickets')] as $value=>$label)echo '<option value="'.e($value).'"'.($type===$value?' selected':'').'>'.e($label).'</option>';
+  echo '</select></label><label><span>'.e(bookingManagementText('Status')).'</span><select class="form-select" name="ticket_type_status"><option value="">'.e(bookingManagementText('All statuses')).'</option>';
+  foreach(['active','archived'] as $status)echo '<option value="'.e($status).'"'.($categoryStatus===$status?' selected':'').'>'.e(ucfirst($status)).'</option>';
+  echo '</select></label><button class="btn btn-primary" type="submit">'.e(bookingManagementText('Apply filters')).'</button><a class="btn btn-outline-secondary" href="'.e(url('category',['task'=>'list','event_id'=>$eventId])).'">'.e(bookingManagementText('Clear')).'</a></form>';
+  $where=['e.id=?'];$params=[$eventId];
+  if($f['search']!==''){$where[]='(c.name LIKE ? OR c.eligibility LIKE ? OR CAST(c.id AS CHAR)=?)';$like='%'.$f['search'].'%';array_push($params,$like,$like,$f['search']);}
+  if($f['session']>0){$where[]='s.id=?';$params[]=$f['session'];}
+  if(in_array($type,['paid','free','complimentary'],true)){$where[]='c.type=?';$params[]=$type;}
+  if(in_array($categoryStatus,['active','archived'],true)){$where[]='c.status=?';$params[]=$categoryStatus;}
+  $clause=' WHERE '.implode(' AND ',$where);$from='ticket_categories c JOIN event_sessions s ON s.id=c.session_id JOIN events e ON e.id=s.event_id';
+  $total=(int)scalar('SELECT COUNT(*) FROM '.$from.$clause,$params);$perPage=20;$pages=max(1,(int)ceil($total/$perPage));$page=min($f['page'],$pages);$offset=($page-1)*$perPage;
+  $cats=all('SELECT c.*,s.label session_label,e.id event_id,e.title event_title FROM '.$from.$clause.' ORDER BY c.id DESC LIMIT '.$perPage.' OFFSET '.$offset,$params);
+  tbl([bookingManagementText('Event / Session'),bookingManagementText('Category'),bookingManagementText('Type'),bookingManagementText('Price'),bookingManagementText('Quota'),bookingManagementText('Status'),bookingManagementText('Action')],array_map(fn($c)=>[e($c['event_title']).'<br>'.e($c['session_label']),e($c['name']).'<br><span class="small">'.e($c['eligibility']).'</span>',e(bookingManagementText(match($c['type']){'paid'=>'Paid','free'=>'Public free',default=>'Complimentary tickets'})),money($c['price']),e($c['quota']),b($c['status']),isAdmin()?'<a href="'.e(url('category',['task'=>'create','event_id'=>$eventId,'edit'=>$c['id']])).'">'.e(tr('Edit')).'</a> '.postButton('category_delete','Delete/archive','btn btn-sm btn-outline-danger',['id'=>$c['id']]):'—'],$cats));
+  $base=['task'=>'list','event_id'=>$eventId,'ticket_type_search'=>$f['search'],'ticket_type_session'=>$f['session']?:'','ticket_type_kind'=>$type,'ticket_type_status'=>$categoryStatus];
+  bookingTicketPagination('category','list',$eventId,$base,$page,$pages,$offset,$total,$perPage,'ticket_type_page');endPanel();
+  return;
  }
- 
+ $u=requireRole('admin','organiser');
  if(!isAdmin()||!adminTaskIs('create'))return;
  $edit=isset($_GET['edit'])?one('SELECT * FROM ticket_categories WHERE id=?',[(int)$_GET['edit']]):null;
  $ss=all('SELECT s.id,CONCAT(e.title," / ",s.label," (",s.capacity," seats)") AS name FROM event_sessions s JOIN events e ON e.id=s.event_id WHERE s.status="scheduled"');

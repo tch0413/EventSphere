@@ -6,7 +6,7 @@ function adminTaskGroups(): array {
  'Overview'=>[['dashboard','analytics','Sales & analytics'],['report','','Reports']],
  'Events'=>[['events','requests','Event applications'],['events','list','Event directory'],['event_category','list','Event categories'],['session','list','Event sessions']],
  'Venue directory'=>[['venue','list','Venue directory']],
- 'Ticket operations'=>[['booking','list','Bookings'],['booking','tickets','Issued tickets'],['booking','payments','Payment transactions'],['booking','complimentary','Complimentary tickets'],['category','list','Ticket types'],['checkin','scan','Scan tickets'],['checkin','manual','Manual check-in'],['checkin','history','Admission history']],
+ 'Ticket operations'=>[['booking','list','Booking management'],['booking','tickets','Event tickets'],['checkin','scan','Admission control']],
  'User account'=>[['uam','list','Staff'],['uam','list','Organizer'],['uam','list','Customer']],
  'Customer care'=>[['support','list','Support cases'],['support','refunds','Refund requests'],['policy','list','Refund policies']],
  'Rewards & offers'=>[['rewards','loyalty','Loyalty settings'],['rewards','promotions','Promotional campaigns'],['rewards','bundles','Ticket bundles']]
@@ -99,7 +99,7 @@ function adminTaskOptions(string $page): array {
  'support'=>isset($_GET['id'])?['detail'=>'Case conversation','manage'=>'Update case','decision'=>'Refund decision']: (isset($_GET['ticket_id'])?['ticket_refund'=>'Request refund']:['list'=>'Support cases','refunds'=>'Refund requests','create'=>'Create support case']),
  'policy'=>['list'=>'Refund policies','template'=>'Create policy template','publish'=>'Publish policy'],
  'rewards'=>['loyalty'=>'Loyalty settings','promotions'=>'Promotional campaigns','promo_create'=>'Create campaign','promo_edit'=>'Edit campaign','bundles'=>'Ticket bundles','bundle_create'=>'Create bundle'],
- 'checkin'=>['scan'=>'Scan tickets','manual'=>'Manual check-in','history'=>'Admission history'],default=>[]};
+ 'checkin'=>['scan'=>'Admission control','history'=>'Admission history','detail'=>'Admission record'],default=>[]};
 }
 function adminTaskCurrent(string $page): string {
  $options=adminTaskOptions($page); if(!$options)return '';
@@ -117,7 +117,10 @@ function adminTaskTitle(string $page,string $fallback): string {
  $task=adminTaskCurrent($page);$options=adminTaskOptions($page);
  if(isset($_GET['edit'])&&$task==='create')return match($page){'venue'=>'Edit venue','session'=>'Edit session','category'=>'Edit ticket type','schedule'=>'Edit shift','staff_tasks'=>'Edit staff task',default=>$options[$task]??$fallback};
  if(isset($_GET['edit_layout'])&&$task==='layout_form')return 'Edit venue layout';
- return $options[$task]??$fallback;
+ if($page==='booking'&&function_exists('bookingManagementText'))return bookingManagementText(in_array($task,['tickets','complimentary'],true)?'Event tickets':'Booking management');
+ if($page==='category'&&$task==='list'&&function_exists('bookingManagementText'))return bookingManagementText('Event tickets');
+ $title=$options[$task]??$fallback;
+ return in_array($page,['booking','category'],true)&&function_exists('bookingManagementText')?bookingManagementText($title):$title;
 }
 function adminTaskToolbar(string $page): void {
  if($page==='support' && function_exists('careReady') && careReady() && !isset($_GET['ticket_id'])){
@@ -125,16 +128,42 @@ function adminTaskToolbar(string $page): void {
   if(!$refund)return;
  }
  $task=adminTaskCurrent($page);$options=adminTaskOptions($page);if(!$options)return;
- $links=match($page){
+ $crossLinks=null;
+ if($page==='booking'&&!isset($_GET['order_id'])&&isset($_GET['event_id'])&&in_array($task,['list','payments'],true)){
+  $crossLinks=[['booking','list','Bookings'],['booking','payments','Payment transactions']];
+ }elseif($page==='booking'&&!isset($_GET['order_id'])&&isset($_GET['event_id'])&&in_array($task,['tickets','complimentary'],true)){
+  $crossLinks=[['booking','tickets','Issued tickets'],['category','list','Ticket types'],['booking','complimentary','Complimentary tickets']];
+ }elseif($page==='category'&&isset($_GET['event_id'])&&$task==='list'){
+  $crossLinks=[['booking','tickets','Issued tickets'],['category','list','Ticket types'],['booking','complimentary','Complimentary tickets']];
+ }elseif($page==='checkin'&&in_array($task,['scan','history','detail'],true)){
+  $crossLinks=[['checkin','scan','Admission control'],['checkin','history','Admission history']];
+ }
+ $links=$crossLinks===null?match($page){
  'events'=>isset($_GET['id'])?['details','status','translations','sessions']:['requests','list'],
  'venue'=>match($task){'list','create'=>['list','create'],'layouts','layout_form'=>['layouts','layout_form'],default=>['blocks','block_form']},
  'uam'=>in_array($task,['list','create'],true)?['list','create']:[], 'booking'=>isset($_GET['order_id'])?['detail','order_tickets','order_payments']:[],
  'support'=>isset($_GET['id'])?['detail','manage','decision']:(isset($_GET['ticket_id'])?[]:['list','refunds','create']),
  'rewards'=>match($task){'promotions','promo_create','promo_edit'=>['promotions','promo_create'],'bundles','bundle_create'=>['bundles','bundle_create'],default=>[]},
- 'policy'=>['list','template','publish'], 'checkin'=>[],default=>array_keys($options)};
+ 'policy'=>['list','template','publish'], 'checkin'=>[],default=>array_keys($options)}:null;
  $params=[];foreach(['id','order_id','event_id'] as $k)if(isset($_GET[$k])&&is_scalar($_GET[$k]))$params[$k]=(string)$_GET[$k];
  if(isset($_GET['id'])||isset($_GET['order_id']))echo '<a class="admin-back" href="'.e(adminTaskLink($page,$page==='support'&&!empty($refund)?'refunds':'list')).'">← '.e(tr('Back to records')).'</a>';
- if(count($links)<2)return;
+ if($crossLinks!==null){
+  if(count($crossLinks)<2)return;
+  $crossParams=[];
+  if(in_array($page,['booking','category'],true)&&isset($_GET['event_id'])&&is_scalar($_GET['event_id'])){
+   $crossParams['event_id']=(string)$_GET['event_id'];
+   foreach(['event_search','event_status','event_from','event_to','event_page'] as $key)if(isset($_GET[$key])&&is_scalar($_GET[$key]))$crossParams[$key]=(string)$_GET[$key];
+  }
+  echo '<nav class="admin-task-nav" aria-label="'.e(tr('Related actions')).'">';
+  foreach($crossLinks as [$route,$key,$label]){
+   $selected=$page===$route&&($task===$key||$page==='checkin'&&$task==='detail'&&$key==='history');
+   if($page==='category'&&$key==='list'&&in_array($task,['list','create'],true))$selected=true;
+   $label=function_exists('bookingManagementText')?bookingManagementText($label):tr($label);
+   echo '<a class="admin-task-link'.($selected?' active':'').'" href="'.e(adminTaskLink($route,$key,$crossParams)).'"'.($selected?' aria-current="page"':'').'>'.e($label).'</a>';
+  }
+  echo '</nav>';return;
+ }
+ if(count($links??[])<2)return;
  echo '<nav class="admin-task-nav" aria-label="'.e(tr('Related actions')).'">';
  foreach($links as $k){if(!isset($options[$k]))continue;$selected=$task===$k;echo '<a class="admin-task-link'.($selected?' active':'').'" href="'.e(adminTaskLink($page,$k,$params)).'"'.($selected?' aria-current="page"':'').'>'.e(tr($options[$k])).'</a>';}
  echo '</nav>';

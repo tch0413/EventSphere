@@ -43,7 +43,7 @@ function eventDetailsView(): void {
             echo '<div class="event-detail-category-list">';
             foreach($catRows as $cat){
                 $catAvailable=inventory((int)$s['id'],(int)$cat['id'])['available'];
-                $price=$cat['type']==='free'?tr('Free'):money($cat['price']);
+                $price=$cat['type']==='free'?tr('Free admission'):money($cat['price']);
                 echo '<div class="event-detail-category"><strong>'.e($cat['name']).'</strong><span class="price">'.e($price).'</span>';
                 if(!empty($cat['description']))echo '<small>'.e($cat['description']).'</small>';
                 if(!empty($cat['eligibility']))echo '<small>'.e(tr('Eligibility')).': '.e($cat['eligibility']).'</small>';

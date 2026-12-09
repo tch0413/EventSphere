@@ -54,7 +54,7 @@ function roleOperationsLinks(array $u,string $role): array {
   array_push($links,['events','My events','calendar',['organiser_view'=>'events']],['events','Event requests','document',['organiser_view'=>'requests']],['venue','Venue directory','map-pin',[]],['session','Event sessions','clock',[]],['category','Ticket categories','ticket',[]],['report','Reports','chart',[]],['rewards','Promotional campaigns','gift',[]],['schedule','Staff shifts','users',[]]);
  }else{
   array_push($links,['staff_tasks','My tasks','check',[]],['schedule','My shifts','calendar',[]]);
-  if(in_array('checkin',staffPermissions($u),true))$links[]=['checkin','Check-in','ticket',[]];
+  if(in_array('checkin',staffPermissions($u),true))$links[]=['checkin','Admission control','ticket',[]];
   if(function_exists('eventCategoryAccess')&&eventCategoryAccess($u))$links[]=['event_category','Event categories','grid',[]];
  }
  $links[]=['support','Support','message',[]];$links[]=['home','Explore events','calendar',[]];$links[]=['floor','Floor directory','map-pin',[]];
@@ -103,7 +103,7 @@ function roleStaffDashboard(array $u): void {
  $tasks=all("SELECT t.title,t.status,t.due_at,e.title event_title FROM staff_tasks t JOIN events e ON e.id=t.event_id WHERE t.staff_user_id=? AND t.status IN ('pending','accepted','in_progress') ORDER BY (t.due_at IS NULL),t.due_at,t.id DESC LIMIT 5",[$uid]);
  $shiftCount=(int)scalar("SELECT COUNT(*) FROM staff_shifts WHERE staff_user_id=? AND status='scheduled' AND end_at>=NOW()",[$uid]);
  $taskCount=(int)scalar("SELECT COUNT(*) FROM staff_tasks WHERE staff_user_id=? AND status IN ('pending','accepted','in_progress')",[$uid]);
- $actions=[['staff_tasks','My tasks',[]],['schedule','My shifts',[]]];if(in_array('checkin',staffPermissions($u),true))$actions[]=['checkin','Check-in',[]];
+ $actions=[['staff_tasks','My tasks',[]],['schedule','My shifts',[]]];if(in_array('checkin',staffPermissions($u),true))$actions[]=['checkin','Admission control',[]];
  roleDashboardHero($u,'staff','View your assigned shifts and tasks.',$actions);
  roleDashboardMetrics([['Upcoming shifts',$shiftCount,'calendar','schedule',[]],['My tasks',$taskCount,'check','staff_tasks',[]]]);
  echo '<div class="role-dashboard-grid role-staff-grid"><section class="card role-panel"><div class="role-panel-heading"><h2>'.e(roleWorkspaceText('Upcoming shifts')).'</h2><a href="'.e(url('schedule')).'">'.e(esUiText('View all')).' →</a></div>';

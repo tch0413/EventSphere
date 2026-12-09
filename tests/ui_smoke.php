@@ -18,5 +18,10 @@ checkUI(array_map('count',$floors)===[2=>12,3=>10,4=>3,5=>15],'Floor counts refl
 checkUI(array_sum(array_map('count',$floors))===40,'40 reference spaces supplied');
 checkUI(siccRoomAtFloor('Kinabalu I',5),'Corrected Kinabalu I spelling');
 checkUI(!siccRoomAtFloor('Kianbalu I',5),'Misspelled name absent from directory');
+foreach(['ms','zh-CN','zh-TW'] as $locale){
+ $_GET['lang']=$locale;
+ checkUI(tr('Choose tickets')!=='Choose tickets'&&tr('Booking confirmed')!=='Booking confirmed'&&tr('Pay')!=='Pay','Customer booking and payment labels are translated for '.$locale);
+}
+$_SESSION['locale']='en';unset($_GET['lang']);
 $codes=[];foreach($floors as $level=>$rooms)foreach($rooms as $room){$code=siccProposedCode($room,$level);checkUI(strlen($code)<=32 && preg_match('/^[A-Z0-9_-]+$/',$code)===1,'Valid code for '.$room);$codes[]=$code;}
 checkUI(count($codes)===count(array_unique($codes)),'All proposed venue codes unique');

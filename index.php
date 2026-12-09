@@ -93,7 +93,7 @@ try {
   'login_staff'=>'Staff sign in','login_admin'=>'Administrator sign in','forgot'=>'Forgot password','reset'=>'Password recovery',
   'account'=>'My Account','logout'=>'Sign out','uam'=>'User Account Management','venue'=>'Venue Management',
   'events'=>'Event Management','session'=>'Session Management','category'=>'Ticket Category Management','event_category'=>'Event Category Management',
-  'booking'=>'Booking / Tickets / Payments','support'=>'Customer Support & Disputes',
+  'booking'=>'Event booking','support'=>'Customer Support & Disputes',
   'schedule'=>'Staff Scheduling','staff_tasks'=>'Staff Task Management','policy'=>'Refund Policy Interface','rewards'=>'Customer Rewards',
   'mfa'=>'Multi-Factor Authentication','checkin'=>'QR Validation & Check-in',
   'notifications'=>'Notifications','dashboard'=>'My Dashboard','report'=>'Reports','analytics'=>'Analytics details',

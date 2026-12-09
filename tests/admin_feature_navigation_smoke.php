@@ -70,4 +70,14 @@ foreach($spec as $page=>$tasks)foreach($tasks as $task=>$expected){
 $loyalty=featureContent(renderTask('rewards','loyalty'));
 verify(str_contains($loyalty,'Expiry controls and expiry-aware history require approval')&&!str_contains($loyalty,'name="points_expiry_days"'),'Loyalty expiry controls remain gated until schema approval');
 $_GET=['page'=>'venue','edit'=>3];verify(adminTaskCurrent('venue')==='create','Legacy venue editing link');$_GET=['page'=>'venue','edit_layout'=>3];verify(adminTaskCurrent('venue')==='layout_form','Legacy layout editing link');$_GET=['page'=>'venue','prefill'=>'Mabul','floor'=>2];verify(adminTaskCurrent('venue')==='create','Floor directory add-venue link');$_GET=['page'=>'booking','task'=>['invalid']];verify(adminTaskCurrent('booking')==='list','Malformed task falls back');
+$booking=featureContent(renderTask('booking','list'));
+verify(str_contains($booking,'>Bookings</a>')&&str_contains($booking,'>Payment transactions</a>'),'Booking management uses internal tabs');
+$payments=featureContent(renderTask('booking','payments'));
+verify(str_contains($payments,'>Bookings</a>')&&str_contains($payments,'>Payment transactions</a>'),'Payment transaction direct link preserves Booking management tabs');
+$eventTickets=featureContent(renderTask('booking','tickets'));
+verify(str_contains($eventTickets,'>Issued tickets</a>')&&str_contains($eventTickets,'>Ticket types</a>')&&str_contains($eventTickets,'>Complimentary tickets</a>'),'Event tickets uses internal tabs');
+$category=featureContent(renderTask('category','list'));
+verify(str_contains($category,'>Issued tickets</a>')&&str_contains($category,'>Ticket types</a>')&&str_contains($category,'>Complimentary tickets</a>'),'Ticket types preserves Event tickets tabs');
+$admission=featureContent(renderTask('checkin','scan'));
+verify(str_contains($admission,'>Scan tickets</a>')&&str_contains($admission,'>Manual check-in</a>'),'Admission control uses internal tabs');
 $fixture=['id'=>7,'full_name'=>'Customer','roles'=>['customer']];$_SESSION['login_portal']='customer';$_GET=['page'=>'booking','task'=>'payments'];verify(!adminTaskEnabled(),'Customer does not enter admin workspace');try{adminTaskRecordList('payments');throw new RuntimeException('Customer access was allowed');}catch(DomainException){verify(true,'Payment record view rejects customer');}

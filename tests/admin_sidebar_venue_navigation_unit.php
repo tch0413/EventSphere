@@ -21,6 +21,29 @@ foreach([['dashboard',[],true,'?page=dashboard'],['dashboard',['tab'=>'analytics
 }
 check($groups['Events']===[['events','requests','Event applications'],['events','list','Event directory'],['event_category','list','Event categories'],['session','list','Event sessions']],'Four event destinations');
 check($groups['Venue directory']===[['venue','list','Venue directory']],'Single venue destination');
+check($groups['Ticket operations']===[
+ ['booking','list','Booking management'],
+ ['booking','tickets','Event tickets'],
+ ['checkin','scan','Admission control'],
+ ['checkin','history','Admission history'],
+],'Ticket Operations is consolidated to four destinations');
+foreach([
+ ['booking','list','Booking management'],
+ ['booking','tickets','Event tickets'],
+ ['checkin','scan','Admission control'],
+ ['checkin','history','Admission history'],
+] as [$page,$task,$label]){
+ $html=sidebar($page,['task'=>$task]);
+ check(str_contains($html,'customer-side-link active')&&str_contains($html,e(tr($label)))&&str_contains($html,'<details class="admin-nav-group" open>'),'Ticket Operations destination active and expanded: '.$label);
+}
+$html=sidebar('booking',['task'=>'payments']);
+check(str_contains($html,'href="?page=booking&amp;task=list"')&&str_contains($html,'>'.e(tr('Booking management')).'</a>')&&str_contains($html,'customer-side-link active'),'Payment transactions remains inside Booking management');
+$html=sidebar('booking',['task'=>'complimentary']);
+check(str_contains($html,'href="?page=booking&amp;task=tickets"')&&str_contains($html,'>'.e(tr('Event tickets')).'</a>')&&str_contains($html,'customer-side-link active'),'Complimentary tickets remains inside Event tickets');
+$html=sidebar('category',['task'=>'list']);
+check(str_contains($html,'>'.e(tr('Event tickets')).'</a>'),'Ticket type management remains inside Event tickets');
+$html=sidebar('checkin',['task'=>'manual']);
+check(str_contains($html,'>'.e(tr('Admission control')).'</a>'),'Manual check-in remains inside Admission control');
 $html=sidebar('venue');
 check(!str_contains($html,'Events &amp; venues')&&!str_contains($html,'Venue layouts')&&!str_contains($html,'Venue availability'),'Old sidebar labels removed');
 check(str_contains($html,'<details class="admin-nav-group admin-nav-events">'),'Events remains collapsed on venue directory');
@@ -41,4 +64,7 @@ check(array_keys(adminTaskOptions('venue'))===['list','create','layouts','layout
 foreach(['layouts','blocks','layout_form','block_form'] as $task){$_GET=['page'=>'venue','task'=>$task];check(adminTaskCurrent('venue')===$task,'Existing venue task: '.$task);}
 check(str_contains(sidebar('dashboard'),'data-nav-search'),'Navigation search retained');
 foreach(['ms','zh-CN','zh-TW'] as $locale){$_SESSION['locale']=$locale;$html=sidebar('venue');check(str_contains($html,e(tr('Events')))&&str_contains($html,e(tr('Venue directory'))),'Translated navigation: '.$locale);}
+$adminCss=file_get_contents(dirname(__DIR__).'/assets/admin-workspace.css');
+check(str_contains($adminCss,'.admin-task-nav{')&&str_contains($adminCss,'flex-wrap:wrap')&&str_contains($adminCss,'@media(max-width:991px)'),'Admin toolbar and sidebar include narrow-layout rules');
+foreach(['ms','zh-CN','zh-TW','en'] as $locale){$_SESSION['locale']=$locale;check(tr('Event booking')!==''&&tr('Booking management')!==''&&tr('Admission control')!==''&&tr('Admission history')!=='','Ticket Operations labels retain four-language support: '.$locale);}
 echo "Offline sidebar tests complete.\n";

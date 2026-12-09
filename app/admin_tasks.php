@@ -6,7 +6,7 @@ function adminTaskGroups(): array {
  'Overview'=>[['dashboard','analytics','Sales & analytics'],['report','','Reports']],
  'Events'=>[['events','requests','Event applications'],['events','list','Event directory'],['event_category','list','Event categories'],['session','list','Event sessions']],
  'Venue directory'=>[['venue','list','Venue directory']],
- 'Ticket operations'=>[['booking','list','Bookings'],['booking','tickets','Issued tickets'],['booking','payments','Payment transactions'],['booking','complimentary','Complimentary tickets'],['category','list','Ticket types'],['checkin','scan','Scan tickets'],['checkin','manual','Manual check-in'],['checkin','history','Admission history']],
+ 'Ticket operations'=>[['booking','list','Booking management'],['booking','tickets','Event tickets'],['checkin','scan','Admission control'],['checkin','history','Admission history']],
  'User account'=>[['uam','list','Staff'],['uam','list','Organizer'],['uam','list','Customer']],
  'Customer care'=>[['support','list','Support cases'],['support','refunds','Refund requests'],['policy','list','Refund policies']],
  'Rewards & offers'=>[['rewards','loyalty','Loyalty settings'],['rewards','promotions','Promotional campaigns'],['rewards','bundles','Ticket bundles']]
@@ -125,16 +125,36 @@ function adminTaskToolbar(string $page): void {
   if(!$refund)return;
  }
  $task=adminTaskCurrent($page);$options=adminTaskOptions($page);if(!$options)return;
- $links=match($page){
+ $crossLinks=null;
+ if($page==='booking'&&!isset($_GET['order_id'])&&in_array($task,['list','payments'],true)){
+  $crossLinks=[['booking','list','Bookings'],['booking','payments','Payment transactions']];
+ }elseif($page==='booking'&&!isset($_GET['order_id'])&&in_array($task,['tickets','complimentary'],true)){
+  $crossLinks=[['booking','tickets','Issued tickets'],['category','list','Ticket types'],['booking','complimentary','Complimentary tickets']];
+ }elseif($page==='category'){
+  $crossLinks=[['booking','tickets','Issued tickets'],['category','list','Ticket types'],['booking','complimentary','Complimentary tickets']];
+ }elseif($page==='checkin'&&in_array($task,['scan','manual'],true)){
+  $crossLinks=[['checkin','scan','Scan tickets'],['checkin','manual','Manual check-in']];
+ }
+ $links=$crossLinks===null?match($page){
  'events'=>isset($_GET['id'])?['details','status','translations','sessions']:['requests','list'],
  'venue'=>match($task){'list','create'=>['list','create'],'layouts','layout_form'=>['layouts','layout_form'],default=>['blocks','block_form']},
  'uam'=>in_array($task,['list','create'],true)?['list','create']:[], 'booking'=>isset($_GET['order_id'])?['detail','order_tickets','order_payments']:[],
  'support'=>isset($_GET['id'])?['detail','manage','decision']:(isset($_GET['ticket_id'])?[]:['list','refunds','create']),
  'rewards'=>match($task){'promotions','promo_create','promo_edit'=>['promotions','promo_create'],'bundles','bundle_create'=>['bundles','bundle_create'],default=>[]},
- 'policy'=>['list','template','publish'], 'checkin'=>[],default=>array_keys($options)};
+ 'policy'=>['list','template','publish'], 'checkin'=>[],default=>array_keys($options)}:null;
  $params=[];foreach(['id','order_id','event_id'] as $k)if(isset($_GET[$k])&&is_scalar($_GET[$k]))$params[$k]=(string)$_GET[$k];
  if(isset($_GET['id'])||isset($_GET['order_id']))echo '<a class="admin-back" href="'.e(adminTaskLink($page,$page==='support'&&!empty($refund)?'refunds':'list')).'">← '.e(tr('Back to records')).'</a>';
- if(count($links)<2)return;
+ if($crossLinks!==null){
+  if(count($crossLinks)<2)return;
+  echo '<nav class="admin-task-nav" aria-label="'.e(tr('Related actions')).'">';
+  foreach($crossLinks as [$route,$key,$label]){
+   $selected=$page===$route&&$task===$key;
+   if($page==='category'&&$key==='list'&&in_array($task,['list','create'],true))$selected=true;
+   echo '<a class="admin-task-link'.($selected?' active':'').'" href="'.e(adminTaskLink($route,$key)).'"'.($selected?' aria-current="page"':'').'>'.e(tr($label)).'</a>';
+  }
+  echo '</nav>';return;
+ }
+ if(count($links??[])<2)return;
  echo '<nav class="admin-task-nav" aria-label="'.e(tr('Related actions')).'">';
  foreach($links as $k){if(!isset($options[$k]))continue;$selected=$task===$k;echo '<a class="admin-task-link'.($selected?' active':'').'" href="'.e(adminTaskLink($page,$k,$params)).'"'.($selected?' aria-current="page"':'').'>'.e(tr($options[$k])).'</a>';}
  echo '</nav>';

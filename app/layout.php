@@ -65,9 +65,14 @@ function adminWorkspaceActive(?array $u,string $page): bool {
 function adminSidebar(string $page): void {
  $sections=adminTaskGroups();
  $current=$page==='dashboard'?adminDashboardTab():adminTaskCurrent($page);
- $parents=['create'=>'list','layout_form'=>'layouts','block_form'=>'blocks','details'=>'list','status'=>'list','translations'=>'list','sessions'=>'list','detail'=>'list','order_tickets'=>'tickets','order_payments'=>'payments','manage'=>'list','decision'=>'refunds','template'=>'list','publish'=>'list','promo_create'=>'promotions','promo_edit'=>'promotions','bundle_create'=>'bundles','ticket_refund'=>'refunds'];
+ $parents=['create'=>'list','layout_form'=>'layouts','block_form'=>'blocks','details'=>'list','status'=>'list','translations'=>'list','sessions'=>'list','detail'=>'list','order_tickets'=>'tickets','order_payments'=>'payments','complimentary'=>'tickets','manual'=>'scan','manage'=>'list','decision'=>'refunds','template'=>'list','publish'=>'list','promo_create'=>'promotions','promo_edit'=>'promotions','bundle_create'=>'bundles','ticket_refund'=>'refunds'];
  // 'create' is a first-class staff task, so don't map it to list on that route.
  $activeTask=($page==='uam'&&$current==='create')?'create':($parents[$current]??$current);
+ $ticketOperation='';
+ if($page==='booking'&&in_array($current,['list','payments','detail','order_payments'],true))$ticketOperation='Booking management';
+ elseif(($page==='booking'&&in_array($current,['tickets','complimentary','order_tickets'],true))||$page==='category')$ticketOperation='Event tickets';
+ elseif($page==='checkin'&&in_array($current,['scan','manual'],true))$ticketOperation='Admission control';
+ elseif($page==='checkin'&&$current==='history')$ticketOperation='Admission history';
  if($page==='support'&&function_exists('careQueryInt')){if(careQueryText('care')==='refunds'||(careQueryInt('id')&&scalar('SELECT type FROM support_cases WHERE id=?',[careQueryInt('id')])==='refund'))$activeTask='refunds';}
  echo '<div class="customer-mobile-menu"><button class="btn btn-outline-primary" type="button" data-bs-toggle="collapse" data-bs-target="#adminSidebar" aria-controls="adminSidebar" aria-expanded="false">☰ '.e(tr('Admin navigation')).'</button></div>';
  echo '<aside class="customer-sidebar collapse admin-sidebar" id="adminSidebar" aria-label="'.e(tr('Administrator navigation')).'"><div class="customer-side-logo"><span class="customer-side-emblem" aria-hidden="true">✧</span><span>'.e(APP_NAME).'<small>'.e(tr('Administrator')).' · '.e(tr('Workspace')).'</small></span></div>';
@@ -94,9 +99,19 @@ function adminSidebar(string $page): void {
    foreach(['staff'=>'Staff','organiser'=>'Organizer','customer'=>'Customer'] as $key=>$label){$active=$scope===$key;echo '<a class="customer-side-link'.($active?' active':'').'" href="'.e(adminTaskLink('uam','list',['account_type'=>$key])).'"'.($active?' aria-current="location"':'').'>'.e(adminAccountLabel($label)).'</a>';}
    echo '</div></details>';continue;
   }
-  $open=false;foreach($links as [$route,$task,$label])if(($route===$page&&$task===$activeTask)||($page==='analytics'&&$route==='dashboard'&&$task==='analytics'))$open=true;
+   $open=false;
+   foreach($links as [$route,$task,$label]){
+    if($group==='Ticket operations'){
+     if($ticketOperation!==''&&$label=== $ticketOperation)$open=true;
+    }elseif(($route===$page&&$task=== $activeTask)||($page==='analytics'&&$route==='dashboard'&&$task==='analytics'))$open=true;
+   }
   echo '<details class="admin-nav-group'.($group==='Events'?' admin-nav-events':'').'"'.($open?' open':'').'><summary><span class="es-nav-group-label">'.($group==='Customer care'&&function_exists('careDashIcon')?str_replace('class="care-icon"','class="es-icon"',careDashIcon('headset')):esUiIcon(match($group){'Events'=>'calendar','Ticket operations'=>'ticket','People & staffing'=>'users','Customer care'=>'message',default=>'gift'})).e(tr($group)).'</span></summary><div class="admin-nav-links">';
-  foreach($links as [$route,$task,$label]){$active=($route===$page&&$task===$activeTask)||($page==='analytics'&&$route==='dashboard'&&$task==='analytics');echo '<a class="customer-side-link'.($active?' active':'').'" href="'.e(adminTaskLink($route,$task)).'"'.($active?' aria-current="page"':'').'>'.e(tr($label)).'</a>';}
+  foreach($links as [$route,$task,$label]){
+   $active=$group==='Ticket operations'
+    ?($ticketOperation!==''&&$label=== $ticketOperation)
+    :(($route===$page&&$task=== $activeTask)||($page==='analytics'&&$route==='dashboard'&&$task==='analytics'));
+   echo '<a class="customer-side-link'.($active?' active':'').'" href="'.e(adminTaskLink($route,$task)).'"'.($active?' aria-current="page"':'').'>'.e(tr($label)).'</a>';
+  }
   echo '</div></details>';
  }echo '</aside>';
 }

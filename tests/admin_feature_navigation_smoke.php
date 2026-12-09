@@ -4,20 +4,28 @@ if(PHP_SAPI!=='cli')exit('CLI only');
 $_SESSION=['login_portal'=>'admin','locale'=>'en'];
 $fixture=['id'=>1,'full_name'=>'Test Admin','roles'=>['admin']];
 $uamTargetRoles=['customer'];
+$ticketFixtureEnabled=false;
 function user():?array {global $fixture;return $fixture;}
 function requireLogin():array {return user()??throw new DomainException('Login required');}
 function hasRole(string $r):bool{return in_array($r,user()['roles']??[],true);}
 function isAdmin():bool{return hasRole('admin');}
 function requireRole(string ...$roles):array{foreach($roles as $r)if(hasRole($r))return requireLogin();throw new DomainException('Forbidden');}
+function eventAllowed(int $eventId,string $permission='view'):bool{return $eventId===3&&in_array($permission,['view','operate'],true);}
 function all(string $s,array $p=[]):array{
- global $uamTargetRoles;
+ global $uamTargetRoles,$ticketFixtureEnabled;
  if(str_contains($s,'FROM staff_categories WHERE active=1'))return [['id'=>1,'name'=>'Test staff category','permissions_json'=>'[]','active'=>1]];
  if(str_contains($s,'SELECT role FROM user_roles WHERE user_id=? ORDER BY role'))return array_map(fn($role)=>['role'=>$role],$uamTargetRoles);
+ if($ticketFixtureEnabled&&str_contains($s,'FROM event_sessions WHERE event_id=?'))return [['id'=>12,'label'=>'Fixture session','start_at'=>'2026-12-01 10:00:00','status'=>'scheduled']];
+ if($ticketFixtureEnabled&&str_contains($s,"c.type='complimentary' AND c.status='active'"))return [['id'=>23,'name'=>'Fixture guest category','eligibility'=>'Guest list','quota'=>20,'session_id'=>12]];
+ if($ticketFixtureEnabled&&str_contains($s,"r.role='customer' WHERE u.status='active'"))return [['id'=>5,'full_name'=>'Eligible customer']];
  return [];
 }
 function one(string $s,array $p=[]):?array{
+ global $ticketFixtureEnabled;
+ if($ticketFixtureEnabled&&str_contains($s,'SELECT s.venue_id,e.venue_id assigned_venue_id'))return ['venue_id'=>1,'assigned_venue_id'=>1];
+ if($ticketFixtureEnabled&&str_contains($s,'SELECT id,name,code,status,capacity,parent_id FROM venues WHERE id=?'))return ['id'=>1,'name'=>'Fixture Hall','code'=>'FH','status'=>'active','capacity'=>100,'parent_id'=>null];
  if(str_contains($s,'SELECT * FROM users WHERE id=?'))return ['id'=>2,'full_name'=>'Test account','email'=>'test@example.invalid','phone'=>'','status'=>'active','password_hash'=>'fixture','staff_id'=>'S-2','force_password_change'=>0];
- if(str_contains($s,'SELECT * FROM events WHERE id=?'))return ['id'=>3,'title'=>'Test event','status'=>'draft'];
+ if(str_contains($s,'SELECT * FROM events WHERE id=?')||str_contains($s,'FROM events e WHERE e.id=?'))return ['id'=>3,'title'=>'Test event','description'=>'','status'=>'draft'];
  if(str_contains($s,'SELECT user_id FROM event_organisers WHERE event_id=? AND user_id=?'))return ['user_id'=>2];
  return null;
 }
@@ -34,6 +42,7 @@ function csrfInput():string{return '<input type="hidden" name="csrf" value="fixt
 function datetimeInput(?string $s):string{return $s??'';}
 function must(bool $ok,string $msg='Invalid'):void{if(!$ok)throw new DomainException($msg);}
 function money(mixed $v):string{return 'RM '.number_format((float)$v,2);}
+function inventory(int $sessionId,?int $categoryId=null):array{return ['available'=>4,'issued'=>0,'held'=>0,'capacity'=>100];}
 function postButton(string $action,string $label,string $css='btn btn-primary',array $extra=[]):string{
  $out='<form class="d-inline" method="post">'.csrfInput().'<input type="hidden" name="action" value="'.e($action).'">';
  foreach($extra as $key=>$value)$out.='<input type="hidden" name="'.e($key).'" value="'.e($value).'">';
@@ -51,7 +60,7 @@ $spec=[
  'venue'=>['list'=>[],'create'=>['create_venue'],'layouts'=>[],'layout_form'=>['create_layout'],'blocks'=>[],'block_form'=>['block']],
  'session'=>['list'=>[],'create'=>['session_create']], 'category'=>['list'=>[],'create'=>['category_create']], 'schedule'=>['list'=>[],'create'=>['shift_create']], 'staff_tasks'=>['list'=>[],'create'=>['staff_task_create']],
  'uam'=>['list'=>[],'create'=>['staff_create'],'permissions'=>['category_staff'],'reset'=>['staff_reset'],'roles'=>['role_add'],'assign'=>['assign_organiser'],'revoke'=>['revoke_organiser']],
- 'booking'=>['list'=>[],'tickets'=>[],'payments'=>[],'complimentary'=>['comp_issue']], 'events'=>['requests'=>[],'list'=>[]],
+ 'booking'=>['list'=>[],'tickets'=>[],'payments'=>[],'complimentary'=>[]], 'events'=>['requests'=>[],'list'=>[]],
  'support'=>['list'=>[],'refunds'=>[],'create'=>['case_create']], 'policy'=>['list'=>[],'template'=>['policy_template'],'publish'=>['policy_publish']],
  'rewards'=>['loyalty'=>['reward_program'],'promotions'=>[],'promo_create'=>['promo_create'],'bundles'=>[],'bundle_create'=>['bundle_create']],
  'checkin'=>['scan'=>['checkin_scan'],'manual'=>['checkin_manual'],'history'=>[]]
@@ -78,6 +87,15 @@ $eventTickets=featureContent(renderTask('booking','tickets'));
 verify(str_contains($eventTickets,'>Issued tickets</a>')&&str_contains($eventTickets,'>Ticket types</a>')&&str_contains($eventTickets,'>Complimentary tickets</a>'),'Event tickets uses internal tabs');
 $category=featureContent(renderTask('category','list'));
 verify(str_contains($category,'>Issued tickets</a>')&&str_contains($category,'>Ticket types</a>')&&str_contains($category,'>Complimentary tickets</a>'),'Ticket types preserves Event tickets tabs');
+verify(str_contains($category,'name="page" value="category"'),'Ticket type event selection stays on the Ticket types tab');
+$selectedTickets=renderTask('booking','tickets',['event_id'=>'3']);
+verify(str_contains($selectedTickets,'event_id=3')&&str_contains($selectedTickets,'No ticket records'),'Selected event renders its issued-ticket view and retains event context');
+$selectedTypes=featureContent(renderTask('category','list',['event_id'=>'3']));
+verify(str_contains($selectedTypes,'name="ticket_type_search"')&&str_contains($selectedTypes,'name="ticket_type_session"')&&str_contains($selectedTypes,'name="ticket_type_kind"'),'Ticket types provide scoped search and filters');
+$ticketFixtureEnabled=true;
+$selectedComplimentary=renderTask('booking','complimentary',['event_id'=>'3','comp_session'=>'12']);
+$ticketFixtureEnabled=false;
+verify(str_contains($selectedComplimentary,'option value="23"')&&str_contains($selectedComplimentary,'Fixture guest category')&&str_contains($selectedComplimentary,'Eligible customer'),'Complimentary options load after dependent session selection');
 $admission=featureContent(renderTask('checkin','scan'));
 verify(str_contains($admission,'>Scan tickets</a>')&&str_contains($admission,'>Manual check-in</a>'),'Admission control uses internal tabs');
 $fixture=['id'=>7,'full_name'=>'Customer','roles'=>['customer']];$_SESSION['login_portal']='customer';$_GET=['page'=>'booking','task'=>'payments'];verify(!adminTaskEnabled(),'Customer does not enter admin workspace');try{adminTaskRecordList('payments');throw new RuntimeException('Customer access was allowed');}catch(DomainException){verify(true,'Payment record view rejects customer');}

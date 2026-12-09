@@ -117,7 +117,8 @@ function adminTaskTitle(string $page,string $fallback): string {
  $task=adminTaskCurrent($page);$options=adminTaskOptions($page);
  if(isset($_GET['edit'])&&$task==='create')return match($page){'venue'=>'Edit venue','session'=>'Edit session','category'=>'Edit ticket type','schedule'=>'Edit shift','staff_tasks'=>'Edit staff task',default=>$options[$task]??$fallback};
  if(isset($_GET['edit_layout'])&&$task==='layout_form')return 'Edit venue layout';
- return $options[$task]??$fallback;
+ $title=$options[$task]??$fallback;
+ return in_array($page,['booking','category'],true)&&function_exists('bookingManagementText')?bookingManagementText($title):$title;
 }
 function adminTaskToolbar(string $page): void {
  if($page==='support' && function_exists('careReady') && careReady() && !isset($_GET['ticket_id'])){
@@ -146,11 +147,14 @@ function adminTaskToolbar(string $page): void {
  if(isset($_GET['id'])||isset($_GET['order_id']))echo '<a class="admin-back" href="'.e(adminTaskLink($page,$page==='support'&&!empty($refund)?'refunds':'list')).'">← '.e(tr('Back to records')).'</a>';
  if($crossLinks!==null){
   if(count($crossLinks)<2)return;
+  $crossParams=[];
+  if(in_array($page,['booking','category'],true)&&isset($_GET['event_id'])&&is_scalar($_GET['event_id']))$crossParams['event_id']=(string)$_GET['event_id'];
   echo '<nav class="admin-task-nav" aria-label="'.e(tr('Related actions')).'">';
   foreach($crossLinks as [$route,$key,$label]){
    $selected=$page===$route&&$task===$key;
    if($page==='category'&&$key==='list'&&in_array($task,['list','create'],true))$selected=true;
-   echo '<a class="admin-task-link'.($selected?' active':'').'" href="'.e(adminTaskLink($route,$key)).'"'.($selected?' aria-current="page"':'').'>'.e(tr($label)).'</a>';
+   $label=function_exists('bookingManagementText')?bookingManagementText($label):tr($label);
+   echo '<a class="admin-task-link'.($selected?' active':'').'" href="'.e(adminTaskLink($route,$key,$crossParams)).'"'.($selected?' aria-current="page"':'').'>'.e($label).'</a>';
   }
   echo '</nav>';return;
  }

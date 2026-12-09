@@ -21,6 +21,7 @@ function one(string $sql,array $params=[]):?array{return null;}
 
 require_once dirname(__DIR__).'/app/i18n.php';
 require_once dirname(__DIR__).'/modules/Booking.php';
+require_once dirname(__DIR__).'/app/admin_tasks.php';
 
 function verify(bool $ok,string $label):void{if(!$ok)throw new RuntimeException('FAIL '.$label);echo "PASS $label\n";}
 
@@ -63,4 +64,19 @@ verify(str_contains($source,'COUNT(DISTINCT o.id) booking_count')&&str_contains(
 verify(str_contains($source,'$perPage=20')&&str_contains($source,'$offset=($page-1)*$perPage')&&str_contains($source,'$pages=max(1'),'Record lists use bounded server-side pagination');
 $css=file_get_contents(dirname(__DIR__).'/assets/style.css');
 verify(str_contains($css,'.event-management-filters{')&&str_contains($css,'flex-wrap:wrap')&&str_contains($css,'@media(max-width:650px)'),'Event booking filters have existing responsive layout rules');
-echo "TO-02 offline event booking checks completed.\n";
+$_GET=['page'=>'booking','task'=>'tickets'];
+ob_start();bookingTicketManagementTabs(7,'tickets');$ticketTabs=(string)ob_get_clean();
+verify(str_contains($ticketTabs,'Issued tickets')&&str_contains($ticketTabs,'Ticket types')&&str_contains($ticketTabs,'Complimentary tickets'),'Ticket operations expose the three event tabs');
+verify(substr_count($ticketTabs,'event_id=7')===3,'Ticket tabs preserve the selected event');
+$bookingSource=file_get_contents(dirname(__DIR__).'/modules/Booking.php');
+$categorySource=file_get_contents(dirname(__DIR__).'/modules/Category.php');
+verify(str_contains($bookingSource,"requireRole('admin','organiser')")&&str_contains($bookingSource,'eventAllowed((int)$c[\'event_id\'],\'operate\')'),'Complimentary issuance enforces assigned event permissions server-side');
+verify(str_contains($bookingSource,"c.type='complimentary' AND c.status='active'")&&str_contains($bookingSource,'venueSessionBookingAllowed($sessionId)'),'Complimentary choices require active category and eligible session');
+verify(str_contains($bookingSource,'CAST(t.id AS CHAR)=?')&&str_contains($bookingSource,'CAST(o.id AS CHAR)=?')&&str_contains($bookingSource,'u.full_name LIKE ?'),'Issued ticket search covers ticket, booking and customer');
+verify(str_contains($bookingSource,"'ticket_page'")&&str_contains($categorySource,"'ticket_type_page'")&&str_contains($bookingSource,"'comp_page'"),'Ticket, type and issuance views use server-side pagination');
+verify(str_contains($bookingSource,"type!='complimentary'"),'Complimentary categories remain excluded from public checkout');
+verify(str_contains($bookingSource,'token_nonce,holder_email')&&str_contains($bookingSource,'token(16),$recipient'),'Complimentary ticket issuance retains individual QR nonces');
+foreach(['Issued tickets','Ticket types','Complimentary tickets','Available allocation','Eligible complimentary category'] as $label){
+ verify(str_contains($bookingSource,"'".$label."'=>['ms'="),'Ticket management label has Malay translation: '.$label);
+}
+echo "TO-02/TO-03/TO-04 offline event booking checks completed.\n";

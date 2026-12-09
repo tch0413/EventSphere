@@ -921,6 +921,12 @@ function tr(string $label): string {
   'For this ticket only'=>['ms'=>'Untuk tiket ini sahaja','zh-CN'=>'仅此门票','zh-TW'=>'僅此門票'],
   'No refund requests in this period.'=>['ms'=>'Tiada permohonan bayaran balik dalam tempoh ini.','zh-CN'=>'此期间无退款申请。','zh-TW'=>'此期間無退款申請。'],
   'Each ticket is counted as one refund request.'=>['ms'=>'Setiap tiket dikira sebagai satu permohonan bayaran balik.','zh-CN'=>'每张门票计为一份退款申请。','zh-TW'=>'每張門票計為一份退款申請。'],
+  'Admission record'=>['ms'=>'Rekod kemasukan','zh-CN'=>'入场记录详情','zh-TW'=>'入場紀錄詳情'],
+  'Ticket ID'=>['ms'=>'ID tiket','zh-CN'=>'门票编号','zh-TW'=>'門票編號'],
+  'Check-in staff'=>['ms'=>'Petugas kemasukan','zh-CN'=>'验票员工','zh-TW'=>'驗票員工'],
+  'Date & time'=>['ms'=>'Tarikh & masa','zh-CN'=>'日期与时间','zh-TW'=>'日期與時間'],
+  'Admission result'=>['ms'=>'Keputusan kemasukan','zh-CN'=>'验票结果','zh-TW'=>'驗票結果'],
+  'Venue'=>['ms'=>'Tempat','zh-CN'=>'场地','zh-TW'=>'場地'],
  ];$code=localeCode();return $dict[$label][$code]??$label;
 }
 function eventText(int $eventId,string $sourceTitle,string $sourceDescription): array {

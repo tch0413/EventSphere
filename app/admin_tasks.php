@@ -99,7 +99,7 @@ function adminTaskOptions(string $page): array {
  'support'=>isset($_GET['id'])?['detail'=>'Case conversation','manage'=>'Update case','decision'=>'Refund decision']: (isset($_GET['ticket_id'])?['ticket_refund'=>'Request refund']:['list'=>'Support cases','refunds'=>'Refund requests','create'=>'Create support case']),
  'policy'=>['list'=>'Refund policies','template'=>'Create policy template','publish'=>'Publish policy'],
  'rewards'=>['loyalty'=>'Loyalty settings','promotions'=>'Promotional campaigns','promo_create'=>'Create campaign','promo_edit'=>'Edit campaign','bundles'=>'Ticket bundles','bundle_create'=>'Create bundle'],
- 'checkin'=>['scan'=>'Scan tickets','manual'=>'Manual check-in','history'=>'Admission history'],default=>[]};
+ 'checkin'=>['scan'=>'Admission control','history'=>'Admission history','detail'=>'Admission record'],default=>[]};
 }
 function adminTaskCurrent(string $page): string {
  $options=adminTaskOptions($page); if(!$options)return '';
@@ -133,8 +133,8 @@ function adminTaskToolbar(string $page): void {
   $crossLinks=[['booking','tickets','Issued tickets'],['category','list','Ticket types'],['booking','complimentary','Complimentary tickets']];
  }elseif($page==='category'){
   $crossLinks=[['booking','tickets','Issued tickets'],['category','list','Ticket types'],['booking','complimentary','Complimentary tickets']];
- }elseif($page==='checkin'&&in_array($task,['scan','manual'],true)){
-  $crossLinks=[['checkin','scan','Scan tickets'],['checkin','manual','Manual check-in']];
+ }elseif($page==='checkin'&&in_array($task,['scan','history','detail'],true)){
+  $crossLinks=[['checkin','scan','Admission control'],['checkin','history','Admission history']];
  }
  $links=$crossLinks===null?match($page){
  'events'=>isset($_GET['id'])?['details','status','translations','sessions']:['requests','list'],
@@ -151,7 +151,7 @@ function adminTaskToolbar(string $page): void {
   if(in_array($page,['booking','category'],true)&&isset($_GET['event_id'])&&is_scalar($_GET['event_id']))$crossParams['event_id']=(string)$_GET['event_id'];
   echo '<nav class="admin-task-nav" aria-label="'.e(tr('Related actions')).'">';
   foreach($crossLinks as [$route,$key,$label]){
-   $selected=$page===$route&&$task===$key;
+   $selected=$page===$route&&($task===$key||$page==='checkin'&&$task==='detail'&&$key==='history');
    if($page==='category'&&$key==='list'&&in_array($task,['list','create'],true))$selected=true;
    $label=function_exists('bookingManagementText')?bookingManagementText($label):tr($label);
    echo '<a class="admin-task-link'.($selected?' active':'').'" href="'.e(adminTaskLink($route,$key,$crossParams)).'"'.($selected?' aria-current="page"':'').'>'.e($label).'</a>';

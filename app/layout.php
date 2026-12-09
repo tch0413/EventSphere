@@ -71,8 +71,8 @@ function adminSidebar(string $page): void {
  $ticketOperation='';
  if($page==='booking'&&in_array($current,['list','payments','detail','order_payments'],true))$ticketOperation='Booking management';
  elseif(($page==='booking'&&in_array($current,['tickets','complimentary','order_tickets'],true))||$page==='category')$ticketOperation='Event tickets';
- elseif($page==='checkin'&&in_array($current,['scan','manual'],true))$ticketOperation='Admission control';
- elseif($page==='checkin'&&$current==='history')$ticketOperation='Admission history';
+ elseif($page==='checkin'&&$current==='scan')$ticketOperation='Admission control';
+ elseif($page==='checkin'&&in_array($current,['history','detail'],true))$ticketOperation='Admission history';
  if($page==='support'&&function_exists('careQueryInt')){if(careQueryText('care')==='refunds'||(careQueryInt('id')&&scalar('SELECT type FROM support_cases WHERE id=?',[careQueryInt('id')])==='refund'))$activeTask='refunds';}
  echo '<div class="customer-mobile-menu"><button class="btn btn-outline-primary" type="button" data-bs-toggle="collapse" data-bs-target="#adminSidebar" aria-controls="adminSidebar" aria-expanded="false">☰ '.e(tr('Admin navigation')).'</button></div>';
  echo '<aside class="customer-sidebar collapse admin-sidebar" id="adminSidebar" aria-label="'.e(tr('Administrator navigation')).'"><div class="customer-side-logo"><span class="customer-side-emblem" aria-hidden="true">✧</span><span>'.e(APP_NAME).'<small>'.e(tr('Administrator')).' · '.e(tr('Workspace')).'</small></span></div>';
@@ -143,7 +143,7 @@ function layoutTop(string $title,?array $resolvedUser=null,bool $userResolved=fa
  echo '<div class="d-flex align-items-center gap-2 order-xl-3 header-actions">';
  // The bar only shows the current language; other options appear after opening the menu.
  echo '<div class="dropdown language-menu"><button class="language-trigger dropdown-toggle" type="button" id="languageSelector" data-bs-toggle="dropdown" aria-expanded="false" aria-label="'.e(tr('Language')).': '.e(localeName()).'"><span class="language-globe" aria-hidden="true">◎</span><span class="language-active">'.e(localeName()).'</span></button><ul class="dropdown-menu dropdown-menu-end" aria-labelledby="languageSelector">';
- $keep=[];foreach(['page','id','event_id','session_id','edit','application_id','edit_layout','prefill','floor','chart','range','from','to','category','search','order_id','tab','task','ticket_id','role','status','section','booking_search','booking_status','application_status','selected_user','selected_event','selected_role','edit_category','user_page','event_page','event_search','category_id','level','venue_id','venue_page','room','availability_venue','calendar_status','calendar_day','calendar_view','cancel_block','vd_start','vd_end','vd_month','vd_check','venue_request','preferred_start','preferred_end','organiser_view'] as $key)if(isset($_GET[$key])&&is_scalar($_GET[$key]))$keep[$key]=(string)$_GET[$key];
+ $keep=[];foreach(['page','id','record_id','event_id','session_id','staff_id','history_page','date_from','date_to','edit','application_id','edit_layout','prefill','floor','chart','range','from','to','category','search','order_id','tab','task','ticket_id','role','status','section','booking_search','booking_status','application_status','selected_user','selected_event','selected_role','edit_category','user_page','event_page','event_search','category_id','level','venue_id','venue_page','room','availability_venue','calendar_status','calendar_day','calendar_view','cancel_block','vd_start','vd_end','vd_month','vd_check','venue_request','preferred_start','preferred_end','organiser_view'] as $key)if(isset($_GET[$key])&&is_scalar($_GET[$key]))$keep[$key]=(string)$_GET[$key];
  $keep['page']=$page;
  foreach(['en','ms','zh-CN','zh-TW'] as $code){
   $params=$keep;$params['lang']=$code;
@@ -183,7 +183,7 @@ function layoutTop(string $title,?array $resolvedUser=null,bool $userResolved=fa
     echo navDropdown('My space',$spaceLinks,$page,'spaceNavigation');
    }
    if(!$customerShell&&hasRole('organiser'))echo navDropdown('Management',['events'=>'Event requests','venue'=>'Venues','session'=>'Sessions','category'=>'Categories','rewards'=>'Promotional campaigns'],$page,'managementNavigation');
-   if(!$customerShell&&hasRole('staff'))echo topNavLink('staff_tasks','My tasks',$page).topNavLink('checkin','Check-in',$page);
+   if(!$customerShell&&hasRole('staff'))echo topNavLink('staff_tasks','My tasks',$page).topNavLink('checkin','Admission control',$page);
    if(function_exists('eventCategoryAccess')&&eventCategoryAccess($u))echo topNavLink('event_category','Event categories',$page);
   }else echo '<a class="nav-link d-sm-none" href="'.e(url('login')).'">'.e(tr('Sign in')).'</a><a class="nav-link" href="'.e(url('register')).'">'.e(tr('Get started')).'</a>';
  }
@@ -206,6 +206,7 @@ function layoutBottom(?array $resolvedUser=null,bool $userResolved=false): void 
  if(customerWorkspaceActive($u,$page)||adminWorkspaceActive($u,$page)||roleOperationsWorkspace($u,$page))echo '</div></div>';
  echo '</div></main><footer class="site-footer"><div class="container-xl footer-inner"><div><strong>'.e(APP_NAME).'<span class="brand-dot" aria-hidden="true">.</span></strong><span class="footer-line">'.e(APP_PROJECT_TITLE).'</span><small class="footer-client">'.e(APP_CLIENT_NAME).'</small></div><div class="footer-note">'.e(tr('Academic prototype · Simulated payments · Not an official SICC service')).'</div></div></footer>';
  if(in_array($page,['support','policy'],true))echo '<script src="assets/care-dashboard.js?v='.e((string)filemtime(dirname(__DIR__).'/assets/care-dashboard.js')).'" defer></script>';
+ if($page==='checkin')echo '<script src="assets/jsqr.min.js?v='.e((string)filemtime(dirname(__DIR__).'/assets/jsqr.min.js')).'" defer></script><script src="assets/admission-control.js?v='.e((string)filemtime(dirname(__DIR__).'/assets/admission-control.js')).'" defer></script>';
  uamClientAssets();
  echo '<script src="assets/bootstrap.bundle.min.js"></script><script src="assets/app.js?v='.e((string)(is_file(dirname(__DIR__).'/assets/app.js')?filemtime(dirname(__DIR__).'/assets/app.js'):'1')).'"></script><script src="assets/experience.js?v='.e((string)filemtime(dirname(__DIR__).'/assets/experience.js')).'"></script></body></html>';
 }

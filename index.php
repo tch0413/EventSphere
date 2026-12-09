@@ -95,7 +95,7 @@ try {
   'events'=>'Event Management','session'=>'Session Management','category'=>'Ticket Category Management','event_category'=>'Event Category Management',
   'booking'=>'Event booking','support'=>'Customer Support & Disputes',
   'schedule'=>'Staff Scheduling','staff_tasks'=>'Staff Task Management','policy'=>'Refund Policy Interface','rewards'=>'Customer Rewards',
-  'mfa'=>'Multi-Factor Authentication','checkin'=>'QR Validation & Check-in',
+  'mfa'=>'Multi-Factor Authentication','checkin'=>'Admission control',
   'notifications'=>'Notifications','dashboard'=>'My Dashboard','report'=>'Reports','analytics'=>'Analytics details',
   'customer_events'=>'Discover events','customer_bookings'=>'My bookings','customer_tickets'=>'My tickets',
   'customer_favorites'=>'Saved events','customer_rewards'=>'Customer Rewards',

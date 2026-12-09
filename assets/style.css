@@ -454,10 +454,34 @@ a{color:#254d6d}a:hover{color:#142f4c}button,a,input,select,textarea{touch-actio
 
 .admission-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin:0 0 22px}
 .admission-grid>.card{min-width:0}
+.admission-grid>.admission-scanner-card{grid-column:1/-1}
+.admission-camera-stage{position:relative;display:grid;place-items:center;overflow:hidden;width:100%;aspect-ratio:4/3;max-height:420px;margin:8px 0 14px;border-radius:14px;background:#0b1830}
+.admission-camera{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:cover}
+.admission-camera-placeholder{position:relative;z-index:1;display:grid;place-items:center;width:76px;height:76px;border:1px solid rgba(201,211,224,.24);border-radius:50%;background:rgba(201,211,224,.07)}
+.admission-camera-placeholder[hidden]{display:none}
+.admission-camera-placeholder svg{width:37px;height:37px;fill:none;stroke:#c5cfdd;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.admission-camera-corner{position:absolute;z-index:2;width:34px;height:34px;border-color:#e6bc61;border-style:solid}
+.admission-camera-corner.top-left{top:12%;left:12%;border-width:3px 0 0 3px;border-radius:8px 0 0}
+.admission-camera-corner.top-right{top:12%;right:12%;border-width:3px 3px 0 0;border-radius:0 8px 0 0}
+.admission-camera-corner.bottom-left{bottom:12%;left:12%;border-width:0 0 3px 3px;border-radius:0 0 0 8px}
+.admission-camera-corner.bottom-right{right:12%;bottom:12%;border-width:0 3px 3px 0;border-radius:0 0 8px}
+.admission-camera-scanline{position:absolute;z-index:2;top:15%;left:12%;width:76%;height:2px;opacity:0;background:#f0c967;box-shadow:0 0 12px 3px rgba(240,201,103,.6)}
+.admission-camera-stage.is-scanning .admission-camera-scanline{opacity:1;animation:admission-scan 2.4s ease-in-out infinite alternate}
+@keyframes admission-scan{from{top:15%}to{top:85%}}
 .admission-camera-controls{display:flex;gap:9px;flex-wrap:wrap;margin:0 0 12px}
-.admission-camera{display:block;width:100%;max-height:420px;aspect-ratio:4/3;object-fit:cover;background:#101d2f;border-radius:12px;margin:8px 0}
-.admission-camera[hidden]{display:none}
-.admission-camera-status{min-height:1.5em;color:var(--muted);font-size:.84rem}
+.admission-camera-status{display:flex;align-items:flex-start;gap:9px;min-height:1.5em;margin:8px 0 16px;color:var(--muted);font-size:.84rem}
+.admission-status-dot{flex:0 0 9px;width:9px;height:9px;margin-top:.35em;border-radius:50%;background:#a7b0bd}
+.admission-camera-status[data-state="starting"] .admission-status-dot{background:#d7ad4f;animation:admission-pulse 1s ease-in-out infinite alternate}
+.admission-camera-status[data-state="live"] .admission-status-dot{background:#2c9b70}
+.admission-camera-status[data-state="error"] .admission-status-dot{background:#bd5550}
+.admission-camera-status[data-state="detected"] .admission-status-dot{background:#d7ad4f}
+@keyframes admission-pulse{to{opacity:.35}}
+.admission-scanner-tabs{display:flex;gap:6px;border-bottom:1px solid #dfe5ec;margin:0 0 17px}
+.admission-scanner-tab{position:relative;padding:10px 14px;border:0;border-bottom:2px solid transparent;background:transparent;color:#607085;font-weight:700}
+.admission-scanner-tab.is-active{border-bottom-color:#d6ad52;color:#17304e}
+.admission-scanner-tab:focus-visible{outline:2px solid #d6ad52;outline-offset:2px}
+.admission-scanner-panel[hidden]{display:none}
+.admission-scanner-card[data-active-tab="upload"] .admission-camera-stage,.admission-scanner-card[data-active-tab="upload"] .admission-camera-controls,.admission-scanner-card[data-active-tab="manual"] .admission-camera-stage,.admission-scanner-card[data-active-tab="manual"] .admission-camera-controls,.admission-scanner-card[data-active-tab="manual"] .admission-camera-status{display:none}
 .admission-result{border:1px solid #d5e5dc;border-left:5px solid #26805c;background:#f4faf6;border-radius:12px;padding:18px 20px;margin-bottom:20px}
 .admission-result.is-blocked{border-color:#f0d7d4;border-left-color:#b44d45;background:#fff8f7}
 .admission-result h2{font-size:1.1rem;font-weight:800;margin:0 0 8px}

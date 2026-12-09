@@ -27,8 +27,9 @@ function categoryView(): void {
  if(adminTaskIs('list')){
   $u=requireRole('admin','organiser');$eventId=filter_var($_GET['event_id']??null,FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);
   $eventId=$eventId===false?0:(int)$eventId;
-  if(!$eventId){bookingManagementEvents($u,'list','category');return;}
+  if(!$eventId){bookingManagementEvents($u,'list','category',true);return;}
   $event=bookingManagementEvent($eventId,$u);
+  bookingManagementEventsReturn('category','list');
   if(!adminTaskEnabled())bookingTicketManagementTabs($eventId,'list');
   panel((string)$event['title'].' · #'.$eventId);
   echo '<p class="text-muted">'.e(bookingManagementText('Status')).': '.e((string)$event['status']).'</p>';

@@ -36,6 +36,24 @@
 @media(max-width:1199px){.admin-workspace .customer-workspace{grid-template-columns:220px minmax(0,1fr);gap:16px}}
 @media(max-width:991px){.admin-workspace .customer-workspace{display:block}.admin-workspace .admin-sidebar{max-height:none;overflow:visible}.admin-workspace .card-body{padding:16px}}
 
+.admin-event-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin:20px 0}
+.admin-event-card{min-width:0;display:flex;flex-direction:column;overflow:hidden;border:1px solid #dfe6ed;border-radius:12px;background:#fff;box-shadow:0 7px 22px rgba(22,40,61,.06)}
+.admin-event-card__cover{height:104px;position:relative;overflow:hidden;background:linear-gradient(125deg,#203b55,#102337)}
+.admin-event-card__cover:before{content:"";position:absolute;width:135px;height:190px;right:36px;bottom:-112px;border:1px solid rgba(231,195,127,.4);border-radius:100px 100px 0 0;transform:rotate(-28deg);background:linear-gradient(135deg,rgba(217,180,111,.3),transparent)}
+.admin-event-card__cover span{position:absolute;right:17px;bottom:1px;color:rgba(255,255,255,.16);font-size:3rem;font-weight:800;letter-spacing:-.08em}
+.admin-event-card__body{padding:16px;display:flex;flex:1;flex-direction:column}
+.admin-event-card__meta{display:flex;justify-content:space-between;align-items:center;gap:8px;color:#98723c;font-size:12px;font-weight:700}
+.admin-event-card__status{border-radius:99px;background:#f4ead6;color:#6b512b;padding:4px 8px;white-space:nowrap}
+.admin-event-card h3{margin:11px 0 5px;color:#16283d;font-size:18px;line-height:1.35;font-weight:750;overflow-wrap:anywhere}
+.admin-event-card__venue{margin:0 0 13px;color:#52647a;font-size:13px}
+.admin-event-card__stats{display:grid;gap:7px;margin:0 0 16px;padding:12px 0;border-top:1px solid #e8edf2;border-bottom:1px solid #e8edf2}
+.admin-event-card__stats div{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.admin-event-card__stats dt{color:#5a6c80;font-size:12px;font-weight:500}
+.admin-event-card__stats dd{margin:0;color:#1b344d;font-size:13px;font-weight:750;text-align:right}
+.admin-event-card__action{display:flex;margin-top:auto;justify-content:center;border-color:#aa8954;color:#24425e}
+@media(max-width:991px){.admin-event-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:575px){.admin-event-grid{grid-template-columns:1fr;gap:13px}.admin-event-card__body{padding:14px}}
+
 .admin-compact-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 20px;align-items:start;max-width:960px}
 .admin-compact-form>.mb-3:has(textarea),.admin-compact-form>label,.admin-compact-form>p,.admin-compact-form>fieldset{grid-column:1/-1}
 .admin-compact-form>button{grid-column:1/-1;justify-self:start;min-width:140px}

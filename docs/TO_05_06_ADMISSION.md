@@ -6,8 +6,8 @@ Admission history is paginated on the server and can be filtered by search, even
 
 ## Browser requirements and QR decoding
 
-- Camera capture uses `getUserMedia` and requires a secure context: deploy over HTTPS (or use a browser's localhost exception) and grant camera permission. Camera access is optional; image upload and external scanner input remain available without it.
-- Mobile camera capture requests the environment-facing camera first and falls back to the browser's default camera if needed.
-- The UI prefers the native `BarcodeDetector` API when a browser supports QR detection. The locally bundled [jsQR 1.4.0](../assets/jsqr.min.js) decoder is the fallback for QR images and camera frames. It is distributed under Apache License 2.0; see [jsqr.LICENSE](../assets/jsqr.LICENSE).
+- Camera capture uses `getUserMedia` and requires a secure context. HTTPS and browser localhost exceptions (`localhost` / `127.0.0.1`) are supported; a LAN IP address over HTTP is not considered localhost. Grant camera permission in browser settings. Camera access is optional; QR image upload, signed payload entry, and justified manual check-in remain available.
+- Mobile camera capture requests the environment-facing camera first and falls back to the browser's default camera if that constraint is unavailable. The scanner can switch among enumerated cameras, retries failed initialization, displays live video in a framed preview, and stops tracks when stopped, hidden, or leaving the scan tab.
+- Camera frames and uploaded images are decoded locally with the bundled [jsQR 1.4.0](../assets/jsqr.min.js). It is distributed under Apache License 2.0; see [jsqr.LICENSE](../assets/jsqr.LICENSE).
 - External scanners must enter the signed ticket payload as text. The server still performs signature, ticket status, event/session, staff permission, shift, eligibility, and duplicate checks; client-side QR decoding does not grant admission.
-- Browser/device compatibility has not been verified across physical Android, iOS, or desktop devices. Camera permissions, browser APIs, and image formats vary; test the target browsers and devices before production use.
+- Android, iOS, and desktop use the browser's standard `getUserMedia` and video APIs; device and browser permission policies vary. Physical-device compatibility still needs validation before production use.

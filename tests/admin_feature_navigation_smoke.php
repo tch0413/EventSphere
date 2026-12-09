@@ -5,6 +5,8 @@ $_SESSION=['login_portal'=>'admin','locale'=>'en'];
 $fixture=['id'=>1,'full_name'=>'Test Admin','roles'=>['admin']];
 $uamTargetRoles=['customer'];
 $ticketFixtureEnabled=false;
+$eventSelectionFixtureEnabled=false;
+$eventSelectionSql='';
 function user():?array {global $fixture;return $fixture;}
 function requireLogin():array {return user()??throw new DomainException('Login required');}
 function hasRole(string $r):bool{return in_array($r,user()['roles']??[],true);}
@@ -12,7 +14,14 @@ function isAdmin():bool{return hasRole('admin');}
 function requireRole(string ...$roles):array{foreach($roles as $r)if(hasRole($r))return requireLogin();throw new DomainException('Forbidden');}
 function eventAllowed(int $eventId,string $permission='view'):bool{return $eventId===3&&in_array($permission,['view','operate'],true);}
 function all(string $s,array $p=[]):array{
- global $uamTargetRoles,$ticketFixtureEnabled;
+ global $uamTargetRoles,$ticketFixtureEnabled,$eventSelectionFixtureEnabled,$eventSelectionSql;
+ if($eventSelectionFixtureEnabled&&str_contains($s,'COALESCE(ds.next_event_date')){
+  $eventSelectionSql=$s;
+  return [[
+   'id'=>3,'title'=>'Fixture event','status'=>'published','venue_name'=>'Fixture Hall','event_date'=>'2026-12-10 10:00:00',
+   'booking_count'=>8,'success_count'=>7,'revenue'=>'420.00','issued_count'=>9,'ticket_type_count'=>3,'complimentary_count'=>2
+  ]];
+ }
  if(str_contains($s,'FROM staff_categories WHERE active=1'))return [['id'=>1,'name'=>'Test staff category','permissions_json'=>'[]','active'=>1]];
  if(str_contains($s,'SELECT role FROM user_roles WHERE user_id=? ORDER BY role'))return array_map(fn($role)=>['role'=>$role],$uamTargetRoles);
  if($ticketFixtureEnabled&&str_contains($s,'FROM event_sessions WHERE event_id=?'))return [['id'=>12,'label'=>'Fixture session','start_at'=>'2026-12-01 10:00:00','status'=>'scheduled']];
@@ -30,6 +39,8 @@ function one(string $s,array $p=[]):?array{
  return null;
 }
 function scalar(string $s,array $p=[]):mixed{
+ global $eventSelectionFixtureEnabled;
+ if($eventSelectionFixtureEnabled&&str_contains($s,'SELECT COUNT(*) FROM events e'))return 1;
  if(str_contains($s,'information_schema.COLUMNS'))return 10;
  if(str_contains($s,'information_schema.TABLES'))return 1;
  return 0;
@@ -63,7 +74,7 @@ $spec=[
  'booking'=>['list'=>[],'tickets'=>[],'payments'=>[],'complimentary'=>[]], 'events'=>['requests'=>[],'list'=>[]],
  'support'=>['list'=>[],'refunds'=>[],'create'=>['case_create']], 'policy'=>['list'=>[],'template'=>['policy_template'],'publish'=>['policy_publish']],
  'rewards'=>['loyalty'=>['reward_program'],'promotions'=>[],'promo_create'=>['promo_create'],'bundles'=>[],'bundle_create'=>['bundle_create']],
- 'checkin'=>['scan'=>['checkin_scan'],'manual'=>['checkin_manual'],'history'=>[]]
+ 'checkin'=>['scan'=>['checkin_scan','checkin_manual'],'manual'=>['checkin_scan','checkin_manual'],'history'=>[]]
 ];
 foreach($spec as $page=>$tasks)foreach($tasks as $task=>$expected){
  $params=[];$uamTargetRoles=['customer'];
@@ -79,17 +90,27 @@ foreach($spec as $page=>$tasks)foreach($tasks as $task=>$expected){
 $loyalty=featureContent(renderTask('rewards','loyalty'));
 verify(str_contains($loyalty,'Expiry controls and expiry-aware history require approval')&&!str_contains($loyalty,'name="points_expiry_days"'),'Loyalty expiry controls remain gated until schema approval');
 $_GET=['page'=>'venue','edit'=>3];verify(adminTaskCurrent('venue')==='create','Legacy venue editing link');$_GET=['page'=>'venue','edit_layout'=>3];verify(adminTaskCurrent('venue')==='layout_form','Legacy layout editing link');$_GET=['page'=>'venue','prefill'=>'Mabul','floor'=>2];verify(adminTaskCurrent('venue')==='create','Floor directory add-venue link');$_GET=['page'=>'booking','task'=>['invalid']];verify(adminTaskCurrent('booking')==='list','Malformed task falls back');
-$booking=featureContent(renderTask('booking','list'));
+$booking=featureContent(renderTask('booking','list',['event_id'=>'3']));
 verify(str_contains($booking,'>Bookings</a>')&&str_contains($booking,'>Payment transactions</a>'),'Booking management uses internal tabs');
-$payments=featureContent(renderTask('booking','payments'));
+$eventSelectionFixtureEnabled=true;
+$bookingEventSelection=renderTask('booking','list',['event_search'=>'Fixture','event_status'=>'published','event_from'=>'2026-12-10','event_to'=>'2026-12-11','event_page'=>'1']);
+verify(str_contains($bookingEventSelection,'<h1>Booking management</h1>')&&str_contains($bookingEventSelection,'admin-event-grid')&&!str_contains(featureContent($bookingEventSelection),'>Bookings</a>'),'Booking selection renders cards under its parent heading without premature tabs');
+verify(str_contains($bookingEventSelection,'Fixture event')&&str_contains($bookingEventSelection,'Fixture Hall')&&str_contains($bookingEventSelection,'Successful payments')&&str_contains($bookingEventSelection,'Revenue recorded')&&str_contains($bookingEventSelection,'More details'),'Booking cards display event context and booking/payment/revenue metrics');
+verify(str_contains($eventSelectionSql,'LIMIT 9 OFFSET 0')&&str_contains($bookingEventSelection,'name="event_search"')&&str_contains($bookingEventSelection,'name="event_status"')&&str_contains($bookingEventSelection,'name="event_from"')&&str_contains($bookingEventSelection,'name="event_to"'),'Event selection keeps search and date/status filters with nine-item server pagination');
+verify(str_contains($eventSelectionSql,"ORDER BY CASE WHEN e.status='published' AND ds.next_event_date IS NOT NULL THEN 0 ELSE 1 END"),'Upcoming published events are prioritized without excluding historical or unpublished events');
+verify(str_contains($bookingEventSelection,'event_search=Fixture&amp;event_status=published&amp;event_from=2026-12-10&amp;event_to=2026-12-11&amp;event_page=1'),'More details preserves event-selection filters for return navigation');
+$ticketEventSelection=renderTask('booking','tickets');
+verify(str_contains($ticketEventSelection,'<h1>Event tickets</h1>')&&str_contains($ticketEventSelection,'Issued tickets count')&&str_contains($ticketEventSelection,'Ticket types')&&str_contains($ticketEventSelection,'Complimentary tickets count')&&!str_contains(featureContent($ticketEventSelection),'>Ticket types</a>'),'Ticket selection renders ticket metrics before internal tabs appear');
+$eventSelectionFixtureEnabled=false;
+$payments=featureContent(renderTask('booking','payments',['event_id'=>'3']));
 verify(str_contains($payments,'>Bookings</a>')&&str_contains($payments,'>Payment transactions</a>'),'Payment transaction direct link preserves Booking management tabs');
-$eventTickets=featureContent(renderTask('booking','tickets'));
+$eventTickets=featureContent(renderTask('booking','tickets',['event_id'=>'3']));
 verify(str_contains($eventTickets,'>Issued tickets</a>')&&str_contains($eventTickets,'>Ticket types</a>')&&str_contains($eventTickets,'>Complimentary tickets</a>'),'Event tickets uses internal tabs');
-$category=featureContent(renderTask('category','list'));
+$category=featureContent(renderTask('category','list',['event_id'=>'3']));
 verify(str_contains($category,'>Issued tickets</a>')&&str_contains($category,'>Ticket types</a>')&&str_contains($category,'>Complimentary tickets</a>'),'Ticket types preserves Event tickets tabs');
 verify(str_contains($category,'name="page" value="category"'),'Ticket type event selection stays on the Ticket types tab');
-$selectedTickets=renderTask('booking','tickets',['event_id'=>'3']);
-verify(str_contains($selectedTickets,'event_id=3')&&str_contains($selectedTickets,'No ticket records'),'Selected event renders its issued-ticket view and retains event context');
+$selectedTickets=renderTask('booking','tickets',['event_id'=>'3','event_search'=>'Fixture','event_status'=>'published','event_from'=>'2026-12-10','event_to'=>'2026-12-11','event_page'=>'1']);
+verify(str_contains($selectedTickets,'event_id=3')&&str_contains($selectedTickets,'No ticket records')&&str_contains($selectedTickets,'Back to events')&&str_contains($selectedTickets,'event_search=Fixture&amp;event_status=published'),'Selected event renders scoped tickets and returns to the filtered event list');
 $selectedTypes=featureContent(renderTask('category','list',['event_id'=>'3']));
 verify(str_contains($selectedTypes,'name="ticket_type_search"')&&str_contains($selectedTypes,'name="ticket_type_session"')&&str_contains($selectedTypes,'name="ticket_type_kind"'),'Ticket types provide scoped search and filters');
 $ticketFixtureEnabled=true;
@@ -97,5 +118,12 @@ $selectedComplimentary=renderTask('booking','complimentary',['event_id'=>'3','co
 $ticketFixtureEnabled=false;
 verify(str_contains($selectedComplimentary,'option value="23"')&&str_contains($selectedComplimentary,'Fixture guest category')&&str_contains($selectedComplimentary,'Eligible customer'),'Complimentary options load after dependent session selection');
 $admission=featureContent(renderTask('checkin','scan'));
-verify(str_contains($admission,'>Scan tickets</a>')&&str_contains($admission,'>Manual check-in</a>'),'Admission control uses internal tabs');
+verify(str_contains($admission,'>Admission control</a>')&&str_contains($admission,'>Admission history</a>'),'Admission history remains an internal Admission control tab');
+$admissionHistory=renderTask('checkin','history');
+verify(str_contains(featureContent($admissionHistory),'>Admission history</a>')&&str_contains($admissionHistory,'>Admission control</a>')&&!str_contains($admissionHistory,'href="?page=checkin&amp;task=history">Admission history</a>'),'Admission history remains an internal tab while Admission control is the sidebar destination');
+foreach(['en','ms','zh-CN','zh-TW'] as $locale){
+ $_SESSION['locale']=$locale;
+ foreach(['Booking management','Event tickets','Revenue recorded','More details','Back to events'] as $label)verify(bookingManagementText($label)!==$label||$locale==='en','Event management copy remains available in '.$locale.': '.$label);
+}
+$_SESSION['locale']='en';
 $fixture=['id'=>7,'full_name'=>'Customer','roles'=>['customer']];$_SESSION['login_portal']='customer';$_GET=['page'=>'booking','task'=>'payments'];verify(!adminTaskEnabled(),'Customer does not enter admin workspace');try{adminTaskRecordList('payments');throw new RuntimeException('Customer access was allowed');}catch(DomainException){verify(true,'Payment record view rejects customer');}

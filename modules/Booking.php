@@ -480,6 +480,7 @@ function bookingHistoryForm(string $page,array $filters): void {
 function bookingManagementText(string $text): string {
  static $copy=[
   'Booking management'=>['ms'=>'Pengurusan tempahan','zh-CN'=>'预订管理','zh-TW'=>'預訂管理'],
+  'Event tickets'=>['ms'=>'Tiket acara','zh-CN'=>'活动门票','zh-TW'=>'活動門票'],
   'Event booking'=>['ms'=>'Tempahan acara','zh-CN'=>'活动预订','zh-TW'=>'活動預訂'],
   'Select an event'=>['ms'=>'Pilih acara','zh-CN'=>'选择活动','zh-TW'=>'選擇活動'],
   'Search events'=>['ms'=>'Cari acara','zh-CN'=>'搜索活动','zh-TW'=>'搜尋活動'],
@@ -493,6 +494,13 @@ function bookingManagementText(string $text): string {
   'Status'=>['ms'=>'Status','zh-CN'=>'状态','zh-TW'=>'狀態'],
   'Total bookings'=>['ms'=>'Jumlah tempahan','zh-CN'=>'预订总数','zh-TW'=>'預訂總數'],
   'Successful payments'=>['ms'=>'Pembayaran berjaya','zh-CN'=>'成功付款','zh-TW'=>'成功付款'],
+  'Revenue'=>['ms'=>'Hasil','zh-CN'=>'收入','zh-TW'=>'收入'],
+  'Revenue recorded'=>['ms'=>'Hasil direkodkan','zh-CN'=>'已记录收入','zh-TW'=>'已記錄收入'],
+  'More details'=>['ms'=>'Maklumat lanjut','zh-CN'=>'更多详情','zh-TW'=>'更多詳情'],
+  'Back to events'=>['ms'=>'Kembali ke acara','zh-CN'=>'返回活动列表','zh-TW'=>'返回活動列表'],
+  'Issued tickets count'=>['ms'=>'Jumlah tiket dikeluarkan','zh-CN'=>'已发行门票数','zh-TW'=>'已發行門票數'],
+  'Ticket types count'=>['ms'=>'Jenis tiket','zh-CN'=>'票种','zh-TW'=>'票種'],
+  'Complimentary tickets count'=>['ms'=>'Tiket percuma','zh-CN'=>'赠票','zh-TW'=>'贈票'],
   'Open'=>['ms'=>'Buka','zh-CN'=>'打开','zh-TW'=>'開啟'],
   'No events found'=>['ms'=>'Tiada acara ditemui','zh-CN'=>'未找到活动','zh-TW'=>'未找到活動'],
   'No ticketing or payment records'=>['ms'=>'Tiada rekod tiket atau pembayaran','zh-CN'=>'暂无票务或付款记录','zh-TW'=>'暫無票務或付款記錄'],
@@ -594,7 +602,7 @@ function bookingManagementEventScope(array $u): array {
  }
  return [' AND 1=0',[]];
 }
-function bookingManagementEvents(array $u,string $openTask='list',string $openPage='booking'): void {
+function bookingManagementEvents(array $u,string $openTask='list',string $openPage='booking',bool $ticketSelection=false): void {
  $f=bookingManagementQuery($_GET,'event_');
  $validStatuses=['draft','published','ongoing','completed','postponed','cancelled','archived'];
  if(!in_array($f['status'],$validStatuses,true))$f['status']='';
@@ -607,29 +615,64 @@ function bookingManagementEvents(array $u,string $openTask='list',string $openPa
  if($f['to']!==''){$where.=($where?' AND ':'').' EXISTS (SELECT 1 FROM event_sessions dt WHERE dt.event_id=e.id AND DATE(dt.start_at)<=?)';$params[]=$f['to'];}
  $where=$where?' WHERE '.$where:'';
  $total=(int)scalar('SELECT COUNT(*) FROM events e'.$where,$params);
- $perPage=12;$pages=max(1,(int)ceil($total/$perPage));$page=min($f['page'],$pages);$offset=($page-1)*$perPage;
- $sql="SELECT e.id,e.title,e.status,COALESCE(ds.event_date,NULL) event_date,
-  COALESCE(b.booking_count,0) booking_count,COALESCE(p.success_count,0) success_count
-  FROM events e
-  LEFT JOIN (SELECT event_id,MIN(start_at) event_date FROM event_sessions GROUP BY event_id) ds ON ds.event_id=e.id
+ $perPage=9;$pages=max(1,(int)ceil($total/$perPage));$page=min($f['page'],$pages);$offset=($page-1)*$perPage;
+ $sql="SELECT e.id,e.title,e.status,v.name venue_name,COALESCE(ds.next_event_date,ds.event_date) event_date,
+  COALESCE(b.booking_count,0) booking_count,COALESCE(p.success_count,0) success_count,COALESCE(p.revenue,0) revenue,
+  COALESCE(t.issued_count,0) issued_count,COALESCE(t.ticket_type_count,0) ticket_type_count,COALESCE(t.complimentary_count,0) complimentary_count
+  FROM events e JOIN venues v ON v.id=e.venue_id
+  LEFT JOIN (SELECT event_id,MIN(start_at) event_date,MIN(CASE WHEN start_at>=NOW() AND status='scheduled' THEN start_at END) next_event_date FROM event_sessions GROUP BY event_id) ds ON ds.event_id=e.id
   LEFT JOIN (SELECT s.event_id,COUNT(DISTINCT o.id) booking_count FROM booking_orders o JOIN event_sessions s ON s.id=o.session_id GROUP BY s.event_id) b ON b.event_id=e.id
-  LEFT JOIN (SELECT s.event_id,COUNT(DISTINCT pay.id) success_count FROM payment_transactions pay JOIN booking_orders o ON o.id=pay.order_id JOIN event_sessions s ON s.id=o.session_id WHERE pay.status='success' GROUP BY s.event_id) p ON p.event_id=e.id";
- $rows=all($sql.$where." ORDER BY COALESCE(ds.event_date,'9999-12-31') DESC,e.id DESC LIMIT ".$perPage.' OFFSET '.$offset,$params);
+  LEFT JOIN (SELECT s.event_id,COUNT(DISTINCT pay.id) success_count,SUM(pay.amount) revenue FROM payment_transactions pay JOIN booking_orders o ON o.id=pay.order_id JOIN event_sessions s ON s.id=o.session_id WHERE pay.status='success' GROUP BY s.event_id) p ON p.event_id=e.id
+  LEFT JOIN (SELECT s.event_id,COUNT(DISTINCT t.id) issued_count,COUNT(DISTINCT c.id) ticket_type_count,COUNT(DISTINCT CASE WHEN c.type='complimentary' THEN t.id END) complimentary_count
+   FROM event_sessions s JOIN ticket_categories c ON c.session_id=s.id LEFT JOIN booking_items bi ON bi.category_id=c.id LEFT JOIN tickets t ON t.booking_item_id=bi.id GROUP BY s.event_id) t ON t.event_id=e.id";
+ $rows=all($sql.$where." ORDER BY CASE WHEN e.status='published' AND ds.next_event_date IS NOT NULL THEN 0 ELSE 1 END,ds.next_event_date ASC,COALESCE(ds.event_date,'9999-12-31') DESC,e.id DESC LIMIT ".$perPage.' OFFSET '.$offset,$params);
  panel(bookingManagementText('Select an event'));
  echo '<form method="get" class="event-management-filters"><input type="hidden" name="page" value="'.e($openPage).'"><input type="hidden" name="task" value="'.e($openTask).'"><label><span>'.e(bookingManagementText('Search events')).'</span><input class="form-control" type="search" name="event_search" maxlength="100" value="'.e($f['search']).'" placeholder="'.e(bookingManagementText('Search events')).'"></label><label><span>'.e(bookingManagementText('Status')).'</span><select class="form-select" name="event_status"><option value="">'.e(bookingManagementText('All statuses')).'</option>';
  foreach($validStatuses as $status)echo '<option value="'.e($status).'"'.($f['status']===$status?' selected':'').'>'.e(ucfirst($status)).'</option>';
  echo '</select></label><label><span>'.e(bookingManagementText('From date')).'</span><input class="form-control" type="date" name="event_from" value="'.e($f['from']).'"></label><label><span>'.e(bookingManagementText('To date')).'</span><input class="form-control" type="date" name="event_to" value="'.e($f['to']).'"></label><button class="btn btn-primary" type="submit">'.e(bookingManagementText('Apply filters')).'</button><a class="btn btn-outline-secondary" href="'.e(url($openPage,['task'=>$openTask])).'">'.e(bookingManagementText('Clear')).'</a></form>';
- $table=[];foreach($rows as $row){$eventId=(int)$row['id'];$table[]=[
-  '#'.$eventId,e($row['title']),e($row['event_date']??tr('Not scheduled')),b($row['status']),e((string)(int)$row['booking_count']),e((string)(int)$row['success_count']),
-  '<a class="btn btn-sm btn-outline-primary" href="'.e(url($openPage,['task'=>$openTask,'event_id'=>$eventId])).'">'.e(bookingManagementText('Open')).'</a>'
- ];}$table;
- tbl(['Event ID',bookingManagementText('Event name'),bookingManagementText('Event date'),bookingManagementText('Status'),bookingManagementText('Total bookings'),bookingManagementText('Successful payments'),bookingManagementText('View')],$table);
+ if($rows){
+  echo '<div class="admin-event-grid" role="list">';
+  foreach($rows as $row){
+   $eventId=(int)$row['id'];$date=$row['event_date']?date('d M Y',strtotime((string)$row['event_date'])):tr('Not scheduled');
+   echo '<article class="admin-event-card" role="listitem"><div class="admin-event-card__cover" aria-hidden="true"><span>SICC</span></div><div class="admin-event-card__body"><div class="admin-event-card__meta"><span>'.e($date).'</span><span class="admin-event-card__status">'.e(ucwords(str_replace('_',' ',(string)$row['status']))).'</span></div><h3>'.e($row['title']).'</h3><p class="admin-event-card__venue">'.e($row['venue_name']).'</p><dl class="admin-event-card__stats">';
+   if($ticketSelection){
+    foreach([
+     [bookingManagementText('Issued tickets count'),number_format((int)$row['issued_count'])],
+     [bookingManagementText('Ticket types count'),number_format((int)$row['ticket_type_count'])],
+     [bookingManagementText('Complimentary tickets count'),number_format((int)$row['complimentary_count'])],
+    ] as [$label,$value])echo '<div><dt>'.e($label).'</dt><dd>'.e($value).'</dd></div>';
+   }else{
+    foreach([
+     [bookingManagementText('Total bookings'),number_format((int)$row['booking_count'])],
+     [bookingManagementText('Successful payments'),number_format((int)$row['success_count'])],
+     [bookingManagementText('Revenue recorded'),money($row['revenue'])],
+    ] as [$label,$value])echo '<div><dt>'.e($label).'</dt><dd>'.e($value).'</dd></div>';
+   }
+   $eventParams=['task'=>$openTask]+bookingManagementEventContextParams($eventId);
+   echo '</dl><a class="btn btn-outline-primary admin-event-card__action" href="'.e(url($openPage,$eventParams)).'">'.e(bookingManagementText('More details')).'</a></div></article>';
+  }
+  echo '</div>';
+ }
  if(!$rows)echo '<p class="text-muted">'.e(bookingManagementText('No events found')).'</p>';
  echo '<div class="event-pagination"><span>'.($total?($offset+1).'–'.min($offset+$perPage,$total):'0').' / '.$total.'</span><nav aria-label="'.e(tr('Pagination')).'">';
  if($page>1)echo '<a class="btn btn-sm btn-outline-secondary" href="'.e(url($openPage,['task'=>$openTask,'event_search'=>$f['search'],'event_status'=>$f['status'],'event_from'=>$f['from'],'event_to'=>$f['to'],'event_page'=>$page-1])).'">'.e(bookingManagementText('Previous')).'</a>';
  echo '<span>Page '.$page.' / '.$pages.'</span>';
  if($page<$pages)echo '<a class="btn btn-sm btn-outline-secondary" href="'.e(url($openPage,['task'=>$openTask,'event_search'=>$f['search'],'event_status'=>$f['status'],'event_from'=>$f['from'],'event_to'=>$f['to'],'event_page'=>$page+1])).'">'.e(bookingManagementText('Next')).'</a>';
  echo '</nav></div>';endPanel();
+}
+function bookingManagementEventsReturn(string $page,string $task): void {
+ $params=['task'=>$task];
+ foreach(['event_search','event_status','event_from','event_to','event_page'] as $key){
+  if(isset($_GET[$key])&&is_scalar($_GET[$key]))$params[$key]=(string)$_GET[$key];
+ }
+ echo '<a class="admin-back" href="'.e(url($page,$params)).'">← '.e(bookingManagementText('Back to events')).'</a>';
+}
+function bookingManagementEventContextParams(int $eventId): array {
+ $params=['event_id'=>$eventId];
+ foreach(['event_search','event_status','event_from','event_to','event_page'] as $key){
+  if(isset($_GET[$key])&&is_scalar($_GET[$key]))$params[$key]=(string)$_GET[$key];
+ }
+ return $params;
 }
 function bookingManagementEvent(int $eventId,array $u): ?array {
  must($eventId>0,'Select an event.');
@@ -644,7 +687,7 @@ function bookingManagementTabs(int $eventId,string $task): void {
   $active=$task===($key==='list'?($task==='detail'?'detail':'list'):$key);
   if($key==='payments'&&in_array($task,['payments','payment_detail'],true))$active=true;
   if($key==='list'&&in_array($task,['list','detail','order_tickets','order_payments'],true))$active=true;
-  echo '<a class="admin-task-link'.($active?' active':'').'" href="'.e(url('booking',['task'=>$key,'event_id'=>$eventId])).'"'.($active?' aria-current="page"':'').'>'.e(bookingManagementText($label)).'</a>';
+  echo '<a class="admin-task-link'.($active?' active':'').'" href="'.e(url('booking',['task'=>$key]+bookingManagementEventContextParams($eventId))).'"'.($active?' aria-current="page"':'').'>'.e(bookingManagementText($label)).'</a>';
  }
  echo '</nav>';
 }
@@ -656,7 +699,7 @@ function bookingTicketManagementTabs(int $eventId,string $task): void {
   ['booking','complimentary','Complimentary tickets']
  ] as [$route,$key,$label]){
   $active=$route==='category'?($_GET['page']==='category'&&$task==='list'):($_GET['page']===$route&&$task===$key);
-  echo '<a class="admin-task-link'.($active?' active':'').'" href="'.e(adminTaskLink($route,$key,['event_id'=>$eventId])).'"'.($active?' aria-current="page"':'').'>'.e(bookingManagementText($label)).'</a>';
+  echo '<a class="admin-task-link'.($active?' active':'').'" href="'.e(adminTaskLink($route,$key,bookingManagementEventContextParams($eventId))).'"'.($active?' aria-current="page"':'').'>'.e(bookingManagementText($label)).'</a>';
  }
  echo '</nav>';
 }
@@ -683,8 +726,9 @@ function bookingTicketManagementView(array $u): void {
  if(!in_array($task,['tickets','complimentary'],true))$task='tickets';
  $eventId=filter_var($_GET['event_id']??null,FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);
  $eventId=$eventId===false?0:(int)$eventId;
- if($eventId===0){bookingManagementEvents($u,$task);return;}
+ if($eventId===0){bookingManagementEvents($u,$task,'booking',true);return;}
  $event=bookingManagementEvent($eventId,$u);
+ bookingManagementEventsReturn('booking',$task);
  panel((string)$event['title'].' · #'.$eventId);
  echo '<p class="text-muted">'.e(bookingManagementText('Status')).': '.e((string)$event['status']).'</p>';
  endPanel();
@@ -788,11 +832,12 @@ function bookingManagementView(array $u): void {
  $eventId=$eventId===false?0:(int)$eventId;
  if($eventId===0){bookingManagementEvents($u);return;}
  $event=bookingManagementEvent($eventId,$u);
+ $task=is_string($_GET['task']??null)?$_GET['task']:'list';
+ if(!in_array($task,['list','detail','payments','payment_detail','order_tickets','order_payments'],true))$task='list';
+ bookingManagementEventsReturn('booking',$task);
  $title=eventText($eventId,(string)$event['title'],(string)$event['description'])[0];
  panel($title.' · #'.$eventId);
  echo '<p class="text-muted">'.e(tr('Status')).': '.b($event['status']).'</p>';
- $task=is_string($_GET['task']??null)?$_GET['task']:'list';
- if(!in_array($task,['list','detail','payments','payment_detail','order_tickets','order_payments'],true))$task='list';
  bookingManagementTabs($eventId,$task);
  $paymentId=filter_var($_GET['payment_id']??null,FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);
  $paymentId=$paymentId===false?0:(int)$paymentId;

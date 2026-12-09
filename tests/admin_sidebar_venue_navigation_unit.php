@@ -25,13 +25,11 @@ check($groups['Ticket operations']===[
  ['booking','list','Booking management'],
  ['booking','tickets','Event tickets'],
  ['checkin','scan','Admission control'],
- ['checkin','history','Admission history'],
-],'Ticket Operations is consolidated to four destinations');
+],'Ticket Operations keeps admission history inside Admission control');
 foreach([
  ['booking','list','Booking management'],
  ['booking','tickets','Event tickets'],
  ['checkin','scan','Admission control'],
- ['checkin','history','Admission history'],
 ] as [$page,$task,$label]){
  $html=sidebar($page,['task'=>$task]);
  check(str_contains($html,'customer-side-link active')&&str_contains($html,e(tr($label)))&&str_contains($html,'<details class="admin-nav-group" open>'),'Ticket Operations destination active and expanded: '.$label);
@@ -44,6 +42,8 @@ $html=sidebar('category',['task'=>'list']);
 check(str_contains($html,'>'.e(tr('Event tickets')).'</a>'),'Ticket type management remains inside Event tickets');
 $html=sidebar('checkin',['task'=>'manual']);
 check(str_contains($html,'>'.e(tr('Admission control')).'</a>'),'Manual check-in remains inside Admission control');
+$html=sidebar('checkin',['task'=>'history']);
+check(str_contains($html,'customer-side-link active')&&str_contains($html,'>'.e(tr('Admission control')).'</a>')&&!str_contains($html,'>'.e(tr('Admission history')).'</a>'),'Admission history highlights Admission control without a sidebar entry');
 $html=sidebar('venue');
 check(!str_contains($html,'Events &amp; venues')&&!str_contains($html,'Venue layouts')&&!str_contains($html,'Venue availability'),'Old sidebar labels removed');
 check(str_contains($html,'<details class="admin-nav-group admin-nav-events">'),'Events remains collapsed on venue directory');
@@ -66,5 +66,6 @@ check(str_contains(sidebar('dashboard'),'data-nav-search'),'Navigation search re
 foreach(['ms','zh-CN','zh-TW'] as $locale){$_SESSION['locale']=$locale;$html=sidebar('venue');check(str_contains($html,e(tr('Events')))&&str_contains($html,e(tr('Venue directory'))),'Translated navigation: '.$locale);}
 $adminCss=file_get_contents(dirname(__DIR__).'/assets/admin-workspace.css');
 check(str_contains($adminCss,'.admin-task-nav{')&&str_contains($adminCss,'flex-wrap:wrap')&&str_contains($adminCss,'@media(max-width:991px)'),'Admin toolbar and sidebar include narrow-layout rules');
+check(str_contains($adminCss,'.admin-event-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))')&&str_contains($adminCss,'@media(max-width:991px){.admin-event-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}')&&str_contains($adminCss,'@media(max-width:575px){.admin-event-grid{grid-template-columns:1fr'),'Event cards use three, two and one-column responsive layouts');
 foreach(['ms','zh-CN','zh-TW','en'] as $locale){$_SESSION['locale']=$locale;check(tr('Event booking')!==''&&tr('Booking management')!==''&&tr('Admission control')!==''&&tr('Admission history')!=='','Ticket Operations labels retain four-language support: '.$locale);}
 echo "Offline sidebar tests complete.\n";

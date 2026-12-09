@@ -71,8 +71,7 @@ function adminSidebar(string $page): void {
  $ticketOperation='';
  if($page==='booking'&&in_array($current,['list','payments','detail','order_payments'],true))$ticketOperation='Booking management';
  elseif(($page==='booking'&&in_array($current,['tickets','complimentary','order_tickets'],true))||$page==='category')$ticketOperation='Event tickets';
- elseif($page==='checkin'&&$current==='scan')$ticketOperation='Admission control';
- elseif($page==='checkin'&&in_array($current,['history','detail'],true))$ticketOperation='Admission history';
+ elseif($page==='checkin'&&in_array($current,['scan','history','detail'],true))$ticketOperation='Admission control';
  if($page==='support'&&function_exists('careQueryInt')){if(careQueryText('care')==='refunds'||(careQueryInt('id')&&scalar('SELECT type FROM support_cases WHERE id=?',[careQueryInt('id')])==='refund'))$activeTask='refunds';}
  echo '<div class="customer-mobile-menu"><button class="btn btn-outline-primary" type="button" data-bs-toggle="collapse" data-bs-target="#adminSidebar" aria-controls="adminSidebar" aria-expanded="false">☰ '.e(tr('Admin navigation')).'</button></div>';
  echo '<aside class="customer-sidebar collapse admin-sidebar" id="adminSidebar" aria-label="'.e(tr('Administrator navigation')).'"><div class="customer-side-logo"><span class="customer-side-emblem" aria-hidden="true">✧</span><span>'.e(APP_NAME).'<small>'.e(tr('Administrator')).' · '.e(tr('Workspace')).'</small></span></div>';

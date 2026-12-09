@@ -43,12 +43,14 @@ admissionVerify(str_contains($adminWhere,'e.id=?')&&str_contains($adminWhere,'s.
 foreach(['en','ms','zh-CN','zh-TW'] as $locale){
  $GLOBALS['testLocale']=$locale;
  admissionVerify(checkinText('Admission control')!==''&&checkinText('Admission history')!=='','Admission navigation labels are available in '.$locale);
+ admissionVerify(checkinText('Scan QR')!==''&&checkinText('Upload QR')!==''&&checkinText('Switch camera')!==''&&checkinText('Reading QR image…')!=='','Scanner controls are localized in '.$locale);
 }
 $GLOBALS['testLocale']='en';$GLOBALS['admissionTestAdmin']=false;$GLOBALS['admissionTestUser']=['id'=>8,'roles'=>['staff'],'permissions'=>['checkin']];
 $_GET=['task'=>'scan'];$_SESSION=[];
 ob_start();checkinView();$scanHtml=(string)ob_get_clean();
 admissionVerify(str_contains($scanHtml,'name="action" value="checkin_scan"')&&str_contains($scanHtml,'name="action" value="checkin_manual"')&&str_contains($scanHtml,'name="reason"'),'Admission control includes signed QR and justified manual forms');
-admissionVerify(str_contains($scanHtml,'id="admission-camera"')&&str_contains($scanHtml,'id="admission-image"')&&str_contains($scanHtml,'name="qr_payload"')&&substr_count($scanHtml,'name="event_id"')===2,'Camera, image upload, external scanner input, and event context render together');
+admissionVerify(str_contains($scanHtml,'id="admission-camera"')&&str_contains($scanHtml,'id="admission-image"')&&str_contains($scanHtml,'name="qr_payload"')&&substr_count($scanHtml,'name="event_id"')===3,'Camera, image upload, external scanner input, and event context render together');
+admissionVerify(str_contains($scanHtml,'data-admission-tab="scan"')&&str_contains($scanHtml,'data-admission-tab="upload"')&&str_contains($scanHtml,'data-admission-tab="manual"')&&str_contains($scanHtml,'admission-camera-scanline'),'Scanner renders the three modes and live camera framing');
 $source=file_get_contents(dirname(__DIR__).'/shared/Checkin.php');
 $duplicateCheck=strpos($source,"must(!\$t['checked_in_at']&&!(bool)scalar('SELECT COUNT(*) FROM checkins WHERE ticket_id=?',[\$ticketId])");
 $insert=strpos($source,"q('INSERT INTO checkins(ticket_id,staff_id)");
@@ -57,6 +59,7 @@ admissionVerify(strpos($source,"must((int)\$t['event_id']===\$eventId")!==false&
 admissionVerify(strpos($source,'if(!$isManual)must(decodeTicketPayload($payload)===$ticketId')!==false,'Signed QR payload is rechecked after locking the ticket');
 admissionVerify(str_contains($source,'LIMIT \'.$perPage.\' OFFSET \'.$offset')&&str_contains($source,"'SELECT COUNT(*)'.\$joins.\$where"),'History uses server-side count and pagination');
 $scanner=file_get_contents(dirname(__DIR__).'/assets/admission-control.js');
-admissionVerify(str_contains($scanner,'facingMode: { ideal: "environment" }')&&str_contains($scanner,'track.stop()')&&str_contains($scanner,'window.jsQR'),'Scanner prefers mobile rear camera, stops tracks, and uses the bundled fallback');
+admissionVerify(str_contains($scanner,'facingMode: { ideal: preferredFacingMode }')&&str_contains($scanner,'track.stop()')&&str_contains($scanner,'window.jsQR')&&str_contains($scanner,'enumerateDevices()'),'Scanner supports mobile rear camera preference, device switching, stream cleanup, and local decoding');
+admissionVerify(str_contains($scanner,'admission-camera-retry')&&str_contains($scanner,'pagehide')&&str_contains($scanner,'selected !== "scan"'),'Scanner supports retry and releases camera when leaving its active view');
 admissionVerify(is_file(dirname(__DIR__).'/assets/jsqr.min.js')&&filesize(dirname(__DIR__).'/assets/jsqr.min.js')>100000&&is_file(dirname(__DIR__).'/assets/jsqr.LICENSE'),'Local QR decoder and license are present');
 echo "TO-05/TO-06 offline admission checks completed.\n";

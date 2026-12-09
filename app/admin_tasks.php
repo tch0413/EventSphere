@@ -6,7 +6,7 @@ function adminTaskGroups(): array {
  'Overview'=>[['dashboard','analytics','Sales & analytics'],['report','','Reports']],
  'Events'=>[['events','requests','Event applications'],['events','list','Event directory'],['event_category','list','Event categories'],['session','list','Event sessions']],
  'Venue directory'=>[['venue','list','Venue directory']],
- 'Ticket operations'=>[['booking','list','Booking management'],['booking','tickets','Event tickets'],['checkin','scan','Admission control'],['checkin','history','Admission history']],
+ 'Ticket operations'=>[['booking','list','Booking management'],['booking','tickets','Event tickets'],['checkin','scan','Admission control']],
  'User account'=>[['uam','list','Staff'],['uam','list','Organizer'],['uam','list','Customer']],
  'Customer care'=>[['support','list','Support cases'],['support','refunds','Refund requests'],['policy','list','Refund policies']],
  'Rewards & offers'=>[['rewards','loyalty','Loyalty settings'],['rewards','promotions','Promotional campaigns'],['rewards','bundles','Ticket bundles']]
@@ -117,6 +117,8 @@ function adminTaskTitle(string $page,string $fallback): string {
  $task=adminTaskCurrent($page);$options=adminTaskOptions($page);
  if(isset($_GET['edit'])&&$task==='create')return match($page){'venue'=>'Edit venue','session'=>'Edit session','category'=>'Edit ticket type','schedule'=>'Edit shift','staff_tasks'=>'Edit staff task',default=>$options[$task]??$fallback};
  if(isset($_GET['edit_layout'])&&$task==='layout_form')return 'Edit venue layout';
+ if($page==='booking'&&function_exists('bookingManagementText'))return bookingManagementText(in_array($task,['tickets','complimentary'],true)?'Event tickets':'Booking management');
+ if($page==='category'&&$task==='list'&&function_exists('bookingManagementText'))return bookingManagementText('Event tickets');
  $title=$options[$task]??$fallback;
  return in_array($page,['booking','category'],true)&&function_exists('bookingManagementText')?bookingManagementText($title):$title;
 }
@@ -127,11 +129,11 @@ function adminTaskToolbar(string $page): void {
  }
  $task=adminTaskCurrent($page);$options=adminTaskOptions($page);if(!$options)return;
  $crossLinks=null;
- if($page==='booking'&&!isset($_GET['order_id'])&&in_array($task,['list','payments'],true)){
+ if($page==='booking'&&!isset($_GET['order_id'])&&isset($_GET['event_id'])&&in_array($task,['list','payments'],true)){
   $crossLinks=[['booking','list','Bookings'],['booking','payments','Payment transactions']];
- }elseif($page==='booking'&&!isset($_GET['order_id'])&&in_array($task,['tickets','complimentary'],true)){
+ }elseif($page==='booking'&&!isset($_GET['order_id'])&&isset($_GET['event_id'])&&in_array($task,['tickets','complimentary'],true)){
   $crossLinks=[['booking','tickets','Issued tickets'],['category','list','Ticket types'],['booking','complimentary','Complimentary tickets']];
- }elseif($page==='category'){
+ }elseif($page==='category'&&isset($_GET['event_id'])&&$task==='list'){
   $crossLinks=[['booking','tickets','Issued tickets'],['category','list','Ticket types'],['booking','complimentary','Complimentary tickets']];
  }elseif($page==='checkin'&&in_array($task,['scan','history','detail'],true)){
   $crossLinks=[['checkin','scan','Admission control'],['checkin','history','Admission history']];
@@ -148,7 +150,10 @@ function adminTaskToolbar(string $page): void {
  if($crossLinks!==null){
   if(count($crossLinks)<2)return;
   $crossParams=[];
-  if(in_array($page,['booking','category'],true)&&isset($_GET['event_id'])&&is_scalar($_GET['event_id']))$crossParams['event_id']=(string)$_GET['event_id'];
+  if(in_array($page,['booking','category'],true)&&isset($_GET['event_id'])&&is_scalar($_GET['event_id'])){
+   $crossParams['event_id']=(string)$_GET['event_id'];
+   foreach(['event_search','event_status','event_from','event_to','event_page'] as $key)if(isset($_GET[$key])&&is_scalar($_GET[$key]))$crossParams[$key]=(string)$_GET[$key];
+  }
   echo '<nav class="admin-task-nav" aria-label="'.e(tr('Related actions')).'">';
   foreach($crossLinks as [$route,$key,$label]){
    $selected=$page===$route&&($task===$key||$page==='checkin'&&$task==='detail'&&$key==='history');

@@ -44,6 +44,7 @@ function uamP02Account(): void {
  $values=$u;
  if($tab==='preferences'){$values=one('SELECT age_band,gender,region,occupation,interests_json,analytics_consent FROM customer_research_profiles WHERE user_id=?',[$u['id']])??[];$values['interests']=json_decode($values['interests_json']??'[]',true)??[];}
  $GLOBALS['uam_values']=uamP02Values($values);panel($tabs[$tab]);uamFormOpen($action);
+ if($tab==='profile'&&roleCodeSchemaReady()){foreach(all('SELECT role,account_code FROM user_roles WHERE user_id=? AND account_code IS NOT NULL ORDER BY role',[$u['id']]) as $roleRef)echo '<p><strong>'.e(tr(ucfirst($roleRef['role']))).'</strong> · '.e($roleRef['account_code']).'</p>';}
  if($tab==='profile'){uamInput('full_name','text',160,'Enter your name, up to 160 characters.');uamInput('phone','tel',20,'Use 7–20 characters: digits, spaces, +, parentheses or hyphens; include digits.');}
  if($tab==='email'){echo '<p>'.e(tr('Current email')).': <strong>'.e($u['email']).'</strong></p><p>'.e(tr(demoEmailMode()?'Your sign-in email will change immediately.':'The current address stays active until the new address is verified. Earlier change links will be replaced.')).'</p>';uamInput('new_email','email',255,'Enter a complete email address, such as name@example.com.');uamP02Check('confirmed',demoEmailMode()?'Confirm the new email.':'Confirm the new email and verification request.');}
  if($tab==='preferences'){echo '<p>'.e(tr('Preferences are optional. They are saved only with your consent.')).'</p>';uamP02PreferenceFields($GLOBALS['uam_values']);}
@@ -62,14 +63,15 @@ function uamP02UserResults(string $task='list'): void {
  // Grant picker lists active organisers; explicit legacy account-role grants remain available via All accounts.
  if($task==='list'&&$scope!=='all')$filter['role']=$scope;
  if($task==='assign'){$filter['role']='organiser';$filter['status']='';$filter['category_id']=null;}
- if($filter['search']!==''){$where[]='(u.full_name LIKE ? OR u.email LIKE ? OR u.staff_id LIKE ? OR CAST(u.id AS CHAR)=?)';$like='%'.$filter['search'].'%';array_push($params,$like,$like,$like,$filter['search']);}
+ $codeReady=roleCodeSchemaReady();
+ if($filter['search']!==''){$where[]='(u.full_name LIKE ? OR u.email LIKE ? OR u.staff_id LIKE ? OR CAST(u.id AS CHAR)=?'.($codeReady?' OR EXISTS (SELECT 1 FROM user_roles ac WHERE ac.user_id=u.id AND ac.account_code LIKE ?)':'').')';$like='%'.$filter['search'].'%';array_push($params,$like,$like,$like,$filter['search']);if($codeReady)$params[]=$like;}
  if($filter['role']!==''){$where[]='EXISTS (SELECT 1 FROM user_roles f WHERE f.user_id=u.id AND f.role=?)';$params[]=$filter['role'];}
  if($filter['status']!==''){$where[]='u.status=?';$params[]=$filter['status'];}
  if($filter['category_id']){$where[]='u.staff_category_id=?';$params[]=$filter['category_id'];}
  if(in_array($task,['roles','assign','reset'],true))$where[]="u.status='active'";
  if($task==='reset'){$where[]="EXISTS (SELECT 1 FROM user_roles f WHERE f.user_id=u.id AND f.role='staff')";$where[]="NOT EXISTS (SELECT 1 FROM user_roles f WHERE f.user_id=u.id AND f.role='admin')";}
  $clause=$where?' WHERE '.implode(' AND ',$where):'';$total=(int)scalar('SELECT COUNT(*) FROM users u'.$clause,$params);$pages=max(1,(int)ceil($total/25));$page=min($filter['user_page'],$pages);$offset=($page-1)*25;
- $users=all('SELECT u.id,u.full_name,u.email,u.staff_id,u.status,u.force_password_change,sc.name staff_category,(SELECT GROUP_CONCAT(r.role ORDER BY r.role) FROM user_roles r WHERE r.user_id=u.id) roles FROM users u LEFT JOIN staff_categories sc ON sc.id=u.staff_category_id'.$clause.' ORDER BY u.id DESC LIMIT 25 OFFSET '.$offset,$params);
+ $users=all('SELECT u.id,u.full_name,u.email,u.staff_id,u.status,u.force_password_change,sc.name staff_category,(SELECT GROUP_CONCAT(r.role ORDER BY r.role) FROM user_roles r WHERE r.user_id=u.id) roles'.($codeReady?" ,(SELECT GROUP_CONCAT(CONCAT(ac.role,':',ac.account_code) ORDER BY ac.role) FROM user_roles ac WHERE ac.user_id=u.id) role_codes":'').' FROM users u LEFT JOIN staff_categories sc ON sc.id=u.staff_category_id'.$clause.' ORDER BY u.id DESC LIMIT 25 OFFSET '.$offset,$params);
  $fixed=($task==='list'&&$scope!=='all')||$task==='assign';$hideRoles=$scope==='organiser'&&in_array($task,['list','assign'],true);$staff=$scope==='staff'&&in_array($task,['list','reset'],true);
  echo '<form method="get" class="es-account-filter">';uamP02Hidden('page','uam');uamP02Hidden('task',$task);uamP02Hidden('account_type',$scope);
  echo '<div class="es-account-search"><label class="visually-hidden" for="uam-search">'.e(adminAccountLabel('Search by name, email or ID')).'</label><input class="form-control" id="uam-search" name="search" maxlength="80" placeholder="'.e(adminAccountLabel('Search by name, email or ID')).'" value="'.e($filter['search']).'"></div>';
@@ -85,7 +87,8 @@ function uamP02UserResults(string $task='list'): void {
  $status='<span class="es-account-status es-account-status-'.e($u['status']).'">'.e(tr(ucfirst($u['status']))).'</span>';
  $view='<a class="btn btn-sm btn-outline-primary" href="'.e(url('uam',['task'=>$task,'account_type'=>$scope,'selected_user'=>$u['id']])).'">'.e(tr($task==='list'?'View details':($task==='reset'?'Reset password':($task==='assign'?'Select organiser':'Select')))).'</a>';
  $email=e($u['email']).($scope==='all'&&!empty($u['staff_id'])?'<br><small>'.e($u['staff_id']).'</small>':'');
- $rows[]=$hideRoles?[e($u['id']),$name,$email,$status,$view]:($staff?[e($u['staff_id']??'—'),$name,'<span class="es-account-role">'.e($u['staff_category']??'—').'</span>',$email,$status,e(tr(empty($u['force_password_change'])?'No change required':'Change required')),$view]:[e($u['id']),$name,$email,$roles,$status,$view]);}
+ $reference=roleCodeDisplay($u,$scope);$staffReference=roleCodeDisplay($u,'staff');$staffCell=($staffReference===(string)$u['id'])?e($u['staff_id']??'—'):e($staffReference).(!empty($u['staff_id'])&&$staffReference!==$u['staff_id']?'<br><small>'.e(tr('Staff ID')).': '.e($u['staff_id']).'</small>':'');
+ $rows[]=$hideRoles?[e($reference),$name,$email,$status,$view]:($staff?[$staffCell,$name,'<span class="es-account-role">'.e($u['staff_category']??'—').'</span>',$email,$status,e(tr(empty($u['force_password_change'])?'No change required':'Change required')),$view]:[e($reference),$name,$email,$roles,$status,$view]);}
  echo '<section class="es-account-table">';tbl($headers,$rows);
  $pageParams=array_filter(['task'=>$task,'account_type'=>$scope,'search'=>$filter['search'],'role'=>$filter['role'],'status'=>$filter['status'],'category_id'=>$filter['category_id']],fn($v)=>$v!==null);
  echo '<div class="es-account-table-footer"><div class="es-account-footer-meta"><span>'.e(tr('Showing')).' '.($total?$offset+1:0).'–'.($offset+count($users)).' / '.$total.'</span>';

@@ -71,7 +71,7 @@ function uamHandle(): void {
   $research=uamResearchInput($_POST); // Extra fields are optional and consent-based.
   try{tx(function()use($name,$email,$phone,$pw,$research){
    q('INSERT INTO users(full_name,email,phone,password_hash) VALUES(?,?,?,?)',[$name,$email,$phone,securityPasswordHash($pw)]);
-   $id=(int)db()->lastInsertId();q("INSERT INTO user_roles(user_id,role) VALUES(?,'customer')",[$id]);
+   $id=(int)db()->lastInsertId();q("INSERT INTO user_roles(user_id,role) VALUES(?,'customer')",[$id]);roleCodeEnsure($id,'customer');
    uamSaveResearch($id,$research);
    if(!demoEmailMode()){$raw=issueAuthToken($id,'verify');authQueueNotice($id,$email,'Verify your '.APP_NAME.' email','Open this verification link within one hour: '.mailLink('verify',$raw));}
    audit('register','users',$id);

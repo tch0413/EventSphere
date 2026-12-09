@@ -1,12 +1,9 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/role_account_codes.php';
 /** One-time administrative credential handoff, never stored as plaintext in the database. */
 function staffNewId(): string {
- for($attempt=0;$attempt<8;$attempt++){
-  $id='STF'.strtoupper(bin2hex(random_bytes(8)));
-  if(!one('SELECT id FROM users WHERE staff_id=?',[$id]))return $id;
- }
- throw new RuntimeException('Unable to allocate a Staff ID. Try again.');
+ return roleCodeNew('staff');
 }
 function staffTemporaryPassword(): string {
  // 128 random bits, plus characters satisfying the existing password policy.

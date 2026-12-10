@@ -393,6 +393,7 @@ function bookingHandle(): void {
    must(venueSessionBookingAllowed((int)$o['session_id']),venueBookingMessage());
    $s=sessionBookingInfo((int)$o['session_id']);must($s&&$s['event_status']==='published'&&$s['status']==='scheduled'&&strtotime($s['start_at'])>time(),'Event unavailable.');
    [$method,$provider,$result]=bookingPaymentSelection($_POST,cents($o['grand_total']));
+   bookingRequireSimulationAuthorisation($_POST,$method,$provider,$result);
    $state=$result==='success'?'success':'failed';
    q('INSERT INTO payment_transactions(order_id,attempt_key,method,provider,status,amount) VALUES(?,?,?,?,?,?)',[$orderId,$key,$method,$provider,$state,$o['grand_total']]);
    if($state==='failed'){q("UPDATE booking_orders SET status='failed' WHERE id=?",[$orderId]);audit('payment_failed','booking_orders',$orderId);return 'Simulated payment failed; retry before original hold deadline.';}
@@ -1200,7 +1201,7 @@ function bookingView(): void {
     foreach($items as $item)field('qty['.$item['category_id'].']',$item['category_name'],'number',$item['qty'],'min="0" max="100" required');
     endForm('Update booking');
    }
-   bookingPaymentView($o,$version);echo '<div class="mt-3">'.postButton('cancel_order','Cancel unpaid hold','btn btn-outline-danger',['order_id'=>$id]).'</div>';
+   bookingPaymentView($o,$version);echo '<div class="mt-3">'.postButton('cancel_order','Cancel booking','btn btn-outline-danger',['order_id'=>$id]).'</div>';
   }elseif($status==='expired')echo '<p class="alert alert-warning">This reservation expired. Inventory has been released. Make a new booking to continue.</p>';
   if(adminTaskEnabled())endPanel();}
   if(adminTaskIs('order_tickets')){if(adminTaskEnabled())panel('Issued tickets');if($o['status']==='paid'){

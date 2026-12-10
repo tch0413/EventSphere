@@ -96,7 +96,7 @@ $bookingOrder['discount_source']='points';$bookingOrder['discount_ref']=50;$book
 ob_start();bookingView();$appliedCheckout=(string)ob_get_clean();
 bookingSmokeCheck(str_contains($appliedCheckout,'Remove discount')&&str_contains($appliedCheckout,'Currently selected'),'An applied reward discount can be clearly removed');
 $bookingOrder['discount_source']=null;$bookingOrder['discount_ref']=null;$bookingOrder['discount_total']='0.00';$bookingOrder['grand_total']='20.00';
-bookingSmokeCheck(str_contains($checkout,'Choose your payment method')&&str_contains($checkout,'Pay RM 20.00'),'Paid booking offers the existing payment selection flow');
+bookingSmokeCheck(str_contains($checkout,'Choose your payment method')&&str_contains($checkout,'Proceed to payment')&&str_contains($checkout,'Pay RM 20.00')&&str_contains($checkout,'Confirm payment'),'Paid booking offers the existing payment selection flow');
 
 $bookingOrder['status']='paid';
 ob_start();bookingView();$confirmation=(string)ob_get_clean();
@@ -106,6 +106,9 @@ $bookingOrder['status']='pending';$bookingOrder['grand_total']='0.00';$bookingOr
 ob_start();bookingView();$freeCheckout=(string)ob_get_clean();
 bookingSmokeCheck(str_contains($freeCheckout,'No payment is required')&&str_contains($freeCheckout,'Confirm free booking')&&!str_contains($freeCheckout,'Payment method'),'Free admission confirms without requesting a payment method');
 
-bookingSmokeCheck(substr_count($checkout,'data-t4y-authorise disabled')===4&&str_contains($checkout,'TEST-CUSTOMER')&&str_contains($checkout,'TEST-CARD')&&str_contains($checkout,'TEST-PHONE-001'),'Four fictional authorisation panels');
-bookingSmokeCheck(!str_contains($checkout,'name="password"')&&!str_contains($checkout,'name="pin"')&&!str_contains($checkout,'name="card_number"'),'No financial credential inputs');
-bookingSmokeCheck(!str_contains($freeCheckout,'data-t4y-authorise'),'Free booking has no authorisation panel');
+bookingSmokeCheck(substr_count($checkout,'data-t4y-provider-panel=')===4&&str_contains($checkout,'data-t4y-stage hidden')&&!str_contains($checkout,'Test scenario code')&&!str_contains($checkout,'simulation_scenario')&&!str_contains($checkout,'TEST-CUSTOMER')&&!str_contains($checkout,'TEST-CARD')&&!str_contains($checkout,'TEST-PHONE-001'),'Separate method-specific authorisation stage without displayed test codes');
+bookingSmokeCheck(str_contains($checkout,'fictional bank account')&&str_contains($checkout,'Fictional Visa card')&&str_contains($checkout,'fictional mobile account')&&str_contains($checkout,'Simulated PIN verification'),'Fictional profiles and method-specific verification are presented');
+bookingSmokeCheck(!str_contains($checkout,'name="password"')&&!str_contains($checkout,'name="pin"')&&!str_contains($checkout,'name="card_number"')&&!str_contains($checkout,'name="cvv"')&&!str_contains($checkout,'name="phone"'),'No real financial credential inputs');
+bookingSmokeCheck(!str_contains($freeCheckout,'data-t4y-stage'),'Free booking has no authorisation panel');
+
+bookingSmokeCheck(str_contains($checkout,'data-t4y-proceed')&&str_contains($checkout,'data-t4y-submit')&&str_contains($checkout,'type="submit" disabled')&&!str_contains($checkout,'Testing options')&&str_contains($checkout,'Back to checkout'),'Paid checkout requires a separate stage and hides developer controls');

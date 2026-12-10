@@ -44,4 +44,6 @@
 @keyframes t4y-pay-spin{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.t4y-payment .t4y-pay-submit[aria-busy=true]::after{animation:none}}
 
-.t4y-pay-authorisation{margin-top:.8rem;padding:.85rem;border:1px solid #d9c89f;border-radius:10px;background:#fbf9f3}.t4y-pay-authorisation p{margin:.4rem 0}.t4y-pay-authorisation label{display:flex;gap:.6rem;align-items:center;min-height:44px;margin:0}.t4y-pay-authorisation input{accent-color:#142e43;flex:none}
+ .t4y-payment [hidden]{display:none!important}
+.t4y-pay-stage{border:1px solid #d9c89f;border-radius:12px;padding:clamp(1rem,3vw,1.5rem);background:#fbf9f3}.t4y-pay-stage .t4y-pay-details{padding:0 0 1rem}.t4y-pay-stage p{font-size:.85rem;margin:.6rem 0}.t4y-pay-stage .form-control,.t4y-pay-stage .form-select{min-height:44px}.t4y-pay-stage label{display:block;margin:.8rem 0 .35rem;font-size:.88rem;font-weight:650;color:#24354a}.t4y-pay-stage h4{color:#142e43}.t4y-pay-qr{display:grid;justify-items:center;gap:.45rem;padding:1rem;border:1px solid #e4dcc7;border-radius:10px;background:#fff}.t4y-pay-qr strong{color:#142e43;font-size:1.05rem}.t4y-pay-back{width:100%;margin-top:.65rem;min-height:44px}
+.t4y-pay-stage [data-t4y-profile-network][hidden]{display:none!important}.t4y-pay-stage .t4y-demo-qr{margin:0 auto}

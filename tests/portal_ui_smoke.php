@@ -14,6 +14,8 @@ checkPortal(substr_count($html,'name="login"')===1 && substr_count($html,'name="
 checkPortal(str_contains($html,'Email or Staff ID') && str_contains($html,'name="csrf"'),'Existing identifiers and CSRF');
 checkPortal(str_contains($html,'?page=forgot') && str_contains($html,'?page=register'),'Recovery and registration links');
 checkPortal(!str_contains($html,'?page=login_customer'),'No separate role selection');
+checkPortal(!str_contains($html,'Or sign in with') && !str_contains($html,'es-external-') && !str_contains($html,'?page=external_auth'),'Only local password sign-in is offered');
+checkPortal(!file_exists(__DIR__.'/../oauth-callback.php') && !file_exists(__DIR__.'/../app/external_auth.php'),'External callback and implementation removed');
 ob_start();loginScreensView('booking_signin');$html=ob_get_clean();
 checkPortal(str_contains($html,'?page=home'),'Expired booking gateway returns to events');
 ob_start();loginScreensView('forgot');$html=ob_get_clean();

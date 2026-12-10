@@ -48,7 +48,7 @@
   const tip=document.createElement('div');tip.className='es-action-tooltip';tip.hidden=true;tip.setAttribute('aria-hidden','true');document.body.append(tip);
   let active=null,hover=null,focus=null,savedTitle=null;
   function caption(control){
-    if(!control||control.matches(':disabled,[aria-disabled="true"]'))return '';
+    if(!control||control.matches(':disabled,[aria-disabled="true"],[data-es-no-tooltip],.user-trigger'))return '';
     const explicit=control.getAttribute('data-es-tooltip');if(explicit)return explicit;
     if(control.closest('[data-bs-toggle="tooltip"]'))return '';
     const name=control.getAttribute('aria-label')||control.getAttribute('title')||(control===active?savedTitle:'')||[...control.querySelectorAll('.visually-hidden,.sr-only')].map(n=>n.textContent).join(' ').trim();

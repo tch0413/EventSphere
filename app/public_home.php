@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__.'/venue_booking_policy.php';
+require_once __DIR__.'/event_images.php';
 require_once __DIR__.'/public_sicc_pages.php';
 /** Public homepage only. Never changes lifecycle status, capacity or reservations. */
 function homeCopy(string $label): string {
@@ -60,7 +61,7 @@ function homeEventCard(array $event,int $i,bool $past): void {
  $time=strtotime((string)$event['next_session']);$date=$time?date('d M Y',$time):'TBA';$hour=$time?date('g:i A',$time):'TBA';
  $onSale=!$past&&eventIsOnSale(['event_status'=>$event['status'],'status'=>'scheduled','sales_start'=>$event['sales_start'],'sales_end'=>$event['sales_end'],'start_at'=>$event['next_session']]);
  $label=$past?homeCopy($event['status']==='completed'?'Completed':'Past event'):$event['category_tag'];
- echo '<article class="card event-card sicc-event-card" role="listitem"><div class="event-art art-'.($i%3).'" role="group" aria-label="'.e($title).'"><span class="event-art-geometry" aria-hidden="true"></span><span class="event-category">'.e($label).'</span><span class="event-art-wordmark" aria-hidden="true">SICC</span><span class="sicc-poster-placeholder">'.e(homeCopy('Event poster')).'</span>';
+ echo '<article class="card event-card sicc-event-card" role="listitem"><div class="event-art has-event-image" role="group" aria-label="'.e($title).'">'.eventImageMarkup($event).'<span class="event-category">'.e($label).'</span>';
  if(trim($description)!=='')echo '<details class="sicc-event-info"><summary class="sicc-event-info__toggle"><span class="visually-hidden">'.e(tr('Show event description')).'</span><span aria-hidden="true">i</span></summary><span class="sicc-event-info__description">'.e(mbSafe($description,170)).'</span></details>';
  $params=['event_id'=>$event['id']]+($past?['history'=>1]:[]);
  echo '</div><div class="card-body"><div class="event-date">'.e($date).' <span class="event-date-dot"></span> '.e($hour).' MYT</div><h3 class="event-title">'.e($title).'</h3><div class="event-location"><span aria-hidden="true">⌖</span> '.e($event['venue_name']).'</div></div><div class="event-card-footer"><a class="btn btn-outline-primary" href="'.e(url('event_details',$params)).'">'.e($past?homeCopy('View event info'):tr('View details')).'</a>'.($onSale?' <a class="btn btn-primary" href="'.e(url('booking',['event_id'=>$event['id']])).'">'.e(tr('Book now')).' <span aria-hidden="true">↗</span></a>':'');
@@ -77,7 +78,7 @@ function homeEventSection(array $events,bool $past): void {
 function homeAboutVenue(): void {
  echo '<section class="sicc-home-about" id="about-sicc" aria-labelledby="sicc-about-heading"><div><span class="section-eyebrow">'.e(siccPublicText('About SICC')).'</span><h2 id="sicc-about-heading">'.e(homeCopy('Sabah International Convention Centre')).'</h2><p>'.e(siccPublicText('Opened in 2020, SICC is a purpose-built waterfront convention and exhibition centre in Kota Kinabalu. Developed by Yayasan Sabah Group, it supports business tourism, economic development and cultural exchange through conferences, exhibitions, meetings and special events.')).'</p><div class="sicc-about-actions"><a class="btn sicc-about__button" href="'.e(url('floor')).'">'.e(tr('Explore the Floor Directory')).' <span aria-hidden="true">→</span></a></div></div><figure class="sicc-about-photo"><img src="assets/venues/lobby.webp" alt="SICC lobby reference image" loading="lazy" width="600" height="400"><figcaption>'.e(homeCopy('Reference image only; not a verified current room condition.')).'</figcaption></figure><div class="sicc-about-stats">';
  foreach([['calendar','2020','Year opened'],['building','60,514 m²','Gross built-up area'],['users','5,000','Reported visitor capacity']] as [$icon,$value,$label])echo '<div>'.esUiIcon($icon).'<span><strong>'.e($value).'</strong><small>'.e(siccPublicText($label)).'</small></span></div>';
- echo '<p>'.e(siccPublicText('Capacity depends on layout and venue approval.')).' <a href="https://siccsabah.com/" target="_blank" rel="noopener noreferrer">SICC</a> · <a href="https://kepkas.sabah.gov.my/in_the_news/sabah-ready-for-business-events/" target="_blank" rel="noopener noreferrer">KePKAS</a> · <a href="https://www.meetings-conventions-asia.com/News/Convention-Bureau/Sabahs-first-dedicated-convention-centre-opens" target="_blank" rel="noopener noreferrer">2020</a></p></div><div class="sicc-about-highlights">';
+ echo '</div><div class="sicc-about-highlights">';
  siccPublicCard('assets/venues/kinabatangan-iii.webp','building','Event Spaces',siccPublicText('Discover halls, meeting rooms and requestable venues.'),'Venue Directory',url('public_venues'));
  siccPublicCard('assets/images/sicc-hero.jpg','map-pin','Location',siccPublicAddress(),'Google Maps',siccPublicMap(),true);
  siccPublicCard('assets/sicc-gallery/concert.webp','calendar','Event Experiences',siccPublicText('Different types of events at SICC'),'Previous Events',url('previous_events'));
@@ -86,5 +87,6 @@ function homeAboutVenue(): void {
 function homeHistoricalDetails(int $id): void {
  $event=homePreviousEvents($id)[0]??null;must((bool)$event,'This event is not currently public.');
  [$title,$description]=eventText($id,$event['title'],$event['description']);
+ echo eventImageMarkup($event,'es-event-detail-image');
  echo '<div class="event-detail-hero"><span class="event-detail-tag">'.e(homeCopy($event['status']==='completed'?'Completed':'Past event')).' · '.e($event['category_tag']).'</span><h2>'.e($title).'</h2><p class="event-detail-lead">'.nl2br(e($description)).'</p><div class="event-detail-summary"><span>⌖ '.e($event['venue_name']).'</span><span>'.e(date('d M Y, g:i A',strtotime($event['next_session']))).' MYT</span></div></div><p class="alert alert-secondary">'.e(homeCopy('This event has ended. Bookings are no longer available.')).'</p><p><a class="btn btn-outline-primary" href="'.e(url('previous_events')).'">← '.e(homeCopy('Previous Events at SICC')).'</a></p>';
 }

@@ -15,7 +15,7 @@ function esOtpState(string $purpose): ?array {
 function esOtpClear(string $purpose): void {unset($_SESSION['es_email_otp'][$purpose]);}
 function esOtpEligible(int $id): bool {
  $roles=array_column(all('SELECT role FROM user_roles WHERE user_id=?',[$id]),'role');
- return (bool)array_intersect($roles,['customer','organiser']) && !array_intersect($roles,['staff','admin']);
+ return !in_array('admin',$roles,true) && ((in_array('staff',$roles,true)&&!array_intersect($roles,['customer','organiser'])) || (!in_array('staff',$roles,true)&&array_intersect($roles,['customer','organiser'])));
 }
 function esOtpRateKey(int $id,string $purpose): string {return $purpose.':'.$id;}
 /** Fresh code per purpose, serialized under the user row lock. Delivery occurs only after commit. */

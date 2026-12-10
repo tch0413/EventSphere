@@ -48,6 +48,8 @@ try {
   unset($_SESSION['uam_session_expired']);
   if(($_SERVER['REQUEST_METHOD']??'GET')==='GET'&&!in_array($page,['home','login','register','forgot','reset','verify','floor','event_details'],true))go('login');
  }
+ // Dedicated read-only registration preflight; no mutation handlers or form consumption.
+ if($page==='register'&&($_SERVER['REQUEST_METHOD']??'GET')==='POST'&&($_POST['action']??'')==='registration_email_check')uamRegistrationEmailResponse();
  authAssertRequestAllowed(user(),(string)($_SERVER['REQUEST_METHOD']??'GET'),$page,(string)($_POST['action']??''));
  workspaceRoute(user(),$page,(string)($_SERVER['REQUEST_METHOD']??'GET'),$_POST['action']??'');
  if(($_SERVER['REQUEST_METHOD']??'GET')==='GET' && in_array($page,['home','event_details','customer_events'],true) && roleWorkspaceName(user())==='organiser')go('dashboard');
@@ -65,9 +67,11 @@ try {
   go('login');
  }
  if($page==='event_category_image')eventCategoryImage();
+ if($page==='event_image')eventImageResponse();
  if($page==='analytics_data')adminAnalyticsData();
  // Possession-based verification remains separate; logout is POST + CSRF only.
  if($page==='reset' && $_SERVER['REQUEST_METHOD']==='GET')go('forgot');
+ if($page==='uam' && $_SERVER['REQUEST_METHOD']==='GET' && ($_GET['task']??'')==='reset'){requireRole('admin');go('uam',['task'=>'list','account_type'=>'staff']);}
  if($page==='verify' && $_SERVER['REQUEST_METHOD']==='GET')uamHandle();
  if($page==='transfer')bookingHandle();
  if($_SERVER['REQUEST_METHOD']==='POST'){
@@ -90,7 +94,7 @@ try {
  }
  if($page==='ticket_pdf'||($page==='report'&&isset($_GET['pdf'])))exportHandle($page);
  $pages=[
-  'home'=>'Upcoming SICC Events','floor'=>'SICC Floor Directory','register'=>'Register',
+  'home'=>'Upcoming SICC Events','floor'=>'SICC Floor Directory','register'=>'Register Account',
   'previous_events'=>'Previous Events at SICC','public_venues'=>'Venue Directory','about_us'=>'About us','contact_us'=>'Contact us','refund_policy_info'=>'Refund Policy',
   'login'=>'Sign in','booking_signin'=>'Sign in to book','login_customer'=>'Customer sign in','login_organiser'=>'Organiser sign in',
   'login_staff'=>'Staff sign in','login_admin'=>'Administrator sign in','forgot'=>'Forgot password','reset'=>'Password recovery',

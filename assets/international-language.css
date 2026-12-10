@@ -1,0 +1,10 @@
+/* The menu remains usable on short viewports without scrolling the entire page. */
+.language-menu .dropdown-menu {max-height:min(65vh,28rem);overflow-y:auto;overscroll-behavior:contain;min-width:12rem;max-width:calc(100vw - 2rem)}
+.language-menu .language-option {white-space:normal;align-items:center;gap:.8rem;text-align:start}
+.es-language-note {white-space:normal;font-size:.75rem;color:#536273;padding:.6rem .8rem;border-top:1px solid #e1e5eb;max-width:17rem}
+[dir=rtl] .language-menu .language-option,[dir=rtl] .customer-side-link,[dir=rtl] .role-sidebar-heading,[dir=rtl] .customer-group-title {text-align:start}
+[dir=rtl] input[type=email],[dir=rtl] input[type=tel],[dir=rtl] input[type=password] {direction:ltr;text-align:start}
+/* Keep row alignment stable; isolate each native-language label. */
+.language-menu .language-option {direction:ltr;text-align:left;display:flex;align-items:center;justify-content:space-between}
+.language-menu .language-option-label {flex:1;min-width:0;text-align:left;overflow-wrap:anywhere;unicode-bidi:isolate}
+.language-menu .language-option-check {flex:none}

@@ -95,7 +95,7 @@
     const fields = [...form.querySelectorAll('input:not([type="hidden"]),select')];
     const stages = [...form.querySelectorAll('[data-uam-step]')];
     let step = 0;
-    const state = {dirty: previous?.dirty ?? (action!=='login' && Boolean(form.querySelector('.uam-error-summary'))), get step(){return step;}, dispose:()=>lifecycle.abort()};
+    const state = {dirty: previous?.dirty ?? (action!=='login' && Boolean(form.querySelector('.uam-error-summary,[aria-invalid=true]'))), get step(){return step;}, dispose:()=>lifecycle.abort()};
     states.set(form,state);
     const countdown = form.querySelector('[data-uam-countdown]');
     const deadline = countdown ? Date.now() + Number(countdown.dataset.uamCountdown)*1000 : 0;
@@ -138,7 +138,8 @@
     function syncAnalyticsConsent(){
       if(!ageField||!consentField)return;
       const under18=ageField.value==='under18';
-      if(under18){
+      const organiser=form.querySelector('[name="account_role"]:checked')?.value==='organiser';
+      if(under18||organiser){
         consentField.checked=false;
         consentField.setCustomValidity('');
         consentField.removeAttribute('aria-invalid');
@@ -146,21 +147,25 @@
         const error=document.getElementById(consentField.id+'-error');
         if(error)error.textContent='';
       }
-      consentField.disabled=under18;
+      consentField.disabled=under18||organiser;
+      const prefs=form.querySelector('[data-es-customer-preferences]');
+      if(prefs){prefs.hidden=organiser;form.querySelector('[data-es-organiser-preferences]').hidden=!organiser;prefs.querySelectorAll('input,select').forEach(f=>{if(f!==consentField)f.disabled=organiser;});}
     }
     syncAnalyticsConsent();
     ageField?.addEventListener('change',syncAnalyticsConsent);
+    form.querySelectorAll('[name="account_role"]').forEach(field=>field.addEventListener('change',syncAnalyticsConsent));
     ageField?.addEventListener('input',syncAnalyticsConsent);
     window.addEventListener('pageshow',syncAnalyticsConsent,{signal});
     updatePasswordGuide();
     window.addEventListener('pageshow',()=>{tick();updatePasswordGuide();},{signal});
     form.addEventListener('uam-refresh-guide',updatePasswordGuide);
-    const values = () => ({...Object.fromEntries(fields.map(f => [f.name, f.type === 'checkbox' ? (f.checked ? f.value : '') : f.value])),permissions:fields.filter(f=>f.name==='permissions[]'&&f.checked).map(f=>f.value)});
+    const values = () => ({...Object.fromEntries(fields.filter(f=>f.type!=='radio'||f.checked).map(f => [f.name, f.type === 'checkbox' ? (f.checked ? f.value : '') : f.value])),permissions:fields.filter(f=>f.name==='permissions[]'&&f.checked).map(f=>f.value)});
     function check(list) {
       const all = values(); let first = null;
       list.forEach(field => {
+        if (field.disabled || (field.type==='radio'&&!field.checked)) return;
         if (field.name === 'interests[]' || field.name === 'permissions[]') return;
-        const error = groupError(field.name,all,action) || validate(field.name, all[field.name], action, all, Number(field.dataset.byteMax || field.maxLength > 0 && field.maxLength || 255), field.required);
+        const error = groupError(field.name,all,action) || validate(field.name, all[field.name] ?? '', action, all, Number(field.dataset.byteMax || field.maxLength > 0 && field.maxLength || 255), field.required);
         field.setCustomValidity(t(error));
         field.toggleAttribute('aria-invalid', Boolean(error));
         if (error) field.setAttribute('aria-invalid','true');
@@ -173,14 +178,65 @@
       if(permissionFields.length){const error=groupError('permissions',all,action),group=document.getElementById('uam-'+action+'-permissions');group?.setAttribute('aria-invalid',String(Boolean(error)));const output=document.getElementById('uam-'+action+'-permissions-error');if(output)output.textContent=t(error);if(error&&!first)first=permissionFields[0];}
       return first;
     }
+    // Registration preflight: send only the email and form security tokens, never passwords.
+    const registrationEmail=action==='register'?form.querySelector('[name="email"]'):null;
+    const duplicateMessage='The email you entered is already registered. Please use another email to register';
+    const unavailableMessage='We couldn’t check your email. Please try again.';
+    const emailKey=()=>registrationEmail?.value.trim().toLowerCase()||'';
+    let emailRequest=null, emailResult=null, nextPending=false;
+    function emailFeedback(message){
+      if(!registrationEmail)return;
+      registrationEmail.setCustomValidity(t(message));
+      registrationEmail.classList.toggle('is-invalid',Boolean(message));
+      if(message)registrationEmail.setAttribute('aria-invalid','true');else registrationEmail.removeAttribute('aria-invalid');
+      const output=document.getElementById(registrationEmail.id+'-error');if(output)output.textContent=t(message);
+    }
+    async function checkRegistrationEmail(){
+      if(!registrationEmail)return true;
+      const key=emailKey();
+      const local=validate('email',registrationEmail.value,action,{},255,true);
+      if(local){emailFeedback(local);return false;}
+      if(emailResult?.key===key&&Date.now()-emailResult.time<30000){emailFeedback(emailResult.message);return !emailResult.message;}
+      if(emailRequest?.key!==key||emailRequest.done){
+        emailRequest?.controller.abort();
+        const controller=new AbortController();
+        const payload=new URLSearchParams({action:'registration_email_check',email:key,csrf:form.elements.namedItem('csrf').value,uam_form:form.elements.namedItem('uam_form').value});
+        const request={key,controller};
+        emailRequest=request;
+        const abort=()=>controller.abort();signal.addEventListener('abort',abort,{once:true});
+        const timer=window.setTimeout(abort,10000);
+        request.promise=(async()=>{
+          const finishLoading=window.esLoading?.begin()||(()=>{});
+          try{
+            // Read the attribute: the hidden input named action shadows form.action.
+            const endpoint=new URL(form.getAttribute('action'),document.baseURI);
+            const response=await fetch(endpoint,{method:'POST',body:payload,credentials:'same-origin',cache:'no-store',redirect:'error',signal:controller.signal,headers:{Accept:'application/json'}});
+            if(!response.ok)throw new Error('Email check failed');
+            const data=await response.json();if(typeof data.available!=='boolean')throw new Error('Invalid response');
+            return data.available?'':duplicateMessage;
+          }catch(error){return unavailableMessage;}
+          finally{finishLoading();request.done=true;window.clearTimeout(timer);signal.removeEventListener('abort',abort);}
+        })();
+      }
+      const request=emailRequest,message=await request.promise;
+      if(signal.aborted||emailKey()!==key||emailRequest!==request)return false;
+      // Keep the request reference so multiple callers awaiting the same result agree.
+      if(message!==unavailableMessage)emailResult={key,message,time:Date.now()};
+      else emailRequest=null;
+      emailFeedback(message);return !message;
+    }
+    if(registrationEmail){
+      registrationEmail.addEventListener('input',()=>{emailRequest?.controller.abort();emailRequest=null;emailResult=null;});
+      registrationEmail.addEventListener('blur',()=>{if(emailKey())void checkRegistrationEmail();});
+    }
     function review() {
       const target = form.querySelector('[data-uam-review]'); if (!target) return;
       target.replaceChildren();
       const consent = form.querySelector('[name="analytics_consent"]')?.checked;
-      fields.filter(f => !['password','confirm','otp','interests[]','confirmed'].includes(f.name) && (consent || ['full_name','email','phone'].includes(f.name) || action==='staff_create'&&f.name==='staff_category_id')).forEach(field => {
+      fields.filter(f => !f.disabled && (f.type!=='radio'||f.checked) && !['password','confirm','otp','interests[]','confirmed'].includes(f.name) && (consent || ['full_name','email','phone','account_role'].includes(f.name) || action==='staff_create'&&f.name==='staff_category_id')).forEach(field => {
         const dt = document.createElement('dt'), dd = document.createElement('dd');
-        dt.textContent = form.querySelector(`label[for="${field.id}"]`)?.textContent || field.closest('label')?.textContent || field.name;
-        dd.textContent = field.tagName === 'SELECT' ? field.selectedOptions[0]?.textContent : field.type === 'checkbox' ? (field.checked ? '✓' : '—') : field.value || t('Not provided');
+        dt.textContent = field.name==='account_role' ? form.querySelector('.es-register-role legend')?.textContent : form.querySelector(`label[for="${field.id}"]`)?.textContent || field.closest('label')?.textContent || field.name;
+        dd.textContent = field.name==='account_role' ? (field.closest('label')?.querySelector('.es-register-role-title')?.textContent.trim() || field.value) : field.type==='radio' ? field.closest('label')?.textContent.trim() : field.tagName === 'SELECT' ? field.selectedOptions[0]?.textContent : field.type === 'checkbox' ? (field.checked ? '✓' : '—') : field.value || t('Not provided');
         target.append(dt,dd);
       });
       if(action==='staff_create')return;
@@ -219,8 +275,23 @@
       if(previous){
         // Revalidate client-side errors in the new language; do not force a different step.
         check(fields.filter(f=>previous.invalid.has(f.id)));
+        if(registrationEmail&&previous.invalid.has(registrationEmail.id)&&emailKey())void checkRegistrationEmail();
       }
-      form.querySelector('[data-uam-next]').addEventListener('click', () => {const error=check(fields.filter(f=>stages[step].contains(f)));if(error){error.focus();return;}state.dirty=true;show(step+1);});
+      form.querySelector('[data-uam-next]').addEventListener('click', async () => {
+        if(nextPending)return;
+        const start=step,key=emailKey();
+        const error=check(fields.filter(f=>stages[step].contains(f)));
+        if(start===0&&registrationEmail&&error!==registrationEmail&&key){
+          nextPending=true;
+          let available=false;
+          try{available=await checkRegistrationEmail();}finally{nextPending=false;}
+          if(signal.aborted||leaving||step!==start||emailKey()!==key)return;
+          if(!available){registrationEmail.focus();return;}
+          const currentError=check(fields.filter(f=>stages[step].contains(f)));
+          if(currentError){currentError.focus();return;}
+        }else if(error){error.focus();return;}
+        state.dirty=true;show(step+1);
+      });
       form.querySelector('[data-uam-back]').addEventListener('click', () => {fields.filter(f=>['password','confirm'].includes(f.name)).forEach(f=>{f.value='';});updatePasswordGuide();show(Math.max(0,step-1));});
       form.querySelectorAll('.uam-error-summary a').forEach(link=>link.addEventListener('click',event=>{const target=document.getElementById(link.hash.slice(1));const index=stages.findIndex(stage=>stage.contains(target));if(index>=0){event.preventDefault();show(index,false);target.focus();}}));
     }
@@ -239,7 +310,7 @@
       if(['reset','password_otp_verify'].includes(action) && !window.confirm(form.querySelector('[data-uam-submit]').textContent+'?')){event.preventDefault();return;}
       submitting=true;
       form.querySelectorAll('button').forEach(button=>{button.disabled=true;});
-      form.setAttribute('aria-busy','true');form.querySelector('.uam-progress').textContent=t('Processing…');
+      form.setAttribute('aria-busy','true');form.querySelector('.uam-progress').textContent='';
     });
     form.querySelector('[data-uam-cancel]')?.addEventListener('click',event=>{if(state.dirty&&!window.confirm(t('Discard your unsaved changes?'))){event.preventDefault();return;}leaving=true;});
   }
@@ -271,13 +342,14 @@
     const form=registration();
     if(!link||!form||event.defaultPrevented||event.button!==0||event.ctrlKey||event.metaKey||event.altKey||event.shiftKey)return;
     const url=new URL(link.href,location.href),lang=url.searchParams.get('lang');
-    if(url.origin!==location.origin||url.pathname!==location.pathname||url.searchParams.get('page')!=='register'||!['en','ms','zh-CN','zh-TW'].includes(lang))return;
+    if(url.origin!==location.origin||url.pathname!==location.pathname||url.searchParams.get('page')!=='register'||!lang||!/^[a-z]{2}(?:-[A-Z]{2})?$/.test(lang))return;
     event.preventDefault();
     if(submitting||languageRequest)return;
     if(document.documentElement.lang===lang)return;
     const controller=new AbortController();languageRequest=controller;
     const selector=document.getElementById('languageSelector');selector?.setAttribute('aria-busy','true');
     const timer=window.setTimeout(()=>controller.abort(),12000);
+    const finishLoading=window.esLoading?.begin()||(()=>{});
     try{
       const response=await fetch(url.href,{method:'GET',credentials:'same-origin',cache:'no-store',redirect:'error',signal:controller.signal,headers:{Accept:'text/html'}});
       if(!response.ok)throw new Error('Language request failed');
@@ -302,7 +374,7 @@
       state.dispose();states.delete(form);
       form.querySelectorAll('[name=password],[name=confirm]').forEach(field=>{field.value='';});
       labels=nextLabels;document.getElementById('uam-client-labels').textContent=JSON.stringify(labels);
-      document.documentElement.lang=lang;document.title=translated.title;
+      document.documentElement.lang=lang;document.documentElement.dir=translated.documentElement.dir||'ltr';document.title=translated.title;
       history.replaceState(history.state,'',url.href);
       initForm(nextForm,previous);
       languageNotice(t('Language changed. Your registration progress is preserved.'));
@@ -311,7 +383,7 @@
     }catch(error){
       if(!submitting&&form.isConnected)languageNotice(t('Language could not be changed. Your details are still here. Please try again.'),true);
     }finally{
-      window.clearTimeout(timer);languageRequest=null;selector?.removeAttribute('aria-busy');
+      finishLoading();window.clearTimeout(timer);languageRequest=null;selector?.removeAttribute('aria-busy');
     }
   },true);
   // Credentials are one-time server-rendered content. Remove them from a cached page on departure.

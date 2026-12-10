@@ -3,6 +3,7 @@ declare(strict_types=1);
 require_once dirname(__DIR__).'/app/role_workspace.php';
 require_once dirname(__DIR__).'/app/demo_email_policy.php';
 require_once dirname(__DIR__).'/app/venue_booking_policy.php';
+require_once dirname(__DIR__).'/app/event_images.php';
 require_once dirname(__DIR__).'/features/RewardLedger.php';
 require_once dirname(__DIR__).'/app/experience_ui.php';
 require_once __DIR__.'/CustomerTickets.php';
@@ -87,7 +88,7 @@ function customerEventCard(array $ev, bool $isSaved=false): void {
         if(!empty($ev['event_category_image']))$categoryVisual='<img src="'.e(url('event_category_image',['id'=>(int)$ev['event_category_id']])).'" width="24" height="24" class="rounded object-fit-cover me-1" alt="" loading="lazy">';
         $categoryVisual.='<span aria-hidden="true">'.e(eventCategoryIcon((string)($ev['event_category_icon']??'tag'))).' </span>';
     }
-    echo '<article class="customer-event-card"><div class="customer-event-cover"><span class="customer-event-tag">'.$categoryVisual.e($ev['category_tag']).'</span><span class="customer-cover-mark" aria-hidden="true">SICC</span><span class="customer-cover-lines" aria-hidden="true"></span></div>';
+    echo '<article class="customer-event-card"><div class="customer-event-cover has-event-image">'.eventImageMarkup($ev).'<span class="customer-event-tag">'.$categoryVisual.e($ev['category_tag']).'</span></div>';
     echo '<div class="customer-event-content"><p class="customer-event-date">'.e($date).' <span class="event-date-dot"></span> '.e($time).' MYT</p><h3><a class="customer-event-title-link" href="'.e(url('event_details',['event_id'=>$ev['id']])).'">'.e($title).'</a></h3><p class="customer-event-desc">'.e(mbSafe($description,135)).'</p>';
     echo '<p class="customer-event-venue"><span aria-hidden="true">⌖</span> '.e($venueLabel).' · SICC</p>';
     echo '<div class="customer-event-categories"><strong>'.e(tr('Ticket categories')).'</strong><span>'.e($catList!==''?$catList:tr('Ticket options coming soon')).'</span></div>';

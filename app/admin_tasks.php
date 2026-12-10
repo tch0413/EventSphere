@@ -17,7 +17,7 @@ function adminAccountScope(string $page): ?string {
  if(in_array($page,['staff_tasks','schedule'],true))return 'staff';
  if($page!=='uam')return null;
  $task=adminTaskCurrent('uam');
- if(in_array($task,['create','permissions','reset'],true))return 'staff';
+ if(in_array($task,['create','permissions'],true))return 'staff';
  if(in_array($task,['organize','assign','revoke'],true))return 'organiser';
  $scope=$_GET['account_type']??null;
  if(is_string($scope)&&in_array($scope,['staff','organiser','customer','all'],true))return $scope;
@@ -25,7 +25,7 @@ function adminAccountScope(string $page): ?string {
 }
 function adminAccountTabs(string $scope): array {
  return match($scope){
- 'staff'=>[['uam','list','Staff account','users'],['uam','permissions','Staff permission','check'],['staff_tasks','list','Staff tasks','check'],['schedule','list','Staff shifts','calendar'],['uam','reset','Staff password reset','key']],
+ 'staff'=>[['uam','list','Staff account','users'],['uam','permissions','Staff permission','check'],['staff_tasks','list','Staff tasks','check'],['schedule','list','Staff shifts','calendar']],
  'organiser'=>[['uam','list','Organizer account','users'],['uam','organize','Organize event','calendar'],['uam','revoke','Organizer permission','shield']],
  'customer'=>[['uam','list','Customer account','users']],
  default=>[['uam','list','User accounts','users'],['uam','roles','Assign account roles','check']]};
@@ -92,7 +92,7 @@ function adminTaskOptions(string $page): array {
  'event_category'=>['list'=>'Event categories'],
  'venue'=>['list'=>'Venue directory','create'=>'Add venue','layouts'=>'Venue layouts','layout_form'=>'Add layout','blocks'=>'Venue availability','block_form'=>'Block venue'],
  'session'=>['list'=>'Event sessions','create'=>'Create session'], 'category'=>['list'=>'Ticket types','create'=>'Create ticket type'],
- 'uam'=>['list'=>'User accounts','create'=>'Create staff account','permissions'=>'Staff permissions','reset'=>'Staff password reset','roles'=>'Assign account roles','organize'=>'Organize event','assign'=>'Assign event organisers','revoke'=>'Revoke event access'],
+ 'uam'=>['list'=>'User accounts','create'=>'Create staff account','permissions'=>'Staff permissions','roles'=>'Assign account roles','organize'=>'Organize event','assign'=>'Assign event organisers','revoke'=>'Revoke event access'],
  'schedule'=>['list'=>'Staff shifts','create'=>'Create shift'],
  'staff_tasks'=>['list'=>'Staff tasks','create'=>'Create task'],
  'booking'=>isset($_GET['order_id'])?['detail'=>'Booking details','order_tickets'=>'Order tickets','order_payments'=>'Order payments']:['list'=>'Bookings','tickets'=>'Issued tickets','payments'=>'Payment transactions','complimentary'=>'Complimentary tickets'],

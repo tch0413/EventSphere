@@ -1,9 +1,9 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__.'/demo_email_policy.php';
-function uamPhase02Actions(): array {return ['profile','email','research_profile','delete_self','staff_create','user_status','role_add','assign_organiser','revoke_organiser','staff_reset','category_staff','category_staff_update'];}
+function uamPhase02Actions(): array {return ['profile','email','research_profile','delete_self','staff_create','user_status','role_add','assign_organiser','revoke_organiser','category_staff','category_staff_update'];}
 function uamPhase02Admin(string $action): bool {return !in_array($action,['profile','email','research_profile','delete_self'],true);}
-function uamPhase02Params(string $action): array {return uamPhase02Admin($action)?['task'=>match($action){'staff_create'=>'create','role_add'=>'roles','assign_organiser'=>'assign','revoke_organiser'=>'revoke','staff_reset'=>'reset','category_staff','category_staff_update'=>'permissions',default=>'list'}]:['tab'=>match($action){'email'=>'email','research_profile'=>'preferences','delete_self'=>'privacy',default=>'profile'}];}
+function uamPhase02Params(string $action): array {return uamPhase02Admin($action)?['task'=>match($action){'staff_create'=>'create','role_add'=>'roles','assign_organiser'=>'assign','revoke_organiser'=>'revoke','category_staff','category_staff_update'=>'permissions',default=>'list'}]:['tab'=>match($action){'email'=>'email','research_profile'=>'preferences','delete_self'=>'privacy',default=>'profile'}];}
 function uamPermissions(): array {return ['view'=>'View assigned events','operate'=>'Operate assigned events','booking'=>'Manage assigned-event bookings','checkin'=>'Check tickets during authorised shifts','finance'=>'Perform authorised event finance operations'];}
 function uamP02Fail(string $field,string $message): never {throw new UamFormError([$field=>$message]);}
 function uamP02Id(array $input,string $key,bool $optional=false): ?int {
@@ -26,7 +26,7 @@ function uamPhase02Validate(string $action,array $input): array {
  foreach(['email','new_email'] as $key)if(isset($out[$key])&&!isset($errors[$key])){if(!filter_var($out[$key],FILTER_VALIDATE_EMAIL))$errors[$key]='Enter a complete email address, such as name@example.com.';else $out[$key]=strtolower($out[$key]);}
  if(isset($out['phone'])&&!isset($errors['phone'])&&(!preg_match('/^[+0-9()\- ]{7,20}$/D',$out['phone'])||!preg_match('/[0-9]/',$out['phone'])))$errors['phone']='Use 7–20 characters: digits, spaces, +, parentheses or hyphens; include digits.';
  if($errors)throw new UamFormError($errors);
- if(in_array($action,['user_status','role_add','assign_organiser','revoke_organiser','staff_reset','category_staff_update'],true))$out['id']=uamP02Id($input,'id');
+ if(in_array($action,['user_status','role_add','assign_organiser','revoke_organiser','category_staff_update'],true))$out['id']=uamP02Id($input,'id');
  if(in_array($action,['assign_organiser','revoke_organiser'],true))$out['event_id']=uamP02Id($input,'event_id');
  if($action==='staff_create')$out['staff_category_id']=uamP02Id($input,'staff_category_id');
  if($action==='user_status'){if(!is_string($input['status']??null)||!in_array($input['status'],['active','inactive'],true))uamP02Fail('status','Choose an approved account status.');$out['status']=$input['status'];}
@@ -45,10 +45,9 @@ function uamPhase02Validate(string $action,array $input): array {
   if($errors)throw new UamFormError($errors);
  }
  if($action==='category_staff_update'&&($input['review_only']??null)==='1'){$out['review_only']='1';return $out;}
- if(in_array($action,['email','delete_self','staff_create','user_status','role_add','assign_organiser','revoke_organiser','staff_reset','category_staff','category_staff_update'],true)||($action==='research_profile'&&$out['analytics_consent']!== '1')){
+ if(in_array($action,['email','delete_self','staff_create','user_status','role_add','assign_organiser','revoke_organiser','category_staff','category_staff_update'],true)||($action==='research_profile'&&$out['analytics_consent']!== '1')){
   if(($input['confirmed']??null)!=='1')uamP02Fail('confirmed','Review the information and confirm this operation.');$out['confirmed']='1';
  }
- if($action==='staff_reset'&&($input['identity_checked']??null)!=='1')uamP02Fail('identity_checked','Complete the authorised identity check before resetting this staff account.');
  return $out;
 }
 function uamP02Transition(string $from,string $to,int $target,int $actor): bool {

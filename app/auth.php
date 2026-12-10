@@ -8,7 +8,8 @@ require_once __DIR__ . '/workspace_selection.php';
 function sessionInit(): void {
  if(session_status()!==PHP_SESSION_NONE)return;
  ini_set('session.use_strict_mode','1');ini_set('session.use_only_cookies','1');
- session_name('T4YSESS');
+ // New session namespace invalidates pre-upgrade browser sessions and pending sign-in challenges.
+ session_name('T4YSESS2');
  session_set_cookie_params(['lifetime'=>0,'path'=>'/','secure'=>!empty($_SERVER['HTTPS'])&&$_SERVER['HTTPS']!=='off','httponly'=>true,'samesite'=>'Lax']);
  session_start();
  if(isset($_SESSION['uid'])) {
@@ -81,6 +82,7 @@ function completeLogin(array $u,bool $mfaVerified=false): void {
 /** Each portal authenticates only its assigned role and login identifier. */
 function loginWithPassword(string $login,string $password,string $portal): void {
  must(!user(),'Sign out before changing sign-in role.');
+ authClearPendingLogin();
  must(in_array($portal,['customer','organiser','staff','admin'],true),'Choose a valid sign-in portal.');
  // Email addresses are case-insensitive; issued Staff IDs retain their exact form.
  if($portal!=='staff')$login=strtolower(trim($login));

@@ -24,7 +24,7 @@ foreach(['staff'=>'Staff','organiser'=>'Organizer','customer'=>'Customer'] as $s
 }
 $_GET=['page'=>'uam','task'=>'list','account_type'=>'staff','category_id'=>'1','search'=>'5'];$html=capture(fn()=>uamP02UserResults());ck($GLOBALS['countParams']===['%5%','%5%','%5%','5','staff',1],'Staff search and category filters parameterized');ck(str_contains($html,'All accounts'),'All account access preserved');
 $_GET=['page'=>'uam','task'=>'list'];ck(adminAccountScope('uam')==='all','Legacy all-account route retained');
-foreach(['create','permissions','reset','organize','assign','revoke','roles'] as $task){$_GET=['page'=>'uam','task'=>$task];ck(adminTaskCurrent('uam')===$task,'Legacy handler retained: '.$task);}
+foreach(['create','permissions','organize','assign','revoke','roles'] as $task){$_GET=['page'=>'uam','task'=>$task];ck(adminTaskCurrent('uam')===$task,'Legacy handler retained: '.$task);}
 foreach(['staff_tasks','schedule'] as $route){$_GET=['page'=>$route,'task'=>'create'];ck(adminAccountScope($route)==='staff'&&str_contains(capture(fn()=>adminAccountToolbar($route)),'aria-current="page"'),'Staff operation navigation: '.$route);}
 $_GET=['page'=>'uam','task'=>'revoke'];$bar=capture(fn()=>adminAccountToolbar('uam'));ck(str_contains($bar,'Assign event access')&&!str_contains($bar,'es-account-secondary')&&str_contains($bar,'task=assign'),'Central permission grant action retained without duplicate links');
 $_GET=['page'=>'uam','task'=>'list','account_type'=>['staff']];ck(adminAccountScope('uam')==='all','Invalid scope does not crash');
@@ -34,12 +34,12 @@ foreach ([['uam','permissions','Create staff category'],['staff_tasks','list','C
  ck(str_contains($bar,$button)&&!str_contains($bar,'Create staff account'),'Context-specific primary action '.$route);
  ck(!str_contains($bar,'admin-task-tabs'),'No duplicate operation tabs '.$route);
 }
-$_GET=['page'=>'uam','task'=>'reset'];$bar=capture(fn()=>adminAccountToolbar('uam'));ck(!str_contains($bar,'Create staff account'),'No unrelated create action on password reset');
+$_GET=['page'=>'uam','task'=>'reset'];$bar=capture(fn()=>adminAccountToolbar('uam'));ck(!array_key_exists('reset',adminTaskOptions('uam')),'Legacy reset task removed');
 $_GET=['page'=>'uam','task'=>'list','account_type'=>'staff'];$html=capture(fn()=>uamP02UserResults());ck(str_contains($html,'S-5')&&str_contains($html,'Staff ID'),'Staff identifier shown directly');
 // Verify the small UX refinements without a live database.
 ck(strpos($html,'es-account-all-link')>strpos($html,'es-account-table-footer')&&str_contains($html,'account_type=all')&&!str_contains($html,'es-account-secondary'),'All accounts moved to table footer');
 $_GET=['page'=>'uam','task'=>'reset'];$bar=capture(fn()=>adminAccountToolbar('uam'));
-ck(str_contains($bar,esUiIcon('key'))&&esUiIcon('key')!==esUiIcon('grid')&&!str_contains($bar,esUiIcon('clock')),'Password reset uses a key icon');
+ck(!str_contains($bar,'Staff password reset')&&count(adminAccountTabs('staff'))===4,'Staff toolbar has four tabs, no reset action');
 function user():array{return ['id'=>1,'roles'=>['admin']];}
 function requireRole(string ...$roles):array{return user();}
 function isAdmin():bool{return true;}

@@ -80,7 +80,7 @@ function featureContent(string $html):string{
 $spec=[
  'venue'=>['list'=>[],'create'=>['create_venue'],'layouts'=>[],'layout_form'=>['create_layout'],'blocks'=>[],'block_form'=>['block']],
  'session'=>['list'=>[],'create'=>['session_create']], 'category'=>['list'=>[],'create'=>['category_create']], 'schedule'=>['list'=>[],'create'=>['shift_create']], 'staff_tasks'=>['list'=>[],'create'=>['staff_task_create']],
- 'uam'=>['list'=>[],'create'=>['staff_create'],'permissions'=>['category_staff'],'reset'=>['staff_reset'],'roles'=>['role_add'],'assign'=>['assign_organiser'],'revoke'=>['revoke_organiser']],
+ 'uam'=>['list'=>[],'create'=>['staff_create'],'permissions'=>['category_staff'],'roles'=>['role_add'],'assign'=>['assign_organiser'],'revoke'=>['revoke_organiser']],
  'booking'=>['list'=>[],'tickets'=>[],'payments'=>[],'complimentary'=>[]], 'events'=>['requests'=>[],'list'=>[]],
  'support'=>['list'=>[],'refunds'=>[],'create'=>['case_create']], 'policy'=>['list'=>[],'template'=>['policy_template'],'publish'=>['policy_publish']],
  'rewards'=>['loyalty'=>['reward_program'],'promotions'=>[],'promo_create'=>['promo_create'],'bundles'=>[],'bundle_create'=>['bundle_create']],
@@ -90,7 +90,6 @@ foreach($spec as $page=>$tasks)foreach($tasks as $task=>$expected){
  $params=[];$uamTargetRoles=['customer'];
  if($page==='uam'){
   if($task==='permissions')$params=['create_category'=>'1'];
-  elseif($task==='reset'){$params=['selected_user'=>'2'];$uamTargetRoles=['staff'];}
   elseif($task==='roles')$params=['selected_user'=>'2','selected_role'=>'organiser'];
   elseif($task==='assign')$params=['selected_user'=>'2','selected_event'=>'3'];
   elseif($task==='revoke'){$params=['selected_user'=>'2','selected_event'=>'3'];$uamTargetRoles=['organiser'];}

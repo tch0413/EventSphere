@@ -22,3 +22,12 @@
  });
  const tick = () => timers.forEach(fn => fn()); tick(); if (timers.length) setInterval(tick, 1000);
 })();
+
+// Staff ID is only needed for the staff recovery option. Server still validates it.
+document.addEventListener('DOMContentLoaded', () => {
+  const field = document.querySelector('[data-es-staff-field]');
+  if (!field) return;
+  const input = field.querySelector('input');
+  const update = () => { const role = document.querySelector('[name="account_role"]:checked')?.value; const staff = role === 'staff'; field.hidden = !staff; input.required = staff; input.disabled = !staff; const form=field.closest('form'); const submit=form?.querySelector('[type=submit]'); if(submit)submit.disabled=role==='admin'; const email=form?.querySelector('[name=email]'); if(email){email.disabled=role==='admin';email.required=role!=='admin';} };
+  document.querySelectorAll('[name="account_role"]').forEach(el => el.addEventListener('change', update)); update();
+});

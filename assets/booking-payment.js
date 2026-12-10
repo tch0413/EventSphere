@@ -30,6 +30,7 @@
    for (const name of ['csrf', 'order_id', 'checkout_version']) data.set(name, form.elements.namedItem(name).value);
    data.set('action', 'pay'); data.set('demo_qr_refresh', '1');
    const started = performance.now();
+   const finishLoading=window.esLoading?.begin()||(()=>{});
    try {
     const response = await fetch(form.action || location.href, {method:'POST', body:data, credentials:'same-origin', cache:'no-store'});
     if (!response.ok) throw new Error('QR request failed');
@@ -44,6 +45,7 @@
     if (generation !== qrGeneration || !qrActive() || expired || submitting) return;
     qrDeadline = 0; qrToken.value = ''; qrCanvas.hidden = true; qrStatus.textContent = qrStatus.dataset.error;
    } finally {
+    finishLoading();
     if (generation === qrGeneration) { qrLoading = false; sync(); }
    }
   }

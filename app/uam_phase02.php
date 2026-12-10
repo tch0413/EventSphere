@@ -14,6 +14,8 @@ function uamP02CategoryState(array $cat,array $staff): array {return [(int)$cat[
 function uamP02RevokeSessions(int $id): void {q('UPDATE users SET current_session_hash=NULL WHERE id=?',[$id]);authInvalidateChallenges($id);}
 function uamP02Password(array $u,string $password): void {if(!password_verify($password,$u['password_hash']))uamP02Fail('current_password','The current password is incorrect. Re-enter it and try again.');}
 function uamPhase02Handle(string $action,array $in): void {
+ if($action==='staff_reset')throw new DomainException('Staff password reset is now self-service.');
+ if(!in_array($action,uamPhase02Actions(),true))throw new DomainException('Choose an available account section.');
  $actor=uamPhase02Admin($action)?requireRole('admin'):requireLogin();$actorId=(int)$actor['id'];$selfRevoked=false;
  try{
  if(in_array($action,['profile','email','research_profile','delete_self'],true)){
@@ -83,7 +85,6 @@ function uamPhase02Handle(string $action,array $in): void {
    audit('staff_permissions_updated','staff_categories',$in['id'],'affected staff count='.count($staff));return 'Staff category updated. Permissions take effect immediately.';
   });message($result);go('uam',['task'=>'permissions']);
  }
- if($action==='staff_reset')unset($_SESSION['new_staff']);
  $result=tx(function()use($action,$in,$actorId,&$selfRevoked){
   $event=null;
   if(in_array($action,['assign_organiser','revoke_organiser'],true)){$event=one('SELECT * FROM events WHERE id=? FOR UPDATE',[$in['event_id']]);if(!$event)uamP02Fail('event_id','Select an existing event.');}
@@ -98,12 +99,6 @@ function uamPhase02Handle(string $action,array $in): void {
    q('DELETE FROM event_organisers WHERE user_id=? AND event_id=?',[$in['id'],$in['event_id']]);audit('organiser_access_revoked','events',$in['event_id'],'user='.$in['id']);return 'Organiser access to this event was revoked.';
   }
   if($u['status']!=='active')uamP02Fail('id','Select an active account.');
-  if($action==='staff_reset'){
-   if(!in_array('staff',$u['roles'],true)||in_array('admin',$u['roles'],true)||$in['id']===$actorId)uamP02Fail('id','Select an active staff account without Administrator access.');
-   $temp=staffTemporaryPassword();$staff=trim((string)($u['staff_id']??''))!==''?(string)$u['staff_id']:staffNewId();
-   q('UPDATE users SET password_hash=?,staff_id=?,force_password_change=1,current_session_hash=NULL WHERE id=?',[securityPasswordHash($temp),$staff,$in['id']]);authInvalidateChallenges($in['id']);
-   audit('admin_verified_staff_reset','users',$in['id'],'Identity check confirmed; no credential logged');return staffCredentialEnvelope($actorId,$in['id'],$staff,$temp,true);
-  }
   $role=$action==='role_add'?$in['role']:'organiser';$hasRole=in_array($role,$u['roles'],true);
   if($action==='assign_organiser'&&one('SELECT user_id FROM event_organisers WHERE event_id=? AND user_id=?',[$in['event_id'],$in['id']]))return 'No changes were needed.';
   if($action==='role_add'&&$hasRole)return 'No changes were needed.';
@@ -111,8 +106,7 @@ function uamPhase02Handle(string $action,array $in): void {
   if($action==='assign_organiser'){q('INSERT INTO event_organisers(event_id,user_id) VALUES(?,?)',[$in['event_id'],$in['id']]);audit('assign_organiser','events',$in['event_id'],'user '.$in['id']);return 'Organiser assigned. Newly granted roles require signing in again.';}
   audit('add_role','users',$in['id'],$role);return 'Role granted. The user must sign in again before using changed roles.';
  });
- if($action==='staff_reset'){$_SESSION['new_staff']=$result;go('uam',['task'=>'list','account_type'=>'staff']);}
  if($selfRevoked){sessionLogout();message($result);go('login');}
  message($result);go('uam',uamPhase02Params($action));
- }catch(PDOException $error){if((string)$error->getCode()==='23000')uamP02Fail('_form','A duplicate or conflicting record prevented this change. Review the current records and try again.');throw $error;}
+ }catch(PDOException $error){if((string)$error->getCode()==='23000'&&$action==='email')uamP02Fail('new_email','This email address cannot be used. Check it or use another address.');if((string)$error->getCode()==='23000')uamP02Fail('_form','A duplicate or conflicting record prevented this change. Review the current records and try again.');throw $error;}
 }

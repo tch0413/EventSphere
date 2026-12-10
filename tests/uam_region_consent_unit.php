@@ -25,7 +25,7 @@ verify(str_contains($css,'.uam-region-list{display:block;width:100%;max-height:1
 $regions=uamRegionSuggestions();
 verify(count($regions)===293,'Worldwide and Malaysian suggestion count');
 foreach(['Malaysia','United Kingdom','United States','United Arab Emirates','Singapore','Japan','China','India','Australia','Brazil','South Africa','Canada','New Zealand','Indonesia','Ivory Coast','Kosovo','Sook'] as $name)verify(in_array($name,$regions,true),'Region available: '.$name);
-$register=['full_name'=>'Example User','email'=>'sample@example.test','phone'=>'0123456789','password'=>'Abcdefghij1!','confirm'=>'Abcdefghij1!','age_band'=>'18-24','analytics_consent'=>'1'];
+$register=['account_role'=>'customer','full_name'=>'Example User','email'=>'sample@example.test','phone'=>'0123456789','password'=>'Abcdefghij1!','confirm'=>'Abcdefghij1!','age_band'=>'18-24','analytics_consent'=>'1'];
 foreach($regions as $name){
  verify(uamValidateInput('register',$register+['region'=>$name])['region']===$name && uamResearchInput(['analytics_consent'=>'1','age_band'=>'18-24','region'=>$name])['region']===$name,'Region accepted by both server validators: '.$name);
 }

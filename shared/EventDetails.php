@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once dirname(__DIR__).'/app/venue_booking_policy.php';
+require_once dirname(__DIR__).'/app/event_images.php';
 /** Read-only public SICC event information. All booking actions remain in Booking.php. */
 function eventDetailsView(): void {
     $raw = $_GET['event_id'] ?? null;
@@ -18,6 +19,7 @@ function eventDetailsView(): void {
                     ORDER BY s.start_at,s.id",[(int)$eid]);
     must((bool)$sessions,'This event has no upcoming sessions.');
     [$title,$desc] = eventText((int)$eid,(string)$event['title'],(string)$event['description']);
+    echo eventImageMarkup($event,'es-event-detail-image');
     echo '<div class="event-detail-hero"><span class="event-detail-tag">'.e($event['category_tag']).' · SICC ONLY</span><h2>'.e($title).'</h2>';
     echo '<p class="event-detail-lead">'.nl2br(e($desc)).'</p>';
     echo '<div class="event-detail-summary"><span>⌖ '.e($event['venue_name']).' · '.e(tr('Level')).' '.e($event['venue_level']).'</span>';

@@ -38,6 +38,7 @@ body :is(a,button,summary,[role=button],[role=tab]):focus-visible { outline:2px 
 .es-role-customer .customer-stats{grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:18px}
 .es-role-customer .customer-stat .es-icon{width:21px;height:21px;color:#a57528;margin-inline-end:5px}
 .role-customer-overview{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:16px;margin-bottom:24px}
+.es-role-customer .role-customer-overview{grid-template-columns:minmax(0,1fr)}
 .role-reward-preview{border-radius:16px;background:linear-gradient(125deg,#142b43,#2e4a5c);color:white;padding:22px;display:flex;flex-direction:column;align-items:flex-start;gap:8px}
 .role-reward-preview strong{font-size:2rem;line-height:1.1;color:white}
 .role-reward-preview>span{color:#f0d18d;font-weight:700}
@@ -156,3 +157,63 @@ body :is(a,button,summary,[role=button],[role=tab]):focus-visible { outline:2px 
 .es-role-organiser .role-sidebar-heading:before{flex:0 0 15px;background:#c79a3b}
 .es-role-organiser .role-sidebar-section .customer-side-link{margin-inline:0;padding-inline:12px;min-height:42px}
 .es-role-organiser .role-sidebar-section .customer-side-link.active .es-icon{color:#e5c77e}
+
+/* Staff dashboard presentation stays isolated from the other role workspaces. */
+.es-role-staff .role-hero-staff{min-height:0;padding:20px clamp(20px,3vw,32px);margin-bottom:14px}
+.es-role-staff .role-hero-staff h1{margin-bottom:6px}
+.es-role-staff .role-hero-content>p:not(.role-kicker){margin-bottom:0}
+.es-role-staff .role-staff-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.es-role-staff .role-staff-grid .role-panel{padding:18px 20px}
+.es-role-staff .role-staff-grid .role-panel-heading{align-items:center;min-height:28px}
+.es-role-staff .role-staff-grid .role-panel-heading h2{margin:0}
+.es-role-staff .role-staff-grid .table-responsive{overflow-x:auto}
+.es-role-staff .role-staff-grid .table{margin-bottom:0;font-size:.88rem}
+.es-role-staff .role-staff-grid .table th,.es-role-staff .role-staff-grid .table td{padding:.62rem .58rem;white-space:nowrap;vertical-align:middle}
+.es-role-staff .role-staff-grid .table thead th{color:#173047;font-weight:750;border-bottom-color:#dce4ec}
+.es-role-staff .role-staff-task-title{font-weight:700;color:#173047}
+.es-role-staff .role-staff-task-title--pending{color:#92400e}
+.es-role-staff .role-staff-task-due-time{display:block;color:#637487;font-size:.76rem;margin-top:2px}
+.es-role-staff .role-staff-task-status{display:inline-flex;align-items:center;border:1px solid transparent;border-radius:999px;padding:4px 10px;font-size:.76rem;font-weight:750;line-height:1.35;white-space:nowrap}
+.es-role-staff .role-staff-task-status--pending{background:#FEF3C7;color:#92400E;border-color:#FCD34D}
+.es-role-staff .role-staff-task-status--accepted{background:#DCFCE7;color:#166534;border-color:#86EFAC}
+.es-role-staff .role-staff-task-status--in-progress{background:#DBEAFE;color:#1D4ED8;border-color:#93C5FD}
+.es-role-staff .role-staff-task-status--completed{background:#D1FAE5;color:#166534;border-color:#6EE7B7}
+.es-role-staff .role-staff-task-status--rejected{background:#FEE2E2;color:#991B1B;border-color:#FCA5A5}
+.es-role-staff .role-staff-task-status--cancelled,.es-role-staff .role-staff-task-status--neutral{background:#E5E7EB;color:#374151;border-color:#D1D5DB}
+@media(max-width:991px){.es-role-staff .role-staff-grid{grid-template-columns:1fr}}
+@media(max-width:575px){.es-role-staff .role-staff-grid .role-panel{padding:14px}}
+.es-role-staff .role-staff-table-wrap{width:100%;min-width:0}
+.es-role-staff .role-staff-responsive-table{width:100%;table-layout:fixed;margin:0;font-size:.86rem}
+.es-role-staff .role-staff-responsive-table th,.es-role-staff .role-staff-responsive-table td{padding:.56rem .48rem;vertical-align:middle;overflow-wrap:anywhere}
+.es-role-staff .role-staff-grid .role-staff-responsive-table td{white-space:normal}
+.es-role-staff .role-staff-responsive-table th{color:#173047;font-weight:750;border-bottom-color:#dce4ec}
+.es-role-staff .role-staff-responsive-table--dashboard-shifts th:nth-child(1){width:43%}
+.es-role-staff .role-staff-responsive-table--dashboard-shifts th:nth-child(2){width:25%}
+.es-role-staff .role-staff-responsive-table--dashboard-shifts th:nth-child(3){width:32%}
+.es-role-staff .role-staff-responsive-table--dashboard-tasks th:nth-child(1){width:48%}
+.es-role-staff .role-staff-responsive-table--dashboard-tasks th:nth-child(2){width:31%}
+.es-role-staff .role-staff-responsive-table--dashboard-tasks th:nth-child(3){width:21%}
+.es-role-staff .role-staff-responsive-table--shifts th:nth-child(1){width:32%}
+.es-role-staff .role-staff-responsive-table--shifts th:nth-child(2){width:25%}
+.es-role-staff .role-staff-responsive-table--shifts th:nth-child(3){width:25%}
+.es-role-staff .role-staff-responsive-table--shifts th:nth-child(4){width:18%}
+.es-role-staff .role-staff-responsive-table--tasks th:nth-child(1){width:34%}
+.es-role-staff .role-staff-responsive-table--tasks th:nth-child(2){width:20%}
+.es-role-staff .role-staff-responsive-table--tasks th:nth-child(3){width:14%}
+.es-role-staff .role-staff-responsive-table--tasks th:nth-child(4){width:32%}
+.es-role-staff .role-staff-task-event{display:block;color:#637487;font-size:.78rem;margin-top:3px}
+.es-role-staff .role-staff-responsive-table form{display:grid;gap:6px;margin:0}
+.es-role-staff .role-staff-responsive-table form .form-control,.es-role-staff .role-staff-responsive-table form .form-select{width:100%;min-width:0}
+.es-role-staff .role-staff-responsive-table form .mb-3{margin-bottom:.35rem!important}
+.es-role-staff .role-staff-table-empty{text-align:center;color:#637487;padding:16px!important}
+@media(max-width:767px){
+ .es-role-staff .role-staff-table-wrap{overflow:visible}
+ .es-role-staff .role-staff-responsive-table,.es-role-staff .role-staff-responsive-table tbody{display:block;width:100%}
+ .es-role-staff .role-staff-responsive-table-head{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+ .es-role-staff .role-staff-responsive-table tr{display:block;margin:0 0 10px;padding:5px 12px;border:1px solid #dce4ec;border-radius:12px;background:#fff;box-shadow:0 3px 10px #1730470a}
+ .es-role-staff .role-staff-responsive-table td{display:grid;grid-template-columns:minmax(88px,32%) minmax(0,1fr);gap:8px;padding:7px 0;border:0;border-bottom:1px solid #edf1f4;white-space:normal;overflow-wrap:anywhere}
+ .es-role-staff .role-staff-responsive-table td:last-child{border-bottom:0}
+ .es-role-staff .role-staff-responsive-table td:before{content:attr(data-label);font-size:.76rem;font-weight:750;color:#526679}
+ .es-role-staff .role-staff-responsive-table td.role-staff-table-empty{display:block;text-align:center;border:0}
+ .es-role-staff .role-staff-responsive-table td.role-staff-table-empty:before{content:none}
+}

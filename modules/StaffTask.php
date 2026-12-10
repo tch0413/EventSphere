@@ -129,21 +129,25 @@ function staffTaskView(): void {
   $details='<strong>'.e($task['title']).'</strong>'.($task['description']?'<br>'.e($task['description']):'');
   if($task['staff_note'])$details.='<br><span class="small text-muted">'.e(tr('Staff note')).': '.e($task['staff_note']).'</span>';
   $event=e($task['event_title']).($task['session_label']?'<br>'.e($task['session_label']):'');
-  $due=e($admin&&$task['due_at']?date('d M Y, H:i',strtotime($task['due_at'])):($task['due_at']??'—'));
+  $due=$admin?e($task['due_at']?date('d M Y, H:i',strtotime($task['due_at'])):'—'):roleStaffFormatDueDate($task['due_at']??null);
   $actions='—';
   if($admin){
    if(!in_array($task['status'],['completed','cancelled'],true))$actions='<a href="'.e(url('staff_tasks',['task'=>'create','edit'=>$task['id']])).'">'.e(tr('Edit')).'</a> '.postButton('staff_task_cancel','Cancel task','btn btn-sm btn-outline-danger',['id'=>$task['id']]);
    $rows[]=[$details,$event,e($task['staff_name']),$due,b(ucfirst(str_replace('_',' ',(string)$task['status']))),$actions];
   }else{
+   $taskEvent='<strong class="role-staff-task-title'.(strtolower(trim((string)$task['status']))==='pending'?' role-staff-task-title--pending':'').'">'.e($task['title']).'</strong><span class="role-staff-task-event">'.e($task['event_title']).'</span>';
+   if($task['session_label'])$taskEvent.='<small class="role-staff-task-details">'.e(tr('Session')).': '.e($task['session_label']).'</small>';
+   if($task['description'])$taskEvent.='<small class="role-staff-task-details">'.e($task['description']).'</small>';
+   if($task['staff_note'])$taskEvent.='<small class="role-staff-task-details">'.e(tr('Staff note')).': '.e($task['staff_note']).'</small>';
    $transitions=staffTaskTransitions((string)$task['status']);
    if($transitions){
     ob_start();startForm('staff_task_status',['id'=>$task['id']]);choices('status','Update status',array_combine($transitions,array_map(fn($status)=>ucfirst(str_replace('_',' ',$status)),$transitions)));area('notes','Update note (optional)',$task['staff_note']??'');endForm('Save update');$actions=(string)ob_get_clean();
    }
-   $rows[]=[$details,$event,$due,b(ucfirst(str_replace('_',' ',(string)$task['status']))),$actions];
+   $rows[]=[$taskEvent,$due,roleStaffTaskStatusBadge((string)$task['status']),$actions];
   }
  }
  if($admin)echo '<section class="es-account-table es-staff-operations">';else panel('My Assigned Tasks');
- if($admin&&!$rows)echo '<div class="es-staff-empty"><h2>'.e(tr('No records yet.')).'</h2></div>';else tbl($admin?['Task','Event / Session','Assigned staff','Due','Status','Actions']:['Task','Event / Session','Due','Status','Update'], $rows);
+ if($admin&&!$rows)echo '<div class="es-staff-empty"><h2>'.e(tr('No records yet.')).'</h2></div>';elseif($admin)tbl(['Task','Event / Session','Assigned staff','Due','Status','Actions'],$rows);else roleStaffCompactTable(['Task / Event','Due Date','Status','Update'],$rows,'tasks');
  if($admin)echo '</section>';else endPanel();
  }
 

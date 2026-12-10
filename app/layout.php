@@ -118,7 +118,7 @@ function layoutTop(string $title,?array $resolvedUser=null,bool $userResolved=fa
  $u=$userResolved?$resolvedUser:user();$page=(string)($_GET['page']??'home');$locale=localeCode();$customerShell=customerWorkspaceActive($u,$page);$adminShell=adminWorkspaceActive($u,$page);$operationsShell=roleOperationsWorkspace($u,$page);$workspaceRole=$adminShell?'admin':($customerShell?'customer':roleWorkspaceName($u));
  $mfaChallenge=!$u&&$page==='mfa'&&!empty($_SESSION['pending_uid']);
  $glassPortal=$customerShell;
- if($operationsShell==='organiser'&&$page==='events'&&!in_array($title,['Unable to complete request','Application error'],true))$title=isset($_GET['id'])?'Event details':match(roleOrganiserEventView()){'events'=>'My events','create'=>'Create event request',default=>'Event Requests'};
+ if($operationsShell==='organiser'&&$page==='events'&&!in_array($title,['Unable to complete request','Application error'],true))$title=isset($_GET['id'])?(isset($_GET['performance'])?'Event performance':'Event details'):match(roleOrganiserEventView()){'events'=>'My events','create'=>'Create event request',default=>'Event Requests'};
  if($page==='dashboard'&&!in_array($title,['Unable to complete request','Application error'],true)){if($operationsShell)$title=$operationsShell==='organiser'?'Organiser workspace':'Staff workspace';elseif($customerShell)$title='My EventSphere';}
  // Navigation follows the signed-in role, not whether this page uses a sidebar.
  $adminNavigation=$u && in_array('admin',$u['roles'],true) && !$customerShell;

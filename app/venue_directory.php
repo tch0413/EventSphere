@@ -81,8 +81,11 @@ function venueDirectoryView():void {
   if($page<$pages)echo '<a class="btn btn-outline-secondary" href="'.e(venueUrl('venue',$query+['venue_page'=>$page+1])).'">'.e(venueText('Next')).'</a>';echo '</nav>';
  }catch(DomainException){http_response_code(422);venueNotice('Check the venue filters and try again.');}
  catch(Throwable){http_response_code(503);venueNotice('Venue information could not be loaded. Try again or contact the administrator.');}
+ if(isAdmin()){
  echo '<details class="ven-help"><summary>'.e(venueText('Capacity and record status information')).'</summary><p>'.e(venueText(venueCapacityNote())).'</p><p>'.e(venueText(venueStatusNote())).'</p></details>';
- echo '<nav class="ven-actions" aria-label="'.e(venueText('Related actions')).'"><a href="'.e(venueUrl('floor')).'">'.e(venueText('Browse floor directory')).'</a><a href="'.e(venueUrl('venue',['task'=>'layouts'])).'">'.e(venueText('Venue layouts')).'</a><a href="'.e(venueUrl('venue',['task'=>'blocks'])).'">'.e(venueText('Recorded unavailable periods')).'</a></nav></section><script src="assets/venue-directory-scroll.js?v='.e((string)filemtime(dirname(__DIR__).'/assets/venue-directory-scroll.js')).'" defer></script>';
+ echo '<nav class="ven-actions" aria-label="'.e(venueText('Related actions')).'"><a href="'.e(venueUrl('floor')).'">'.e(venueText('Browse floor directory')).'</a><a href="'.e(venueUrl('venue',['task'=>'layouts'])).'">'.e(venueText('Venue layouts')).'</a><a href="'.e(venueUrl('venue',['task'=>'blocks'])).'">'.e(venueText('Recorded unavailable periods')).'</a></nav>';
+ }
+ echo '</section><script src="assets/venue-directory-scroll.js?v='.e((string)filemtime(dirname(__DIR__).'/assets/venue-directory-scroll.js')).'" defer></script>';
 }
 function venueDetailView():void {
  requireRole('admin','organiser');echo '<section class="ven-detail ven-redesign">';

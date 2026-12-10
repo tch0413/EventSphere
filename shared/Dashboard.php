@@ -62,13 +62,7 @@ function dashboardView(): void {
  if(in_array('customer',$u['roles'],true)){customerPortalView('dashboard');return;}
 }
 function reportView(): void {
- $u=requireRole('admin','organiser');if(isAdmin()){esReportCentreView();return;}$scope=(int)($_GET['event_id']??0);
- if(!isAdmin()&&$scope)must(eventAllowed($scope),'Outside assigned event scope.');
- $events=isAdmin()?all('SELECT id,title FROM events'):all('SELECT e.id,e.title FROM events e JOIN event_organisers eo ON eo.event_id=e.id WHERE eo.user_id=?',[$u['id']]);
- panel('Event reporting and export');echo '<form method="get"><input type="hidden" name="page" value="report"><label class="form-label">'.e(tr('Event')).'</label><select class="form-select mb-3" name="event_id"><option value="0">'.e(tr(isAdmin()?'All authorised events':'Select assigned event')).'</option>';
- foreach($events as $e)echo '<option value="'.e($e['id']).'" '.($scope===$e['id']?'selected':'').'>'.e($e['title']).'</option>';
- echo '</select><label class="form-label" for="report-format">'.e(tr('File format')).'</label><select class="form-select mb-3" id="report-format" name="report_format"><option value="xlsx">Excel workbook (.xlsx)</option><option value="pdf">PDF / print</option><option value="csv">CSV</option></select><input type="hidden" name="report_scope" value="filtered"><button class="btn btn-outline-primary" type="submit">'.e(tr('Export report')).'</button></form>';endPanel();
- $where=isAdmin()?($scope?'WHERE e.id='.(int)$scope:''):'WHERE e.id IN(SELECT event_id FROM event_organisers WHERE user_id='.(int)$u['id'].')'.($scope?' AND e.id='.(int)$scope:'');
- $rows=all('SELECT e.id,e.title,e.status,COUNT(DISTINCT o.id) booking_orders,COUNT(DISTINCT t.id) tickets_issued FROM events e LEFT JOIN event_sessions s ON s.event_id=e.id LEFT JOIN booking_orders o ON o.session_id=s.id LEFT JOIN booking_items bi ON bi.order_id=o.id LEFT JOIN tickets t ON t.booking_item_id=bi.id '.$where.' GROUP BY e.id ORDER BY e.title');
- tbl(['Event','Status','Bookings','Tickets issued'],array_map(fn($r)=>[e($r['title']),b($r['status']),e($r['booking_orders']),e($r['tickets_issued'])],$rows));
+ require_once dirname(__DIR__).'/app/organiser_events.php';
+ $u=requireRole('admin','organiser');if(isAdmin()){esReportCentreView();return;}
+ panel('Event performance');echo '<p>'.e(oeText('Select a completed event to view performance.')).'</p><a class="btn btn-primary" href="'.e(url('events',['organiser_view'=>'events'])).'">'.e(roleWorkspaceText('My events')).'</a>';endPanel();
 }

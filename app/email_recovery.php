@@ -34,11 +34,14 @@ function esAuthShellOpen(string $title,string $subtitle): void {
 function esAuthShellClose(): void {echo '<a class="login-back es-otp-back" href="'.e(url('login')).'">← '.e(tr('Back to sign in')).'</a></div></section></div>';}
 function esOtpButton(string $label): void {echo '<button class="btn btn-primary es-otp-primary" type="submit">'.e(tr($label)).'</button></form>';}
 function esOtpCodeField(): void {
- echo '<label for="es-otp-code" class="form-label">'.e(tr('Verification code')).'</label><input class="form-control es-otp-code" id="es-otp-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" minlength="6" maxlength="6" required aria-describedby="es-otp-time">';
+ echo '<label for="es-otp-code" class="form-label">'.e(tr('Verification code')).' <span class="uam-required">'.e(tr('Required')).'</span></label><input class="form-control es-otp-code" id="es-otp-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" minlength="6" maxlength="6" required data-byte-max="6" aria-describedby="es-otp-time es-otp-code-help">';
+ uamLiveChecklist('es-otp-code',['otp-format'=>'Enter exactly 6 digits'],6);
 }
 function esOtpPasswordField(string $name,string $label): void {
  $id='es-otp-'.$name;
- echo '<div class="mb-3"><label class="form-label" for="'.e($id).'">'.e(tr($label)).'</label><div class="es-otp-password-row"><input class="form-control" id="'.e($id).'" name="'.e($name).'" type="password" required autocomplete="new-password" maxlength="200"><button type="button" class="btn btn-outline-secondary" data-es-otp-toggle="'.e($id).'" aria-controls="'.e($id).'" aria-pressed="false" data-show="'.e(tr('Show password')).'" data-hide="'.e(tr('Hide password')).'">'.e(tr('Show password')).'</button></div></div>';
+ echo '<div class="mb-3"><label class="form-label" for="'.e($id).'">'.e(tr($label)).' <span class="uam-required">'.e(tr('Required')).'</span></label><div class="es-otp-password-row"><input class="form-control" id="'.e($id).'" name="'.e($name).'" type="password" required autocomplete="new-password" maxlength="200" data-byte-max="'.uamPasswordMaxBytes().'" aria-describedby="'.e($id).'-help"><button type="button" class="btn btn-outline-secondary" data-es-otp-toggle="'.e($id).'" aria-controls="'.e($id).'" aria-pressed="false" data-show="'.e(tr('Show password')).'" data-hide="'.e(tr('Hide password')).'">'.e(tr('Show password')).'</button></div>';
+ uamLiveChecklist($id,$name==='confirm'?['password-match'=>'Must match the new password']:['password-length'=>'At least 12 characters','password-uppercase'=>'At least 1 uppercase letter (A–Z)','password-number'=>'At least 1 number (0–9)','password-special'=>'At least 1 special character (e.g. ! @ # $)','password-max'=>'Maximum {max} characters (fewer for some languages)'],uamPasswordMaxBytes());
+ echo '</div>';
 }
 function esOtpTiming(string $purpose): void {
  $s=esOtpState($purpose);if(!$s)return;
@@ -56,7 +59,7 @@ function esRecoveryView(): void {
  if($stage<4){echo '<ol class="es-otp-steps">';foreach(['Email address','Verification','New password'] as $i=>$label)echo '<li'.($i+1===$stage?' aria-current="step"':'').'><span>'.($i+1<$stage?'✓':$i+1).'</span>'.e(tr($label)).'</li>';echo '</ol>';}
  if($stage===1){startForm('es_recovery_send');field('email','Registered email address','email','','required autocomplete="email" maxlength="255"');esOtpButton('Send verification code');echo '<p class="es-otp-note">'.e(tr('Staff members: contact your administrator for password reset.')).'</p>';}
  elseif($stage===2){startForm('es_recovery_verify');esOtpCodeField();esOtpTiming('recovery');esOtpButton('Verify code');esOtpResend('es_recovery_resend','recovery');startForm('es_recovery_restart');echo '<button class="btn btn-link">'.e(tr('Change email address')).'</button></form>';}
- elseif($stage===3){startForm('es_recovery_update');esOtpPasswordField('password','New password');esOtpPasswordField('confirm','Confirm new password');echo '<p class="es-otp-note">'.e(tr('At least 12 characters, including an uppercase letter, a number and a special character.')).'</p>';esOtpButton('Update password');}
+ elseif($stage===3){startForm('es_recovery_update');esOtpPasswordField('password','New password');esOtpPasswordField('confirm','Confirm new password');esOtpButton('Update password');}
  else{echo '<div class="es-otp-success" aria-hidden="true">✓</div>';unset($_SESSION['es_recovery_done']);}
  esAuthShellClose();echo '<script defer src="assets/email-otp.js"></script>';
 }

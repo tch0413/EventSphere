@@ -17,6 +17,13 @@ function roleWorkspaceText(string $label): string {
  'Organiser'=>['Penganjur','主办方','主辦方'], 'Staff'=>['Kakitangan','员工','員工'],
  'Directory'=>['Direktori','目录','目錄'],
  'Operations'=>['Operasi','运营管理','營運管理'],
+ 'Main menu'=>['Menu utama','主菜单','主選單'],
+ 'My experience'=>['Pengalaman saya','我的体验','我的體驗'],
+ 'Account & help'=>['Akaun & bantuan','账户与帮助','帳戶與協助'],
+ 'Management'=>['Pengurusan','管理','管理'],
+ 'Services'=>['Perkhidmatan','服务','服務'],
+ 'Support'=>['Sokongan','支持','支援'],
+ 'Customer workspace'=>['Ruang kerja pelanggan','客户工作台','客戶工作台'],
  'Venue Directory'=>['Direktori tempat','场地目录','場地目錄'],
  'Floor Directory'=>['Direktori tingkat','楼层目录','樓層目錄'],
  'More tools'=>['Alat tambahan','更多工具','更多工具'],
@@ -62,7 +69,7 @@ function roleOperationsLinks(array $u,string $role): array {
   if(in_array('checkin',staffPermissions($u),true))$links[]=['checkin','Admission control','ticket',[]];
   if(function_exists('eventCategoryAccess')&&eventCategoryAccess($u))$links[]=['event_category','Event categories','grid',[]];
  }
- $links[]=['support','Support','message',[]];if($role!=='organiser'){$links[]=['home','Explore events','calendar',[]];$links[]=['floor','Floor directory','map-pin',[]];}
+ $links[]=['support','Support','message',[]];if($role!=='organiser'){$links[]=['home','Explore events','calendar',[]];$links[]=['floor','Floor Directory','layers',[]];}
  return $links;
 }
 function roleOperationsSidebar(string $page,array $u,string $role): void {
@@ -82,7 +89,14 @@ function roleOperationsSidebar(string $page,array $u,string $role): void {
    echo '</div>';
   }
   foreach($entries as $entry)if($entry[0]==='support')$link($entry);
- }else foreach($entries as $entry)$link($entry);
+ }else{
+  foreach($entries as $entry)if($entry[0]==='dashboard')$link($entry);
+  foreach(['Operations'=>['staff_tasks','schedule','checkin','event_category'],'Directory'=>['home','floor'],'Support'=>['support']] as $heading=>$routes){
+   echo '<div class="role-sidebar-section" role="group" aria-label="'.e(roleWorkspaceText($heading)).'"><div class="role-sidebar-heading">'.e(roleWorkspaceText($heading)).'</div>';
+   foreach($entries as $entry)if(in_array($entry[0],$routes,true))$link($entry);
+   echo '</div>';
+  }
+ }
  echo '</aside>';
 }
 function roleDashboardHero(array $u,string $role,string $desc,array $actions): void {

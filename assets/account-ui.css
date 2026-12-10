@@ -1,0 +1,82 @@
+/* Account presentation and shared tooltips; no layout changes to authentication pages. */
+.es-account-tabs.nav-pills .nav-link {color:#173047;border-radius:9px;padding:.72rem 1rem;font-weight:600}
+.es-account-tabs.nav-pills .nav-link.active {background:#15334b;color:#fff}
+.es-account-tabs.nav-pills .nav-link:not(.active):hover {background:#eaf0f5;color:#15334b}
+.es-account-tabs .nav-link:focus-visible {outline:2px solid #b58c42;outline-offset:2px}
+.uam-input-guide {margin-top:.45rem}
+.uam-input-guide ul {gap:.15rem;margin-top:0}
+.uam-input-guide li.is-unmet,.uam-input-guide li.is-unmet .uam-rule-icon {color:#a42332}
+[data-uam-form]:not([data-uam-form="login"]) .uam-field-error:empty {min-height:0}
+.site-header .es-notice-link {flex:none;display:inline-flex;align-items:center;justify-content:center}
+.es-action-tooltip {position:fixed;z-index:2000;pointer-events:none;max-width:min(260px,calc(100vw - 16px));padding:.42rem .65rem;border-radius:7px;background:#10283e;color:#fff;font:500 .78rem/1.35 system-ui,sans-serif;text-align:center;overflow-wrap:anywhere;box-shadow:0 3px 12px #10283e33}
+.es-action-tooltip[hidden] {display:none!important}
+
+/* Unified workspace sidebar: role-specific routes and disclosure controls stay intact.
+   Loaded after existing role styles to replace role-specific colours only in navigation. */
+body.es-experience .customer-workspace > :is(#adminSidebar,#customerSidebar,#operationsSidebar){
+  --es-side-ink:#173047;--es-side-navy:#102e47;--es-side-gold:#896526;
+  background:#fff;color:var(--es-side-ink);border:1px solid #e1e6eb;border-radius:18px;
+  padding:12px 10px 18px;box-shadow:0 8px 24px #17283d09;backdrop-filter:none;
+  scrollbar-width:thin;scrollbar-color:#aeb9c3 transparent;
+}
+:is(#adminSidebar,#customerSidebar,#operationsSidebar) .customer-side-logo{
+  gap:10px;padding:10px 8px 15px;margin:0 0 8px;border-color:#edf0f3;color:var(--es-side-ink);
+  font-size:.84rem;letter-spacing:0;line-height:1.35;
+}
+:is(#adminSidebar,#customerSidebar,#operationsSidebar) .customer-side-logo small{
+  color:var(--es-side-gold);font-size:.65rem;letter-spacing:.05em;text-transform:none;line-height:1.45;
+}
+:is(#adminSidebar,#customerSidebar,#operationsSidebar) .customer-side-emblem{
+  width:40px;height:40px;background:#f8f4e9;color:var(--es-side-gold);border-radius:9px;padding:4px;
+}
+:is(#adminSidebar,#customerSidebar,#operationsSidebar) .customer-side-emblem img{display:block;width:100%;height:100%;object-fit:contain}
+:is(#adminSidebar,#customerSidebar,#operationsSidebar) :is(.role-sidebar-section,.customer-nav-group){margin:8px 0 5px;padding:0}
+:is(#adminSidebar,#customerSidebar,#operationsSidebar) :is(.role-sidebar-heading,.customer-group-title){
+  display:flex;align-items:center;gap:8px;color:var(--es-side-gold);font-weight:800;
+  font-size:.76rem;letter-spacing:.02em;text-transform:none;margin:10px 5px 6px;padding:0;line-height:1.4;
+}
+:is(#adminSidebar,#customerSidebar,#operationsSidebar) :is(.role-sidebar-heading,.customer-group-title)::before,
+:is(#adminSidebar,#customerSidebar,#operationsSidebar) :is(.role-sidebar-heading,.customer-group-title)::after{
+  content:'';height:1px;background:#e3d9c7;flex:1;
+}
+:is(#adminSidebar,#customerSidebar,#operationsSidebar) :is(.role-sidebar-heading,.customer-group-title)::before{flex:0 0 15px;background:#c79a3b}
+#adminSidebar .admin-sidebar-heading[hidden]{display:none!important}
+:is(#adminSidebar,#customerSidebar,#operationsSidebar) .customer-side-link{
+  display:flex;align-items:center;gap:10px;min-height:42px;margin:2px 0;padding:9px 11px;
+  border:0;border-radius:9px;color:var(--es-side-ink);background:transparent;box-shadow:none;
+  font-size:.82rem;font-weight:650;line-height:1.4;text-decoration:none;white-space:normal;overflow-wrap:anywhere;
+}
+:is(#adminSidebar,#customerSidebar,#operationsSidebar) .customer-side-link :is(.es-icon,.customer-nav-symbol){width:19px;height:19px;flex:none;color:#526475}
+:is(#adminSidebar,#customerSidebar,#operationsSidebar) .customer-side-link:hover{background:#eef3f6;color:var(--es-side-ink)}
+:is(#adminSidebar,#customerSidebar,#operationsSidebar) .customer-side-link.active{background:var(--es-side-navy);color:#fff;font-weight:750;box-shadow:none}
+:is(#adminSidebar,#customerSidebar,#operationsSidebar) .customer-side-link.active :is(.es-icon,.customer-nav-symbol){color:#e5c77e}
+#customerSidebar .customer-active-marker{display:none}
+#adminSidebar .admin-nav-group{background:transparent;border:0;margin:2px 0;padding:0;box-shadow:none}
+#adminSidebar .admin-nav-group>summary{color:var(--es-side-ink);background:transparent;border-radius:9px;min-height:42px;padding:9px 11px;font-size:.82rem;font-weight:650;line-height:1.4}
+#adminSidebar .admin-nav-group>summary .es-icon,#adminSidebar .admin-nav-group>summary::after{color:#526475}
+#adminSidebar .admin-nav-group>summary:hover,#adminSidebar .admin-nav-group[open]>summary{background:#eef3f6;color:var(--es-side-ink)}
+#adminSidebar .admin-nav-links,#adminSidebar .admin-nav-events .admin-nav-links{margin:2px 0 4px 17px;padding:0 0 0 8px;border-left:1px solid #e0e6eb}
+#adminSidebar .admin-nav-links .customer-side-link{font-size:.79rem;min-height:38px;padding:8px 10px}
+#adminSidebar .admin-overview-link{top:0;right:42px;min-height:42px;color:var(--es-side-ink);font-size:.82rem;font-weight:650;padding:9px 11px}
+#adminSidebar .admin-overview-link:hover{background:#eef3f6;color:var(--es-side-ink)}
+#adminSidebar .admin-overview-group>summary{padding:0;min-height:42px;justify-content:flex-end}
+#adminSidebar .admin-overview-chevron{width:42px;height:42px}
+#adminSidebar .admin-overview-active>.admin-overview-group>summary{background:var(--es-side-navy);color:#fff}
+#adminSidebar .admin-overview-active>.admin-overview-link,#adminSidebar .admin-overview-active>.admin-overview-link:hover{background:transparent;color:#fff}
+#adminSidebar .admin-overview-active>.admin-overview-link .es-icon{color:#e5c77e}
+#adminSidebar .es-nav-search{margin:0 4px 8px}
+#adminSidebar .es-nav-search input{min-height:34px;padding:6px 9px;background:#f8fafb;color:var(--es-side-ink);border-color:#e1e6eb;font-size:.76rem!important}
+#adminSidebar .es-nav-search input::placeholder,#adminSidebar .es-nav-empty{color:#617183}
+:is(#adminSidebar,#customerSidebar,#operationsSidebar) :is(a,summary):focus-visible{outline:2px solid #a6813c;outline-offset:1px}
+:is(#adminSidebar,#customerSidebar,#operationsSidebar) :is(a,details)[hidden]{display:none!important}
+@media(min-width:992px){
+  body.es-experience .customer-workspace > :is(#adminSidebar,#customerSidebar,#operationsSidebar){
+    position:sticky;top:18px;max-height:calc(100vh - 36px);max-height:calc(100dvh - 36px);
+    overflow-y:auto;overscroll-behavior:contain;scroll-padding-block:12px;align-self:start;
+  }
+}
+@media(max-width:991px){
+  body.es-experience .customer-workspace > :is(#adminSidebar,#customerSidebar,#operationsSidebar){max-height:none;overflow:visible}
+  :is(#adminSidebar,#customerSidebar,#operationsSidebar) .customer-side-logo{display:flex}
+}
+@media(prefers-reduced-motion:reduce){:is(#adminSidebar,#customerSidebar,#operationsSidebar) .customer-side-link{transition:none}}

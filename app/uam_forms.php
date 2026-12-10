@@ -209,6 +209,22 @@ function uamRegionSuggestions(): array {
  ];
 }
 function uamAnalyticsAgeNote(string $id): void {echo '<p class="small text-muted" id="'.e($id).'-age-note">'.e(tr('If you select Under 18, optional analytics is unavailable. You can still use your account.')).'</p>';}
+function uamChecklistLabels(string $field): array {
+ return match($field){
+  'full_name','name'=>['required-length'=>'Enter 1–{max} characters (fewer for some languages)','plain'=>'No HTML tags or control characters'],
+  'phone'=>['phone-length'=>'Enter 7–20 characters','phone-digit'=>'Include at least 1 digit (0–9)','phone-format'=>'Only digits, spaces, +, ( ) and - are allowed'],
+  'email','new_email'=>['email-format'=>'Use email format: name@example.com','length'=>'Maximum {max} characters (fewer for some languages)'],
+  'confirm','confirm_new_password'=>['password-match'=>'Must match the new password'],
+  'otp'=>['otp-format'=>'Enter exactly 6 digits'],
+  'region'=>['region-format'=>'Leave blank or enter 2–64 letters, numbers, spaces, . , _ or -','length'=>'Maximum {max} characters (fewer for some languages)'],
+  default=>[]};
+}
+/** Shared presentation-only live checklist; no changes to server validation. */
+function uamLiveChecklist(string $id,array $rules,int $max): void {
+ echo '<div class="uam-password-guide uam-input-guide" id="'.e($id).'-help" data-uam-input-guide data-input-id="'.e($id).'"><ul>';
+ foreach($rules as $rule=>$label)echo '<li data-input-rule="'.e($rule).'"><span class="uam-rule-icon" aria-hidden="true">○</span><span>'.e(str_replace('{max}',(string)$max,tr($label))).'</span><span class="uam-rule-state visually-hidden"></span></li>';
+ echo '</ul></div>';
+}
 function uamInput(string $field,string $type='text',int $max=255,string $help='',bool $required=true): void {
  $action=$GLOBALS['uam_current_form'];$id='uam-'.$action.'-'.$field;$error=uamFieldError($action,$field);$compact=$action==='login';
  $newPassword=($field==='password'&&in_array($action,['register','reset'],true))||($field==='new_password'&&in_array($action,['password_change','password_otp_verify'],true));
@@ -229,10 +245,10 @@ function uamInput(string $field,string $type='text',int $max=255,string $help=''
   echo '<div class="uam-password-guide" id="'.e($id).'-help" data-uam-password-guide><strong>'.e(tr('Password requirements')).'</strong><ul>';
   foreach(['length'=>'At least 12 characters','special'=>'At least 1 special character (e.g. ! @ # $)','number'=>'At least 1 number (0–9)','uppercase'=>'At least 1 uppercase letter (A–Z)'] as $rule=>$label){echo '<li data-password-rule="'.e($rule).'"><span class="uam-rule-icon" aria-hidden="true">○</span><span>'.e(tr($label)).'</span><span class="uam-rule-state visually-hidden">'.e(tr('Not met')).'</span></li>';}
   echo '</ul><span class="visually-hidden" data-uam-password-status aria-live="polite"></span></div>';
+ }elseif(!$compact&&($rules=uamChecklistLabels($field))){
+  uamLiveChecklist($id,$rules,$max);if($field==='name')echo '<small class="form-text">'.e(tr($help)).'</small>';
  }else{
-  echo '<small class="form-text" id="'.e($id).'-help">'.e(tr($help));
-  if(!$compact&&$field!=='region'&&!in_array($type,['password'],true))echo ' '.e(tr('Maximum UTF-8 length (bytes)')).': '.$max.'. '.e(tr('Non-ASCII characters may use more than one byte.'));
-  echo '</small>';
+  echo '<small class="form-text" id="'.e($id).'-help">'.e(tr($help)).'</small>';
  }
  echo '<div class="uam-field-error" id="'.e($id).'-error">'.($error?e(tr($error)):'').'</div></div>';
 
@@ -318,7 +334,7 @@ function uamUnexpected(string $page,?Throwable $error=null): void {
  $reference=strtoupper(bin2hex(random_bytes(6)));
  echo '<!doctype html><html lang="'.e(localeCode()).'"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'.e(APP_NAME).' · '.e(tr('Account assistance')).'</title><link rel="stylesheet" href="assets/bootstrap.min.css"><link rel="stylesheet" href="assets/style.css"><link rel="stylesheet" href="assets/uam-auth.css"><link rel="stylesheet" href="assets/role-workspace.css"></head><body><main class="container py-4"><h1>'.e(APP_NAME).'</h1><div class="alert alert-danger" role="alert">'.e(tr('We could not confirm completion. Check your account before repeating this action.')).'<br>'.e(tr('Diagnostic reference')).': '.e($reference).'</div>';
  if(in_array($page,['register','login','forgot','reset'],true))uamPublicForm($page);
- else echo '<a class="btn btn-primary" href="'.e(url('login')).'">'.e(tr('Sign in')).'</a> <a href="'.e(url('account',['tab'=>'security'])).'">'.e(tr('My profile & security')).'</a>';
+ else echo '<a class="btn btn-primary" href="'.e(url('login')).'">'.e(tr('Sign in')).'</a> <a href="'.e(url('account',['tab'=>'security'])).'">'.e(tr('My Account')).'</a>';
  echo '</main>';uamClientAssets();echo '</body></html>';
 }
 function uamClientAssets(): void {

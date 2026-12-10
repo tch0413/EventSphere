@@ -49,6 +49,7 @@ try {
   if(($_SERVER['REQUEST_METHOD']??'GET')==='GET'&&!in_array($page,['home','login','register','forgot','reset','verify','floor','event_details'],true))go('login');
  }
  authAssertRequestAllowed(user(),(string)($_SERVER['REQUEST_METHOD']??'GET'),$page,(string)($_POST['action']??''));
+ workspaceRoute(user(),$page,(string)($_SERVER['REQUEST_METHOD']??'GET'),$_POST['action']??'');
  if($_SERVER['REQUEST_METHOD']==='GET' && in_array($page,['home','event_details'],true))unset($_SESSION['booking_return']);
  // Preserve old portal bookmarks, but use one shared form for every role.
  if(in_array($page,['login_customer','login_organiser','login_staff','login_admin'],true) && $_SERVER['REQUEST_METHOD']==='GET')go('login');

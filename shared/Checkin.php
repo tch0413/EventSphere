@@ -12,6 +12,7 @@ function checkinText(string $label): string {
   'Scan QR'=>['Imbas QR','扫描 QR','掃描 QR'],
   'Upload QR'=>['Muat naik QR','上传 QR','上傳 QR'],
   'Manual'=>['Manual','手动','手動'],
+  'Manual admission code (TK-...)'=>['Kod kemasukan manual (TK-...)','手动入场代码 (TK-...)','手動入場代碼 (TK-...)'],
   'Upload a QR image'=>['Muat naik imej QR','上传二维码图片','上傳 QR 碼圖片'],
   'External scanner / signed QR'=>['Pengimbas luaran / QR bertandatangan','外接扫描器／签名二维码','外接掃描器／簽章 QR 碼'],
   'Manual check-in'=>['Daftar masuk manual','手动验票','手動驗票'],
@@ -115,7 +116,7 @@ function checkinTicketDetails(int $ticketId): ?array {
 function checkinHandle(): void {
  if(!posted('checkin_scan')&&!posted('checkin_manual'))return;
  $u=requireRole('staff','admin');
- $ticketId=0;$eventId=0;$payload='';
+ $ticketId=0;$eventId=0;$payload='';$code='';
  try {
   $selectedEvent=checkinPositiveQuery($_POST['event_id']??null);must($selectedEvent!==null,'Select an active event for admission.');$eventId=$selectedEvent;
   $events=array_map(static fn($event)=>(int)$event['id'],checkinEventOptions($u));
@@ -127,11 +128,12 @@ function checkinHandle(): void {
   }else{
    $payload=req('qr_payload',200);$ticketId=decodeTicketPayload($payload)??0;must($ticketId>0,'QR token is invalid or has been superseded by a formal transfer.');
   }
-  tx(function()use($u,$ticketId,$eventId,$isManual,$payload){
+  tx(function()use($u,$ticketId,$eventId,$isManual,$payload,$code){
    $t=one('SELECT t.*,o.session_id,s.event_id,s.start_at,s.end_at,s.status session_status,e.status event_status,c.eligibility FROM tickets t JOIN booking_items bi ON bi.id=t.booking_item_id JOIN ticket_categories c ON c.id=bi.category_id JOIN booking_orders o ON o.id=bi.order_id JOIN event_sessions s ON s.id=o.session_id JOIN events e ON e.id=s.event_id WHERE t.id=? FOR UPDATE',[$ticketId]);
    must((bool)$t,'Ticket not recognised.');
    must(checkinCanAccessTicket($u,$t),'Staff check-in permission or shift is not active.');
    if(!$isManual)must(decodeTicketPayload($payload)===$ticketId,'QR token is invalid or has been superseded by a formal transfer.');
+   else must(hash_equals(strtoupper((string)$t['ticket_code']),strtoupper($code)),'Manual admission code has been superseded by a formal transfer.');
    must((int)$t['event_id']===$eventId,'Ticket belongs to a different event.');
    if($t['status']==='void')must(false,'Ticket cancelled or void.');
    must($t['status']==='valid','Ticket invalid, refunded, disputed or awaiting refund review.');
@@ -311,7 +313,7 @@ function checkinView(): void {
  echo '<label class="form-label" for="admission-image">'.e(checkinText('Choose QR image')).'</label><input class="form-control mb-3" id="admission-image" type="file" accept="image/*" aria-describedby="admission-image-help"><p class="form-text" id="admission-image-help">'.e(checkinText('Scan, upload, or enter the signed QR payload. Admission is recorded only after server validation.')).'</p><label class="form-check mb-3"><input class="form-check-input" type="checkbox" name="eligibility_confirmed" value="1"><span class="form-check-label">'.e(checkinText('Confirm restricted-category eligibility')).'</span></label><button class="btn btn-primary" type="submit">'.e(checkinText('Validate and admit')).'</button></form></section>';
  echo '<section class="admission-scanner-panel" id="admission-panel-manual" role="tabpanel" aria-labelledby="admission-tab-manual"><form id="admission-manual-form" method="post">'.csrfInput().'<input type="hidden" name="action" value="checkin_manual">';
  checkinEventSelect($events,$selectedEvent,'admission-event-manual');
- echo '<div class="mb-3"><label class="form-label" for="manual-ticket-code">'.e(checkinText('Ticket reference (TK-...)')).'</label><input class="form-control" id="manual-ticket-code" name="ticket_code" type="text" maxlength="50" required></div>';
+ echo '<div class="mb-3"><label class="form-label" for="manual-ticket-code">'.e(checkinText('Manual admission code (TK-...)')).'</label><input class="form-control" id="manual-ticket-code" name="ticket_code" type="text" maxlength="50" required></div>';
  echo '<div class="mb-3"><label class="form-label" for="manual-ticket-reason">'.e(checkinText('Reason for manual admission')).'</label><textarea class="form-control" id="manual-ticket-reason" name="reason" rows="3" maxlength="250" minlength="10" required></textarea></div>';
  echo '<label class="form-check mb-3"><input class="form-check-input" type="checkbox" name="eligibility_confirmed" value="1"><span class="form-check-label">'.e(checkinText('Verified any restricted category eligibility')).'</span></label>';
  echo '<button class="btn btn-primary" type="submit">'.e(checkinText('Record manual admission')).'</button></form></section></div></div></article></section>';

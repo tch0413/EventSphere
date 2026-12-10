@@ -47,3 +47,5 @@
  .t4y-payment [hidden]{display:none!important}
 .t4y-pay-stage{border:1px solid #d9c89f;border-radius:12px;padding:clamp(1rem,3vw,1.5rem);background:#fbf9f3}.t4y-pay-stage .t4y-pay-details{padding:0 0 1rem}.t4y-pay-stage p{font-size:.85rem;margin:.6rem 0}.t4y-pay-stage .form-control,.t4y-pay-stage .form-select{min-height:44px}.t4y-pay-stage label{display:block;margin:.8rem 0 .35rem;font-size:.88rem;font-weight:650;color:#24354a}.t4y-pay-stage h4{color:#142e43}.t4y-pay-qr{display:grid;justify-items:center;gap:.45rem;padding:1rem;border:1px solid #e4dcc7;border-radius:10px;background:#fff}.t4y-pay-qr strong{color:#142e43;font-size:1.05rem}.t4y-pay-back{width:100%;margin-top:.65rem;min-height:44px}
 .t4y-pay-stage [data-t4y-profile-network][hidden]{display:none!important}.t4y-pay-stage .t4y-demo-qr{margin:0 auto}
+
+.t4y-pay-qr .t4y-demo-qr{width:min(232px,100%);height:auto;aspect-ratio:1;background:#fff;image-rendering:pixelated}.t4y-pay-qr [data-t4y-qr-countdown]{font-variant-numeric:tabular-nums;color:#142e43}.t4y-pay-qr [data-t4y-qr-status]:empty{display:none}.t4y-pay-qr [data-t4y-qr-refresh]{min-height:44px}

@@ -10,64 +10,66 @@ function bookingPaymentOptions(): array {
   'duitnow_qr'=>['label'=>'DuitNow QR','hint'=>'Simulate a QR payment','icon'=>'qr','providers'=>[]],
  ];
 }
-function bookingPaymentSelection(array $input,int $total): array {
- $method=$input['method']??null;$outcome=$input['outcome']??null;
- must(is_string($method)&&is_string($outcome)&&in_array($outcome,['success','failed'],true),'Select a valid demo payment outcome.');
- if($total===0){must($method==='free'&&$outcome==='success','Use free checkout for a zero-total order.');return ['free',null,'success'];}
- $options=bookingPaymentOptions();must($total>0&&isset($options[$method]),'Choose a valid payment method.');
- $providers=$options[$method]['providers'];$provider=null;
- if($providers){$values=$input['provider']??[];must(is_array($values),'Invalid provider selection.');$provider=$values[$method]??null;must(is_string($provider)&&isset($providers[$provider]),'Choose a provider for your selected payment method.');}
- return [$method,$provider,$outcome];
+/** Test identities are synthetic fixtures, never real payment credentials. */
+function bookingRejectRealPaymentCredentials(array $input): void {
+ foreach($input as $key=>$value){
+  $field=strtolower(str_replace(['_','-'],'',(string)$key));
+  must(!in_array($field,['username','password','bankingusername','bankingpassword','cardnumber','cvv','cvc','phone','phonenumber','mobile','mobilenumber','pin','otp'],true),'Real payment credentials are not accepted.');
+  if(is_array($value))bookingRejectRealPaymentCredentials($value);
+ }
 }
-function bookingPaymentProfiles(string $method,?string $provider): array {
- return match($method){
-  'fpx'=>[
-   'fpx_amina'=>'Amina Rahman · fictional bank account •••• 1024',
-   'fpx_daniel'=>'Daniel Lim · fictional bank account •••• 2048',
-  ],
+function bookingDemoIdentityResult(array $input,string $method,?string $provider): string {
+ $identity=$input['demo_identity']??null;
+ must(is_array($identity)&&count($identity)===1&&isset($identity[$method])&&is_array($identity[$method]),'Enter a valid demo identity.');
+ $entry=$identity[$method];$id=$entry['id']??null;$name=$entry['name']??'';
+ must(count($entry)===($method==='duitnow_qr'?1:2)&&is_string($id)&&is_string($name)&&strlen($id)<=32&&strlen($name)<=64,'Enter a valid demo identity.');
+ // Only these explicit non-financial fixture formats are accepted.
+ $pattern=match($method){'fpx'=>'/\AFPX-[0-9]{3}-[0-9]{3}\z/','card'=>'/\A(?:VISA|MC)-[0-9]{4}\z/','ewallet'=>'/\A000[0-9]{7,8}\z/','duitnow_qr'=>'/\AQR-[0-9]{4}-[0-9]{3}\z/',default=>'/a^/'};
+ must(preg_match($pattern,$id)===1,'Enter a valid demo identity.');
+ $name=strtolower(trim(preg_replace('/ +/',' ',$name)));
+ $fixtures=match($method){
+  'fpx'=>['FPX-122-333'=>['ariff ariffin muhammad ali','success'],'FPX-134-244'=>['shelly wendler','failed']],
   'card'=>match($provider){
-   'visa'=>['visa_amina'=>'Fictional Visa card ·•••• 4242','visa_daniel'=>'Fictional Visa card ·•••• 1881'],
-   'mastercard'=>['mastercard_amina'=>'Fictional Mastercard ·•••• 5555','mastercard_daniel'=>'Fictional Mastercard ·•••• 9012'],
+   'visa'=>['VISA-4821'=>['alexander tan','success'],'VISA-7392'=>['emily wong','failed']],
+   'mastercard'=>['MC-4821'=>['alexander tan','success'],'MC-7392'=>['emily wong','failed']],
    default=>[],
   },
-  'ewallet'=>[
-   'wallet_amina'=>'Amina · fictional mobile account •••• 0137',
-   'wallet_daniel'=>'Daniel · fictional mobile account •••• 0264',
-  ],
-  'duitnow_qr'=>[],
+  'ewallet'=>['0001234567'=>['muhammad aiman','success'],'00012345678'=>['jessica lim','failed']],
+  'duitnow_qr'=>['QR-2026-001'=>['','success'],'QR-2026-002'=>['','failed']],
   default=>[],
  };
+ $fixture=$fixtures[$id]??null;
+ must($fixture!==null&&$fixture[0]===$name,'Enter a valid demo identity.');
+ return $fixture[1];
 }
-function bookingPaymentVerificationOutcomes(string $method): array {
- return match($method){
-  'fpx'=>['bank_approved'=>'success','bank_declined'=>'failed'],
-  'card'=>['card_verified'=>'success','card_declined'=>'failed'],
-  'ewallet'=>['pin_verified'=>'success','pin_rejected'=>'failed'],
-  'duitnow_qr'=>['qr_confirmed'=>'success','qr_declined'=>'failed'],
-  default=>[],
- };
+function bookingPaymentSelection(array $input,int $total): array {
+ bookingRejectRealPaymentCredentials($input);
+ $method=$input['method']??null;
+ must(is_string($method),'Choose a valid payment method.');
+ if($total===0){must($method==='free'&&($input['outcome']??null)==='success','Use free checkout for a zero-total order.');return ['free',null,'success'];}
+ $options=bookingPaymentOptions();must($total>0&&isset($options[$method]),'Choose a valid payment method.');
+ $providers=$options[$method]['providers'];$provider=null;
+ if($providers){$values=$input['provider']??[];must(is_array($values)&&count($values)===1,'Invalid provider selection.');$provider=$values[$method]??null;must(is_string($provider)&&isset($providers[$provider]),'Choose a provider for your selected payment method.');}
+ // A paid request cannot supply its own result or use legacy verification controls.
+ must(!array_key_exists('outcome',$input)&&!array_key_exists('verification',$input)&&!array_key_exists('profile',$input),'Enter a valid demo identity.');
+ return [$method,$provider,bookingDemoIdentityResult($input,$method,$provider)];
 }
-function bookingRequireSimulationAuthorisation(array $input,string $method,?string $provider,string $outcome): void {
- if($method==='free')return;
- $rejectCredentials=function(array $values)use(&$rejectCredentials):void{
-  foreach($values as $key=>$value){
-   $field=strtolower(str_replace(['_','-'],'',(string)$key));
-   must(!in_array($field,['username','password','bankingusername','bankingpassword','cardnumber','cvv','cvc','phone','phonenumber','mobile','mobilenumber','pin','otp'],true),'Real payment credentials are not accepted.');
-   if(is_array($value))$rejectCredentials($value);
-  }
- };
- $rejectCredentials($input);
- if($method!=='duitnow_qr'){
-  $profiles=bookingPaymentProfiles($method,$provider);$profileValues=$input['profile']??null;
-  must(is_array($profileValues),'Choose a fictional payment profile.');
-  $profile=$profileValues[$method]??null;
-  must(is_string($profile)&&isset($profiles[$profile]),'Choose a valid fictional profile for your selected payment method.');
- }
- $verificationValues=$input['verification']??null;
- must(is_array($verificationValues),'Complete the simulated payment verification.');
- $verification=$verificationValues[$method]??null;$outcomes=bookingPaymentVerificationOutcomes($method);
- must(is_string($verification)&&isset($outcomes[$verification]),'Choose a valid simulated verification result.');
- must($outcomes[$verification]===$outcome,'The payment result does not match the selected simulated verification.');
+/** Non-payable QR challenge. All state is temporary, scoped to the owning session. */
+function bookingIssueDemoQr(array $order,string $version,int $now): array {
+ $deadline=strtotime($order['hold_expires_at']);
+ must(in_array($order['status'],['pending','failed'],true)&&$deadline>$now&&cents($order['grand_total'])>0,'Booking is not awaiting payment.');
+ $entries=$_SESSION['booking_demo_qr']??[];
+ foreach($entries as $id=>$entry)if($entry['expires']<=$now)unset($entries[$id]);
+ $id=(int)$order['id'];unset($entries[$id]);
+ while(count($entries)>=20)unset($entries[array_key_first($entries)]);
+ $entry=['token'=>bin2hex(random_bytes(16)),'expires'=>min($now+300,$deadline),'version'=>$version,'user_id'=>(int)$order['user_id']];
+ $entries[$id]=$entry;$_SESSION['booking_demo_qr']=$entries;
+ return ['token'=>$entry['token'],'seconds'=>$entry['expires']-$now];
+}
+function bookingConsumeDemoQr(array $input,array $order,string $version,int $now): void {
+ $id=(int)$order['id'];$entry=$_SESSION['booking_demo_qr'][$id]??null;$token=$input['demo_qr_token']??null;
+ must(is_array($entry)&&is_string($token)&&$entry['user_id']===(int)$order['user_id']&&hash_equals($entry['version'],$version)&&$entry['expires']>$now&&strtotime($order['hold_expires_at'])>$now&&hash_equals($entry['token'],$token),'QR expired or invalid. Refresh the QR and try again.');
+ unset($_SESSION['booking_demo_qr'][$id]);
 }
 function bookingPaymentLabel(string $method,?string $provider=null): string {
  $options=bookingPaymentOptions();$label=$method==='free'?'Free / complimentary':($method==='ewallet'?'E-wallet':($options[$method]['label']??$method));
@@ -83,7 +85,7 @@ function bookingPaymentView(array $order,string $version): void {
  $amount=money($order['grand_total']);
  echo '<link rel="stylesheet" href="assets/booking-payment.css?v='.e((string)filemtime(dirname(__DIR__).'/assets/booking-payment.css')).'">';
  echo '<section class="t4y-payment" aria-labelledby="t4y-payment-title"><div class="t4y-pay-heading"><div><span class="t4y-pay-kicker">'.e(tr('CHECKOUT')).'</span><h3 id="t4y-payment-title">'.e(tr($free?'Confirm your tickets':'Choose your payment method')).'</h3></div><div class="t4y-pay-total"><span>'.e(tr('Total payable')).'</span><strong>'.money($order['grand_total']).'</strong></div></div>';
- if(!$free)echo '<p class="t4y-pay-notice">'.e(tr('Payment simulation. No real money is collected.')).'</p>';
+ if(!$free)echo '<p class="t4y-pay-notice">'.e(tr('Payment simulation. Use supplied demo identities only. Do not enter real personal or financial details.')).'</p>';
  if($order['status']==='failed')echo '<p class="alert alert-warning" role="status">'.e(tr('Your last payment failed. Choose a method and try again before the reservation expires.')).'</p>';
  echo '<p class="t4y-pay-timer" data-t4y-hold="'.max(0,strtotime($order['hold_expires_at'])-time()).'">'.e(tr('Reservation expires at')).' <strong>'.e($order['hold_expires_at']).' MYT</strong> <span data-t4y-countdown aria-live="polite"></span></p>';
  startForm('pay',['order_id'=>$order['id'],'attempt_key'=>token(16),'checkout_version'=>$version]);
@@ -98,35 +100,17 @@ function bookingPaymentView(array $order,string $version): void {
   foreach(bookingPaymentOptions() as $key=>$option){
    echo '<div class="t4y-pay-details" data-t4y-provider-panel="'.e($key).'" hidden><h5>'.e(tr($option['label'])).'</h5>';
    if($option['providers']){echo '<label for="t4y-provider-'.e($key).'">'.e(tr($option['hint'])).'</label><select disabled class="form-select" id="t4y-provider-'.e($key).'" name="provider['.e($key).']"><option value="">'.e(tr('Select an option')).'</option>';foreach($option['providers'] as $id=>$name)echo '<option value="'.e($id).'">'.e($name).'</option>';echo '</select>';}
-   if(in_array($key,['fpx','card','ewallet'],true)){
-    $profileLabelTarget=$key==='card'?'t4y-profile-card-visa':'t4y-profile-'.$key;
-    echo '<label id="t4y-profile-label-'.e($key).'" for="'.e($profileLabelTarget).'">'.e(tr(match($key){'fpx'=>'Fictional banking profile','card'=>'Fictional card profile',default=>'Fictional mobile account'})).'</label>';
-    if($key==='card'){
-     foreach($option['providers'] as $network=>$networkName){
-      echo '<div data-t4y-profile-network="'.e($network).'" hidden><select disabled required class="form-select" id="t4y-profile-'.e($key).'-'.e($network).'" name="profile['.e($key).']" data-t4y-profile-select><option value="">'.e(tr('Select a fictional profile')).'</option>';
-      foreach(bookingPaymentProfiles($key,$network) as $id=>$name)echo '<option value="'.e($id).'">'.e(tr($name)).'</option>';
-      echo '</select></div>';
-     }
-    }else{
-     echo '<select disabled required class="form-select" id="t4y-profile-'.e($key).'" name="profile['.e($key).']" data-t4y-profile-select><option value="">'.e(tr('Select a fictional profile')).'</option>';
-     foreach(bookingPaymentProfiles($key,null) as $id=>$name)echo '<option value="'.e($id).'">'.e(tr($name)).'</option>';
-     echo '</select>';
-    }
+   if($key==='duitnow_qr'){
+    echo '<p class="t4y-pay-qr"><canvas class="t4y-demo-qr" data-t4y-qr-canvas width="232" height="232" role="img" aria-label="'.e(tr('Sample QR containing demo text only, not a payment request')).'" hidden></canvas><span>'.e(tr('Non-payable demonstration QR. Do not scan with a banking app.')).'</span><strong>'.e(tr('Payment amount')).': '.$amount.'</strong><span>'.e(tr('QR validity')).' · <strong data-t4y-qr-countdown>--:--</strong></span><span data-t4y-qr-status role="status" data-loading="'.e(tr('Generating demonstration QR…')).'" data-error="'.e(tr('QR unavailable. Refresh QR to try again.')).'"></span><button class="btn btn-outline-secondary" type="button" data-t4y-qr-refresh>'.e(tr('Refresh QR')).'</button></p><input type="hidden" name="demo_qr_token" data-t4y-qr-token disabled>';
    }else{
-    echo '<p class="t4y-pay-qr"><img class="t4y-demo-qr" src="assets/booking-demo-qr.svg" alt="'.e(tr('Sample QR containing demo text only, not a payment request')).'"><span>'.e(tr('Non-payable demonstration QR. Do not scan with a banking app.')).'</span><strong>'.e(tr('Payment amount')).': '.$amount.'</strong></p>';
+    echo '<label for="t4y-demo-name-'.e($key).'">'.e(tr('Full name')).'</label><input disabled required class="form-control" id="t4y-demo-name-'.e($key).'" name="demo_identity['.e($key).'][name]" type="text" maxlength="64" pattern="[A-Za-z ]{1,64}" autocomplete="off" spellcheck="false">';
    }
-   echo '<label for="t4y-verification-'.e($key).'">'.e(tr(match($key){'fpx'=>'Simulated bank authentication','card'=>'Simulated card verification','ewallet'=>'Simulated PIN verification',default=>'Simulated QR confirmation'})).'</label><select disabled required class="form-select" id="t4y-verification-'.e($key).'" name="verification['.e($key).']" data-t4y-verification><option value="">'.e(tr('Choose a simulated result')).'</option>';
-   $verificationLabels=match($key){
-    'fpx'=>['bank_approved'=>'Approve simulated bank authentication','bank_declined'=>'Decline simulated bank authentication'],
-    'card'=>['card_verified'=>'Approve simulated card verification','card_declined'=>'Decline simulated card verification'],
-    'ewallet'=>['pin_verified'=>'Simulate successful PIN verification','pin_rejected'=>'Simulate failed PIN verification'],
-    default=>['qr_confirmed'=>'Confirm simulated QR payment','qr_declined'=>'Decline simulated QR payment'],
-   };
-   foreach($verificationLabels as $value=>$label)echo '<option value="'.e($value).'">'.e(tr($label)).'</option>';
-   echo '</select>';
+   $label=match($key){'fpx'=>'Account ID','card'=>'Card ID','ewallet'=>'Mobile ID (10–11 digits)','duitnow_qr'=>'Transfer reference'};
+   $pattern=match($key){'fpx'=>'FPX\\-[0-9]{3}\\-[0-9]{3}','card'=>'(?:VISA|MC)\\-[0-9]{4}','ewallet'=>'000[0-9]{7,8}','duitnow_qr'=>'QR\\-[0-9]{4}\\-[0-9]{3}'};
+   echo '<label for="t4y-demo-id-'.e($key).'">'.e(tr($label)).'</label><input disabled required class="form-control" id="t4y-demo-id-'.e($key).'" name="demo_identity['.e($key).'][id]" type="text" maxlength="'.($key==='ewallet'?11:32).'" pattern="'.e($pattern).'" autocomplete="off" spellcheck="false"'.($key==='ewallet'?' inputmode="numeric" minlength="10"':'').'>';
    echo '</div>';
   }
-  echo '<input type="hidden" name="outcome" value="success" data-t4y-outcome><button class="btn btn-primary t4y-pay-submit" data-t4y-submit data-t4y-pay-label="'.e(tr('Pay')).' '.e($amount).'" data-t4y-qr-label="'.e(tr('Confirm payment')).'" type="submit" disabled>'.e(tr('Pay')).' '.$amount.'</button><button class="btn btn-outline-secondary t4y-pay-back" type="button" data-t4y-back>'.e(tr('Back to checkout')).'</button></section>';
+  echo '<button class="btn btn-primary t4y-pay-submit" data-t4y-submit data-t4y-pay-label="'.e(tr('Pay')).' '.e($amount).'" data-t4y-qr-label="'.e(tr('Confirm payment')).'" type="submit" disabled>'.e(tr('Pay')).' '.$amount.'</button><button class="btn btn-outline-secondary t4y-pay-back" type="button" data-t4y-back>'.e(tr('Back to checkout')).'</button></section>';
  }
- echo '</form><script src="assets/booking-payment.js?v='.e((string)filemtime(dirname(__DIR__).'/assets/booking-payment.js')).'" defer></script></section>';
+ echo '</form>';if(!$free)echo '<script src="assets/booking-demo-qr-encoder.js"></script>';echo '<script src="assets/booking-payment.js?v='.e((string)filemtime(dirname(__DIR__).'/assets/booking-payment.js')).'" defer></script></section>';
 }

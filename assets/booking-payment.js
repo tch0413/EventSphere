@@ -6,11 +6,16 @@
    choices.forEach(card => {
     const selected = card.querySelector('input[type=radio]').checked;
     card.querySelector('.t4y-pay-details').hidden = !selected;
+    const authorise = card.querySelector('[data-t4y-authorise]');
+    if (authorise) { authorise.disabled = !selected; authorise.required = selected; if (!selected) authorise.checked = false; }
     const select = card.querySelector('select');
     if (select) { select.disabled = !selected; select.required = selected; }
    });
   }
-  form.addEventListener('change', sync); sync();
+  form.addEventListener('change', event => {
+   if (event.target.matches('select, input[name=method]')) choices.forEach(card => { const a=card.querySelector('[data-t4y-authorise]'); if(a) a.checked=false; });
+   sync();
+  }); sync();
   const failure = form.querySelector('[data-t4y-failure]');
   if (failure) failure.addEventListener('change', () => {
    form.querySelector('[data-t4y-outcome]').value = failure.checked ? 'failed' : 'success';

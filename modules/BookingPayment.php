@@ -6,7 +6,7 @@ function bookingPaymentOptions(): array {
  return [
   'fpx'=>['label'=>'Online banking (FPX)','hint'=>'Choose your bank','icon'=>'bank','providers'=>['maybank'=>'Maybank','cimb'=>'CIMB Bank','public_bank'=>'Public Bank','rhb'=>'RHB Bank','hong_leong'=>'Hong Leong Bank','ambank'=>'AmBank','bank_islam'=>'Bank Islam','bsn'=>'BSN','bank_rakyat'=>'Bank Rakyat','affin'=>'Affin Bank','alliance'=>'Alliance Bank']],
   'card'=>['label'=>'Credit / debit card','hint'=>'Choose a card network','icon'=>'card','providers'=>['visa'=>'Visa','mastercard'=>'Mastercard']],
-  'ewallet'=>['label'=>'E-wallet','hint'=>'Choose your e-wallet','icon'=>'wallet','providers'=>['tng'=>'Touch ’n Go eWallet','grabpay'=>'GrabPay','boost'=>'Boost','shopeepay'=>'ShopeePay']],
+  'ewallet'=>['label'=>'E-wallet / DuitNow ID','hint'=>'Choose your wallet or test transfer','icon'=>'wallet','providers'=>['tng'=>'Touch ’n Go eWallet','grabpay'=>'GrabPay','boost'=>'Boost','shopeepay'=>'ShopeePay','duitnow_id'=>'DuitNow ID']],
   'duitnow_qr'=>['label'=>'DuitNow QR','hint'=>'Simulate a QR payment','icon'=>'qr','providers'=>[]],
  ];
 }
@@ -20,7 +20,7 @@ function bookingPaymentSelection(array $input,int $total): array {
  return [$method,$provider,$outcome];
 }
 function bookingPaymentLabel(string $method,?string $provider=null): string {
- $options=bookingPaymentOptions();$label=$method==='free'?'Free / complimentary':($options[$method]['label']??$method);
+ $options=bookingPaymentOptions();$label=$method==='free'?'Free / complimentary':($method==='ewallet'?'E-wallet':($options[$method]['label']??$method));
  if($provider!==null&&isset($options[$method]['providers'][$provider]))$label.=' · '.$options[$method]['providers'][$provider];
  return $label;
 }
@@ -43,9 +43,11 @@ function bookingPaymentView(array $order,string $version): void {
    echo '<div class="t4y-pay-option" data-t4y-method="'.e($key).'"><label class="t4y-pay-choice"><input type="radio" name="method" value="'.e($key).'" required><span class="t4y-pay-icon">'.bookingPaymentIcon($option['icon']).'</span><span><strong>'.e(tr($option['label'])).'</strong><small>'.e(tr($option['hint'])).'</small></span></label><div class="t4y-pay-details">';
    if($option['providers']){echo '<label for="t4y-provider-'.e($key).'">'.e(tr($option['hint'])).'</label><select class="form-select" id="t4y-provider-'.e($key).'" name="provider['.e($key).']"><option value="">'.e(tr('Select an option')).'</option>';foreach($option['providers'] as $id=>$name)echo '<option value="'.e($id).'">'.e($name).'</option>';echo '</select>';}
    else echo '<p class="mb-0"><img class="t4y-demo-qr" src="assets/booking-demo-qr.svg" alt="'.e(tr('Sample QR containing demo text only, not a payment request')).'"><strong>'.e(tr('Demo QR only')).'</strong><br>'.e(tr('For this prototype, press Pay below to simulate confirmation. Do not use a banking app.')).'</p>';
+   $samples=['fpx'=>'Sample account: TEST-CUSTOMER', 'card'=>'Sample card: TEST-CARD •••• 4242', 'ewallet'=>'Sample identifier: TEST-PHONE-001', 'duitnow_qr'=>'Sample QR authorisation'];
+   echo '<div class="t4y-pay-authorisation"><strong>'.e(tr('Review test authorisation')).'</strong><p>'.e(tr($samples[$key])).'</p><p>'.e(tr('No real credentials are required or accepted.')).'</p><label><input type="checkbox" data-t4y-authorise disabled> '.e(tr('Authorise simulated payment')).'</label></div>';
    echo '</div></div>';
   }
-  echo '</fieldset><input type="hidden" name="outcome" value="success" data-t4y-outcome><button class="btn btn-primary t4y-pay-submit" data-t4y-submit type="submit">'.e(tr('Pay')).' '.money($order['grand_total']).' ('.e(tr('demo')).')</button><details class="t4y-pay-testing"><summary>'.e(tr('Testing options')).'</summary><label><input type="checkbox" data-t4y-failure> '.e(tr('Simulate a failed payment instead')).'</label><p class="small text-muted">'.e(tr('For coursework testing only. You can retry within the original reservation time.')).'</p></details>';
+  echo '</fieldset><input type="hidden" name="outcome" value="success" data-t4y-outcome><button class="btn btn-primary t4y-pay-submit" data-t4y-submit type="submit">'.e(tr('Pay')).' '.money($order['grand_total']).'</button><details class="t4y-pay-testing"><summary>'.e(tr('Testing options')).'</summary><label><input type="checkbox" data-t4y-failure> '.e(tr('Simulate a failed payment instead')).'</label><p class="small text-muted">'.e(tr('For coursework testing only. You can retry within the original reservation time.')).'</p></details>';
  }
  echo '</form><script src="assets/booking-payment.js?v='.e((string)filemtime(dirname(__DIR__).'/assets/booking-payment.js')).'" defer></script></section>';
 }

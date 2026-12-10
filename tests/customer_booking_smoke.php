@@ -105,3 +105,7 @@ bookingSmokeCheck(str_contains($confirmation,'Booking confirmed')&&str_contains(
 $bookingOrder['status']='pending';$bookingOrder['grand_total']='0.00';$bookingOrder['subtotal']='0.00';$bookingOrder['fee_total']='0.00';$bookingItems=[['id'=>72,'category_id'=>43,'qty'=>1,'unit_price'=>'0.00','unit_fee'=>'0.00','category_name'=>'Community pass','category_type'=>'free']];
 ob_start();bookingView();$freeCheckout=(string)ob_get_clean();
 bookingSmokeCheck(str_contains($freeCheckout,'No payment is required')&&str_contains($freeCheckout,'Confirm free booking')&&!str_contains($freeCheckout,'Payment method'),'Free admission confirms without requesting a payment method');
+
+bookingSmokeCheck(substr_count($checkout,'data-t4y-authorise disabled')===4&&str_contains($checkout,'TEST-CUSTOMER')&&str_contains($checkout,'TEST-CARD')&&str_contains($checkout,'TEST-PHONE-001'),'Four fictional authorisation panels');
+bookingSmokeCheck(!str_contains($checkout,'name="password"')&&!str_contains($checkout,'name="pin"')&&!str_contains($checkout,'name="card_number"'),'No financial credential inputs');
+bookingSmokeCheck(!str_contains($freeCheckout,'data-t4y-authorise'),'Free booking has no authorisation panel');

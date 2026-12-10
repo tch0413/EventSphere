@@ -25,6 +25,10 @@
    if (!seconds) { root.querySelector('[data-t4y-submit]').disabled = true; clearInterval(interval); }
   }
   interval = setInterval(tick, 250); tick();
-  form.addEventListener('submit', () => { root.querySelector('[data-t4y-submit]').disabled = true; });
+  form.addEventListener('submit', () => {
+   const submit = root.querySelector('[data-t4y-submit]');
+   submit.disabled = true;
+   submit.setAttribute('aria-busy', 'true');
+  });
  });
 })();

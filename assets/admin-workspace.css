@@ -15,6 +15,9 @@
 .admin-nav-links .customer-side-link.active{font-weight:700;border-left:3px solid #b38b4c;background:#e7eff6;padding-left:8px}
 .admin-workspace .admin-page-heading{margin:0 0 18px;padding:0 0 14px;border-bottom:1px solid #dbe3eb}
 .admin-workspace .admin-page-heading h1{font-size:clamp(25px,2vw,32px);font-weight:750;letter-spacing:-.035em;line-height:1.25;margin:0;color:var(--admin-ink)}
+.admin-workspace .admin-session-page-heading{align-items:center;flex-wrap:wrap}
+.admin-workspace .event-session-create-button{margin-left:auto;display:inline-flex;align-items:center;gap:7px;white-space:nowrap}
+.admin-workspace .event-session-form-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
 .admin-task-nav{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 22px;padding:5px;background:#e9eef4;border-radius:9px;width:fit-content;max-width:100%}
 .admin-task-link{padding:9px 14px;border-radius:6px;font-weight:600;font-size:14px;text-decoration:none;color:#3d5269;line-height:1.35;min-height:40px;display:flex;align-items:center}
 .admin-task-link.active{background:#fff;color:#183d60;box-shadow:0 1px 4px #13273d18}

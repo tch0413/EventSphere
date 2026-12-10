@@ -37,6 +37,10 @@ function sessionValidateAllocation(array $event,array $session): void {
  sessionCanonicalVenue($event,(int)$session['venue_id']);
  venueAllocationLimits((int)$session['venue_id'],(int)$session['capacity'],(int)($session['layout_id']??0));
 }
+function sessionStatusBadge(string $status): string {
+ $normalized=strtolower(trim($status));$label=ucfirst(str_replace('_',' ',$normalized));
+ return '<span class="session-status-badge" data-status="'.e($normalized).'"><span class="session-status-dot" aria-hidden="true"></span><span>'.e(tr($label)).'</span></span>';
+}
 /** Session already locked; use current rows for capacity checks even if a prior snapshot exists. */
 function sessionCommittedUnits(int $id): int {
  $issued=all("SELECT t.id FROM tickets t JOIN booking_items bi ON bi.id=t.booking_item_id JOIN booking_orders o ON o.id=bi.order_id WHERE o.session_id=? AND t.status IN ('valid','refund_pending') FOR UPDATE",[$id]);
@@ -174,11 +178,61 @@ function sessionHandle(): void {
 }
 function sessionView(): void {
  $u=requireRole('admin','organiser');$eventId=(int)($_GET['event_id']??0);
- $params=[];$where='';if(!$eventId&&!isAdmin())$where=' WHERE e.id IN (SELECT event_id FROM event_organisers WHERE user_id='.(int)$u['id'].')';
- elseif($eventId){must(eventAllowed($eventId),'Event access denied.');$where=' WHERE e.id='.(int)$eventId;}
- $list=all('SELECT s.*,e.title event_title,e.venue_id assigned_venue_id,v.name venue_name FROM event_sessions s JOIN events e ON e.id=s.event_id JOIN venues v ON v.id=s.venue_id'.$where.' ORDER BY s.start_at DESC LIMIT 150');
+ if($eventId)must(eventAllowed($eventId),'Event access denied.');
  if(adminTaskIs('list')){
- tbl(['Event / Session','Date (MYT)','Venue','Allocation','Status','Actions'],array_map(fn($r)=>[e($r['event_title']).'<br>'.e($r['label']),e($r['start_at']).'<br>→ '.e($r['end_at']),e($r['venue_name']).((int)$r['venue_id']!==(int)$r['assigned_venue_id']?'<br><span class="text-danger">'.e(tr('Venue mismatch — contact the event administrator.')).'</span>':''),e($r['capacity']),b($r['status']),isAdmin()?'<a href="'.e(url('session',['edit'=>$r['id']])).'">Edit</a> '.postButton('session_delete','Delete/archive','btn btn-sm btn-outline-danger',['id'=>$r['id']]):'—'],$list));
+  if(isAdmin())$events=all('SELECT id,title FROM events ORDER BY title,id');
+  elseif($eventId)$events=all('SELECT id,title FROM events WHERE id=?',[$eventId]);
+  else $events=all('SELECT e.id,e.title FROM events e JOIN event_organisers eo ON eo.event_id=e.id WHERE eo.user_id=? ORDER BY e.title,e.id',[(int)$u['id']]);
+  $eventFilter=$eventId;
+  $requestedEvent=is_string($_GET['session_event']??null)?trim($_GET['session_event']):'';
+  if(!$eventId&&$requestedEvent!==''){
+   must(ctype_digit($requestedEvent)&&(int)$requestedEvent>0,'Choose a valid event filter.');
+   $eventFilter=(int)$requestedEvent;
+   must(eventAllowed($eventFilter),'Event access denied.');
+  }
+  $sessionName=is_string($_GET['session_name']??null)?substr(trim($_GET['session_name']),0,100):'';
+  $status=is_string($_GET['session_status']??null)?trim($_GET['session_status']):'';
+  $statuses=['scheduled','postponed','cancelled','archived'];
+  must($status===''||in_array($status,$statuses,true),'Choose a valid session status.');
+  $from=is_string($_GET['session_from']??null)?trim($_GET['session_from']):'';
+  $to=is_string($_GET['session_to']??null)?trim($_GET['session_to']):'';
+  foreach(['From'=>$from,'To'=>$to] as $label=>$date){
+   must($date===''||preg_match('/^\d{4}-\d{2}-\d{2}$/D',$date)===1&&checkdate((int)substr($date,5,2),(int)substr($date,8,2),(int)substr($date,0,4)),'Enter a valid '.$label.' date.');
+  }
+  must($from===''||$to===''||$from<=$to,'The start date must be on or before the end date.');
+  $where=[];$params=[];
+  if($eventId){$where[]='e.id=?';$params[]=$eventId;}
+  elseif(!isAdmin()){$where[]='e.id IN (SELECT event_id FROM event_organisers WHERE user_id=?)';$params[]=(int)$u['id'];}
+  if($eventFilter){$where[]='e.id=?';$params[]=$eventFilter;}
+  if($sessionName!==''){$where[]='s.label LIKE ?';$params[]='%'.$sessionName.'%';}
+  if($status!==''){$where[]='s.status=?';$params[]=$status;}
+  if($from!==''){$where[]='s.start_at>=?';$params[]=$from.' 00:00:00';}
+  if($to!==''){$toDate=new DateTimeImmutable($to,new DateTimeZone(APP_TZ));$where[]='s.start_at<?';$params[]=$toDate->modify('+1 day')->format('Y-m-d').' 00:00:00';}
+  $clause=$where?' WHERE '.implode(' AND ',$where):'';
+  $list=all('SELECT s.*,e.title event_title,e.venue_id assigned_venue_id,v.name venue_name FROM event_sessions s JOIN events e ON e.id=s.event_id JOIN venues v ON v.id=s.venue_id'.$clause.' ORDER BY s.start_at DESC LIMIT 150',$params);
+  echo '<div class="event-sessions-page">';
+  echo '<form method="get" class="event-session-filters"><input type="hidden" name="page" value="session"><input type="hidden" name="task" value="list">';
+  if($eventId)echo '<input type="hidden" name="event_id" value="'.(int)$eventId.'">';
+  echo '<label for="session-event-filter"><span>'.e(tr('Event')).'</span><select class="form-select" id="session-event-filter" name="session_event"><option value="">'.e(tr('All events')).'</option>';
+  foreach($events as $event)echo '<option value="'.(int)$event['id'].'"'.($eventFilter===(int)$event['id']?' selected':'').'>'.e($event['title']).'</option>';
+  echo '</select></label><label for="session-name-filter"><span>'.e(tr('Session name')).'</span><input class="form-control" id="session-name-filter" type="search" name="session_name" maxlength="100" value="'.e($sessionName).'" placeholder="'.e(tr('Search session names')).'"></label><label for="session-status-filter"><span>'.e(tr('Status')).'</span><select class="form-select" id="session-status-filter" name="session_status"><option value="">'.e(tr('All statuses')).'</option>';
+  foreach($statuses as $option)echo '<option value="'.e($option).'"'.($status===$option?' selected':'').'>'.e(tr(ucfirst($option))).'</option>';
+  echo '</select></label><label for="session-from-filter"><span>'.e(tr('From date')).'</span><input class="form-control" id="session-from-filter" type="date" name="session_from" value="'.e($from).'"></label><label for="session-to-filter"><span>'.e(tr('To date')).'</span><input class="form-control" id="session-to-filter" type="date" name="session_to" value="'.e($to).'"></label><div class="event-session-filter-actions"><button class="btn btn-primary" type="submit">'.e(tr('Apply filters')).'</button><a class="btn btn-outline-secondary" href="'.e(url('session',$eventId?['task'=>'list','event_id'=>$eventId]:['task'=>'list'])).'">'.e(tr('Clear')).'</a></div></form>';
+  echo '<div class="table-responsive"><table class="table table-hover align-middle event-sessions-table"><caption class="visually-hidden">'.e(tr('Event sessions')).'</caption><thead><tr>';
+  foreach(['Event Name','Session Name','Date','Time','Venue','Capacity','Status','Actions'] as $heading)echo '<th scope="col">'.e(tr($heading)).'</th>';
+  echo '</tr></thead><tbody>';
+  $timezone=new DateTimeZone(APP_TZ);
+  foreach($list as $row){
+   $id=(int)$row['id'];$start=new DateTimeImmutable((string)$row['start_at'],$timezone);$end=new DateTimeImmutable((string)$row['end_at'],$timezone);
+   $venue=e($row['venue_name']).((int)$row['venue_id']!==(int)$row['assigned_venue_id']?'<span class="event-session-venue-warning">'.e(tr('Venue mismatch — contact the event administrator.')).'</span>':'');
+   $actions='—';
+   if(isAdmin()){
+    $actions='<details class="session-actions-menu"><summary aria-label="'.e(tr('Actions for session')).' #'.$id.'"><span aria-hidden="true">⋮</span></summary><div class="session-actions-menu-items"><a href="'.e(url('session',['task'=>'create','edit'=>$id])).'">'.e(tr('Edit')).'</a><form method="post" data-confirm="'.e(tr('Delete this session? If it has bookings or records, it will be archived instead.')).'">'.csrfInput().'<input type="hidden" name="action" value="session_delete"><input type="hidden" name="id" value="'.$id.'"><button type="submit">'.e(tr('Delete/Archive')).'</button></form></div></details>';
+   }
+   echo '<tr><td><span class="event-session-label event-session-event">'.e($row['event_title']).'</span><small class="event-session-id">'.e(tr('Event ID')).': '.(int)$row['event_id'].'</small></td><td><span class="event-session-label">'.e($row['label']).'</span><small class="event-session-id">'.e(tr('Session ID')).': '.$id.'</small></td><td>'.e($start->format('D, j M Y')).'</td><td class="event-session-time">'.e($start->format('g:i A')).' – '.e($end->format('g:i A')).'</td><td>'.$venue.'</td><td>'.e(number_format((int)$row['capacity'])).'</td><td>'.sessionStatusBadge((string)$row['status']).'</td><td>'.$actions.'</td></tr>';
+  }
+  if(!$list)echo '<tr><td colspan="8" class="text-muted py-4">'.e(tr('No records match these filters.')).'</td></tr>';
+  echo '</tbody></table></div></div>';
  }
  
  if(!isAdmin()||!adminTaskIs('create'))return;
@@ -194,5 +248,7 @@ function sessionView(): void {
  choices('venue_id','Assigned SICC space',array_column($venues,'name','id'),$edit['venue_id']??null);
  choices('layout_id','Optional saved layout',['0'=>'No layout']+array_column($layouts,'display','id'),$edit['layout_id']??0);
  echo '<p class="form-text">'.e(tr('Use the venue assigned to the event. Contact the event administrator if it needs to change.')).'</p></div><script src="assets/session-venue.js" defer></script>';
- field('label','Session label','text',$edit['label']??'New session');field('start_at','Start (MYT)','datetime-local',datetimeInput($edit['start_at']??null));field('end_at','End (MYT)','datetime-local',datetimeInput($edit['end_at']??null));field('capacity','Approved ticket allocation','number',$edit['capacity']??100);field('setup_minutes','Setup minutes','number',$edit['setup_minutes']??30);field('teardown_minutes','Teardown minutes','number',$edit['teardown_minutes']??30);if($edit)area('reason','Reason for schedule changes');endForm($edit?'Update session':'Create session');endPanel();
+ field('label','Session label','text',$edit['label']??'New session');field('start_at','Start (MYT)','datetime-local',datetimeInput($edit['start_at']??null));field('end_at','End (MYT)','datetime-local',datetimeInput($edit['end_at']??null));field('capacity','Approved ticket allocation','number',$edit['capacity']??100);field('setup_minutes','Setup minutes','number',$edit['setup_minutes']??30);field('teardown_minutes','Teardown minutes','number',$edit['teardown_minutes']??30);if($edit)area('reason','Reason for schedule changes');
+ $cancelEventId=(int)($edit['event_id']??$eventId);$cancelParams=['task'=>'list'];if($cancelEventId)$cancelParams['event_id']=$cancelEventId;
+ echo '<div class="event-session-form-actions"><button class="btn btn-primary" type="submit">'.e(tr($edit?'Update session':'Create session')).'</button><a class="btn btn-outline-secondary" href="'.e(url('session',$cancelParams)).'">'.e(tr('Cancel')).'</a></div></form>';endPanel();
 }

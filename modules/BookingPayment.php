@@ -6,21 +6,73 @@ function bookingPaymentOptions(): array {
  return [
   'fpx'=>['label'=>'Online banking (FPX)','hint'=>'Choose your bank','icon'=>'bank','providers'=>['maybank'=>'Maybank','cimb'=>'CIMB Bank','public_bank'=>'Public Bank','rhb'=>'RHB Bank','hong_leong'=>'Hong Leong Bank','ambank'=>'AmBank','bank_islam'=>'Bank Islam','bsn'=>'BSN','bank_rakyat'=>'Bank Rakyat','affin'=>'Affin Bank','alliance'=>'Alliance Bank']],
   'card'=>['label'=>'Credit / debit card','hint'=>'Choose a card network','icon'=>'card','providers'=>['visa'=>'Visa','mastercard'=>'Mastercard']],
-  'ewallet'=>['label'=>'E-wallet','hint'=>'Choose your e-wallet','icon'=>'wallet','providers'=>['tng'=>'Touch ’n Go eWallet','grabpay'=>'GrabPay','boost'=>'Boost','shopeepay'=>'ShopeePay']],
+  'ewallet'=>['label'=>'E-wallet / DuitNow ID','hint'=>'Choose your wallet or test transfer','icon'=>'wallet','providers'=>['tng'=>'Touch ’n Go eWallet','grabpay'=>'GrabPay','boost'=>'Boost','shopeepay'=>'ShopeePay','duitnow_id'=>'DuitNow ID']],
   'duitnow_qr'=>['label'=>'DuitNow QR','hint'=>'Simulate a QR payment','icon'=>'qr','providers'=>[]],
  ];
 }
+/** Test identities are synthetic fixtures, never real payment credentials. */
+function bookingRejectRealPaymentCredentials(array $input): void {
+ foreach($input as $key=>$value){
+  $field=strtolower(str_replace(['_','-'],'',(string)$key));
+  must(!in_array($field,['username','password','bankingusername','bankingpassword','cardnumber','cvv','cvc','phone','phonenumber','mobile','mobilenumber','pin','otp'],true),'Real payment credentials are not accepted.');
+  if(is_array($value))bookingRejectRealPaymentCredentials($value);
+ }
+}
+function bookingDemoIdentityResult(array $input,string $method,?string $provider): string {
+ $identity=$input['demo_identity']??null;
+ must(is_array($identity)&&count($identity)===1&&isset($identity[$method])&&is_array($identity[$method]),'Enter a valid demo identity.');
+ $entry=$identity[$method];$id=$entry['id']??null;$name=$entry['name']??'';
+ must(count($entry)===($method==='duitnow_qr'?1:2)&&is_string($id)&&is_string($name)&&strlen($id)<=32&&strlen($name)<=64,'Enter a valid demo identity.');
+ // Only these explicit non-financial fixture formats are accepted.
+ $pattern=match($method){'fpx'=>'/\AFPX-[0-9]{3}-[0-9]{3}\z/','card'=>'/\A(?:VISA|MC)-[0-9]{4}\z/','ewallet'=>'/\A000[0-9]{7,8}\z/','duitnow_qr'=>'/\AQR-[0-9]{4}-[0-9]{3}\z/',default=>'/a^/'};
+ must(preg_match($pattern,$id)===1,'Enter a valid demo identity.');
+ $name=strtolower(trim(preg_replace('/ +/',' ',$name)));
+ $fixtures=match($method){
+  'fpx'=>['FPX-122-333'=>['ariff ariffin muhammad ali','success'],'FPX-134-244'=>['shelly wendler','failed']],
+  'card'=>match($provider){
+   'visa'=>['VISA-4821'=>['alexander tan','success'],'VISA-7392'=>['emily wong','failed']],
+   'mastercard'=>['MC-4821'=>['alexander tan','success'],'MC-7392'=>['emily wong','failed']],
+   default=>[],
+  },
+  'ewallet'=>['0001234567'=>['muhammad aiman','success'],'00012345678'=>['jessica lim','failed']],
+  'duitnow_qr'=>['QR-2026-001'=>['','success'],'QR-2026-002'=>['','failed']],
+  default=>[],
+ };
+ $fixture=$fixtures[$id]??null;
+ must($fixture!==null&&$fixture[0]===$name,'Enter a valid demo identity.');
+ return $fixture[1];
+}
 function bookingPaymentSelection(array $input,int $total): array {
- $method=$input['method']??null;$outcome=$input['outcome']??null;
- must(is_string($method)&&is_string($outcome)&&in_array($outcome,['success','failed'],true),'Select a valid demo payment outcome.');
- if($total===0){must($method==='free'&&$outcome==='success','Use free checkout for a zero-total order.');return ['free',null,'success'];}
+ bookingRejectRealPaymentCredentials($input);
+ $method=$input['method']??null;
+ must(is_string($method),'Choose a valid payment method.');
+ if($total===0){must($method==='free'&&($input['outcome']??null)==='success','Use free checkout for a zero-total order.');return ['free',null,'success'];}
  $options=bookingPaymentOptions();must($total>0&&isset($options[$method]),'Choose a valid payment method.');
  $providers=$options[$method]['providers'];$provider=null;
- if($providers){$values=$input['provider']??[];must(is_array($values),'Invalid provider selection.');$provider=$values[$method]??null;must(is_string($provider)&&isset($providers[$provider]),'Choose a provider for your selected payment method.');}
- return [$method,$provider,$outcome];
+ if($providers){$values=$input['provider']??[];must(is_array($values)&&count($values)===1,'Invalid provider selection.');$provider=$values[$method]??null;must(is_string($provider)&&isset($providers[$provider]),'Choose a provider for your selected payment method.');}
+ // A paid request cannot supply its own result or use legacy verification controls.
+ must(!array_key_exists('outcome',$input)&&!array_key_exists('verification',$input)&&!array_key_exists('profile',$input),'Enter a valid demo identity.');
+ return [$method,$provider,bookingDemoIdentityResult($input,$method,$provider)];
+}
+/** Non-payable QR challenge. All state is temporary, scoped to the owning session. */
+function bookingIssueDemoQr(array $order,string $version,int $now): array {
+ $deadline=strtotime($order['hold_expires_at']);
+ must(in_array($order['status'],['pending','failed'],true)&&$deadline>$now&&cents($order['grand_total'])>0,'Booking is not awaiting payment.');
+ $entries=$_SESSION['booking_demo_qr']??[];
+ foreach($entries as $id=>$entry)if($entry['expires']<=$now)unset($entries[$id]);
+ $id=(int)$order['id'];unset($entries[$id]);
+ while(count($entries)>=20)unset($entries[array_key_first($entries)]);
+ $entry=['token'=>bin2hex(random_bytes(16)),'expires'=>min($now+300,$deadline),'version'=>$version,'user_id'=>(int)$order['user_id']];
+ $entries[$id]=$entry;$_SESSION['booking_demo_qr']=$entries;
+ return ['token'=>$entry['token'],'seconds'=>$entry['expires']-$now];
+}
+function bookingConsumeDemoQr(array $input,array $order,string $version,int $now): void {
+ $id=(int)$order['id'];$entry=$_SESSION['booking_demo_qr'][$id]??null;$token=$input['demo_qr_token']??null;
+ must(is_array($entry)&&is_string($token)&&$entry['user_id']===(int)$order['user_id']&&hash_equals($entry['version'],$version)&&$entry['expires']>$now&&strtotime($order['hold_expires_at'])>$now&&hash_equals($entry['token'],$token),'QR expired or invalid. Refresh the QR and try again.');
+ unset($_SESSION['booking_demo_qr'][$id]);
 }
 function bookingPaymentLabel(string $method,?string $provider=null): string {
- $options=bookingPaymentOptions();$label=$method==='free'?'Free / complimentary':($options[$method]['label']??$method);
+ $options=bookingPaymentOptions();$label=$method==='free'?'Free / complimentary':($method==='ewallet'?'E-wallet':($options[$method]['label']??$method));
  if($provider!==null&&isset($options[$method]['providers'][$provider]))$label.=' · '.$options[$method]['providers'][$provider];
  return $label;
 }
@@ -30,22 +82,35 @@ function bookingPaymentIcon(string $icon): string {
 }
 function bookingPaymentView(array $order,string $version): void {
  $free=cents($order['grand_total'])===0;
+ $amount=money($order['grand_total']);
  echo '<link rel="stylesheet" href="assets/booking-payment.css?v='.e((string)filemtime(dirname(__DIR__).'/assets/booking-payment.css')).'">';
  echo '<section class="t4y-payment" aria-labelledby="t4y-payment-title"><div class="t4y-pay-heading"><div><span class="t4y-pay-kicker">'.e(tr('CHECKOUT')).'</span><h3 id="t4y-payment-title">'.e(tr($free?'Confirm your tickets':'Choose your payment method')).'</h3></div><div class="t4y-pay-total"><span>'.e(tr('Total payable')).'</span><strong>'.money($order['grand_total']).'</strong></div></div>';
- echo '<p class="t4y-pay-notice"><strong>'.e(tr('Demo checkout.')).'</strong> '.e(tr('No real payment, card details, banking credentials or wallet login required.')).'</p>';
+ if(!$free)echo '<p class="t4y-pay-notice">'.e(tr('Payment simulation. Use supplied demo identities only. Do not enter real personal or financial details.')).'</p>';
  if($order['status']==='failed')echo '<p class="alert alert-warning" role="status">'.e(tr('Your last payment failed. Choose a method and try again before the reservation expires.')).'</p>';
  echo '<p class="t4y-pay-timer" data-t4y-hold="'.max(0,strtotime($order['hold_expires_at'])-time()).'">'.e(tr('Reservation expires at')).' <strong>'.e($order['hold_expires_at']).' MYT</strong> <span data-t4y-countdown aria-live="polite"></span></p>';
  startForm('pay',['order_id'=>$order['id'],'attempt_key'=>token(16),'checkout_version'=>$version]);
  if($free){echo '<input type="hidden" name="method" value="free"><input type="hidden" name="outcome" value="success"><p>'.e(tr('No payment is required. Confirm to receive your tickets.')).'</p><button class="btn btn-primary t4y-pay-submit" data-t4y-submit>'.e(tr('Confirm free booking')).'</button>';}
  else{
-  echo '<fieldset class="t4y-pay-methods"><legend class="visually-hidden">'.e(tr('Payment method')).'</legend>';
+  echo '<div data-t4y-selection><fieldset class="t4y-pay-methods"><legend class="visually-hidden">'.e(tr('Payment method')).'</legend>';
   foreach(bookingPaymentOptions() as $key=>$option){
-   echo '<div class="t4y-pay-option" data-t4y-method="'.e($key).'"><label class="t4y-pay-choice"><input type="radio" name="method" value="'.e($key).'" required><span class="t4y-pay-icon">'.bookingPaymentIcon($option['icon']).'</span><span><strong>'.e(tr($option['label'])).'</strong><small>'.e(tr($option['hint'])).'</small></span></label><div class="t4y-pay-details">';
-   if($option['providers']){echo '<label for="t4y-provider-'.e($key).'">'.e(tr($option['hint'])).'</label><select class="form-select" id="t4y-provider-'.e($key).'" name="provider['.e($key).']"><option value="">'.e(tr('Select an option')).'</option>';foreach($option['providers'] as $id=>$name)echo '<option value="'.e($id).'">'.e($name).'</option>';echo '</select>';}
-   else echo '<p class="mb-0"><img class="t4y-demo-qr" src="assets/booking-demo-qr.svg" alt="'.e(tr('Sample QR containing demo text only, not a payment request')).'"><strong>'.e(tr('Demo QR only')).'</strong><br>'.e(tr('For this prototype, press Pay below to simulate confirmation. Do not use a banking app.')).'</p>';
-   echo '</div></div>';
+   echo '<div class="t4y-pay-option" data-t4y-method="'.e($key).'"><label class="t4y-pay-choice"><input type="radio" name="method" value="'.e($key).'" required><span class="t4y-pay-icon">'.bookingPaymentIcon($option['icon']).'</span><span><strong>'.e(tr($option['label'])).'</strong><small>'.e(tr($option['hint'])).'</small></span></label></div>';
   }
-  echo '</fieldset><input type="hidden" name="outcome" value="success" data-t4y-outcome><button class="btn btn-primary t4y-pay-submit" data-t4y-submit type="submit">'.e(tr('Pay')).' '.money($order['grand_total']).' ('.e(tr('demo')).')</button><details class="t4y-pay-testing"><summary>'.e(tr('Testing options')).'</summary><label><input type="checkbox" data-t4y-failure> '.e(tr('Simulate a failed payment instead')).'</label><p class="small text-muted">'.e(tr('For coursework testing only. You can retry within the original reservation time.')).'</p></details>';
+  echo '</fieldset><button class="btn btn-primary t4y-pay-submit" type="button" data-t4y-proceed>'.e(tr('Proceed to payment')).'</button></div>';
+  echo '<section class="t4y-pay-stage" data-t4y-stage hidden aria-labelledby="t4y-stage-title"><h4 id="t4y-stage-title" tabindex="-1">'.e(tr('Payment authorisation')).'</h4>';
+  foreach(bookingPaymentOptions() as $key=>$option){
+   echo '<div class="t4y-pay-details" data-t4y-provider-panel="'.e($key).'" hidden><h5>'.e(tr($option['label'])).'</h5>';
+   if($option['providers']){echo '<label for="t4y-provider-'.e($key).'">'.e(tr($option['hint'])).'</label><select disabled class="form-select" id="t4y-provider-'.e($key).'" name="provider['.e($key).']"><option value="">'.e(tr('Select an option')).'</option>';foreach($option['providers'] as $id=>$name)echo '<option value="'.e($id).'">'.e($name).'</option>';echo '</select>';}
+   if($key==='duitnow_qr'){
+    echo '<p class="t4y-pay-qr"><canvas class="t4y-demo-qr" data-t4y-qr-canvas width="232" height="232" role="img" aria-label="'.e(tr('Sample QR containing demo text only, not a payment request')).'" hidden></canvas><span>'.e(tr('Non-payable demonstration QR. Do not scan with a banking app.')).'</span><strong>'.e(tr('Payment amount')).': '.$amount.'</strong><span>'.e(tr('QR validity')).' · <strong data-t4y-qr-countdown>--:--</strong></span><span data-t4y-qr-status role="status" data-loading="'.e(tr('Generating demonstration QR…')).'" data-error="'.e(tr('QR unavailable. Refresh QR to try again.')).'"></span><button class="btn btn-outline-secondary" type="button" data-t4y-qr-refresh>'.e(tr('Refresh QR')).'</button></p><input type="hidden" name="demo_qr_token" data-t4y-qr-token disabled>';
+   }else{
+    echo '<label for="t4y-demo-name-'.e($key).'">'.e(tr('Full name')).'</label><input disabled required class="form-control" id="t4y-demo-name-'.e($key).'" name="demo_identity['.e($key).'][name]" type="text" maxlength="64" pattern="[A-Za-z ]{1,64}" autocomplete="off" spellcheck="false">';
+   }
+   $label=match($key){'fpx'=>'Account ID','card'=>'Card ID','ewallet'=>'Mobile ID (10–11 digits)','duitnow_qr'=>'Transfer reference'};
+   $pattern=match($key){'fpx'=>'FPX\\-[0-9]{3}\\-[0-9]{3}','card'=>'(?:VISA|MC)\\-[0-9]{4}','ewallet'=>'000[0-9]{7,8}','duitnow_qr'=>'QR\\-[0-9]{4}\\-[0-9]{3}'};
+   echo '<label for="t4y-demo-id-'.e($key).'">'.e(tr($label)).'</label><input disabled required class="form-control" id="t4y-demo-id-'.e($key).'" name="demo_identity['.e($key).'][id]" type="text" maxlength="'.($key==='ewallet'?11:32).'" pattern="'.e($pattern).'" autocomplete="off" spellcheck="false"'.($key==='ewallet'?' inputmode="numeric" minlength="10"':'').'>';
+   echo '</div>';
+  }
+  echo '<button class="btn btn-primary t4y-pay-submit" data-t4y-submit data-t4y-pay-label="'.e(tr('Pay')).' '.e($amount).'" data-t4y-qr-label="'.e(tr('Confirm payment')).'" type="submit" disabled>'.e(tr('Pay')).' '.$amount.'</button><button class="btn btn-outline-secondary t4y-pay-back" type="button" data-t4y-back>'.e(tr('Back to checkout')).'</button></section>';
  }
- echo '</form><script src="assets/booking-payment.js?v='.e((string)filemtime(dirname(__DIR__).'/assets/booking-payment.js')).'" defer></script></section>';
+ echo '</form>';if(!$free)echo '<script src="assets/booking-demo-qr-encoder.js"></script>';echo '<script src="assets/booking-payment.js?v='.e((string)filemtime(dirname(__DIR__).'/assets/booking-payment.js')).'" defer></script></section>';
 }

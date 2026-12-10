@@ -215,11 +215,12 @@ function bookingHandle(): void {
    $t=one('SELECT * FROM tickets WHERE id=? FOR UPDATE',[$tr['ticket_id']]);must((bool)$t && $t['status']==='valid' && !$t['checked_in_at'],'Ticket is no longer transferable.');
    $s=one('SELECT s.start_at,e.transfers_enabled,e.status FROM booking_items bi JOIN booking_orders o ON o.id=bi.order_id JOIN event_sessions s ON s.id=o.session_id JOIN events e ON e.id=s.event_id WHERE bi.id=?',[$t['booking_item_id']]);
    must($s&&$s['transfers_enabled']&&$s['status']==='published'&&strtotime($s['start_at'])>time(),'Event transfer cutoff has passed.');
-   q('UPDATE tickets SET token_nonce=?,holder_email=? WHERE id=?',[token(16),$tr['recipient_email'],$t['id']]);
+   q('UPDATE tickets SET token_nonce=?,holder_email=?,ticket_code=? WHERE id=?',[token(16),$tr['recipient_email'],'TK-'.strtoupper(substr(token(9),0,16)),$t['id']]);
+   q('UPDATE guest_ticket_access SET expires_at=NOW() WHERE ticket_id=? AND expires_at>NOW()',[$t['id']]);
    q('UPDATE ticket_transfers SET accepted_at=NOW() WHERE id=?',[$tr['id']]);
    $guest=token(24);q('INSERT INTO guest_ticket_access(ticket_id,token_hash,expires_at) VALUES(?,?,DATE_ADD(NOW(),INTERVAL 120 DAY))',[$t['id'],hash('sha256',$guest)]);
    externalMail($tr['recipient_email'],APP_NAME.' ticket transfer accepted','Your ticket: '.mailLink('guest',$guest));
-   $owner=one('SELECT o.user_id FROM booking_items bi JOIN booking_orders o ON o.id=bi.order_id WHERE bi.id=?',[$t['booking_item_id']]);if($owner)notify((int)$owner['user_id'],'Official ticket transfer accepted','Ticket '.$t['ticket_code'].' transferred successfully. Its old QR payload has been invalidated; the original purchaser remains responsible for applicable refunds.');
+   $owner=one('SELECT o.user_id FROM booking_items bi JOIN booking_orders o ON o.id=bi.order_id WHERE bi.id=?',[$t['booking_item_id']]);if($owner)notify((int)$owner['user_id'],'Official ticket transfer accepted','Ticket '.$t['ticket_code'].' transferred successfully. Its old QR payload and manual admission code have been invalidated; the original purchaser remains responsible for applicable refunds.');
    audit('ticket_transfer_accepted','tickets',(int)$t['id']);return $guest;
   });message('Ticket transfer accepted; former QR invalidated. Guest-access link queued by email.');go('guest',['token'=>$guestToken]);
  }
@@ -371,13 +372,27 @@ function bookingHandle(): void {
   });message('Booking updated. The original checkout deadline is unchanged.');go('booking',['order_id'=>$id]);
  }
  if($a==='pay'){
-  $u=requireLogin();$orderId=positive('order_id');$key=req('attempt_key',100);
+  $u=requireLogin();$orderId=positive('order_id');
+  if(array_key_exists('demo_qr_refresh',$_POST)){
+   // Same authenticated, CSRF-protected pay route; this branch performs reads only.
+   must($_POST['demo_qr_refresh']==='1','Invalid QR refresh request.');
+   $o=one('SELECT * FROM booking_orders WHERE id=? AND user_id=?',[$orderId,$u['id']]);
+   must((bool)$o,'Unknown booking.');
+   $items=all('SELECT * FROM booking_items WHERE order_id=? ORDER BY id',[$orderId]);
+   $version=bookingCheckoutVersion($o,$items);
+   must(hash_equals($version,req('checkout_version',64)),'Booking changed. Reopen checkout before paying.');
+   $challenge=bookingIssueDemoQr($o,$version,time());
+   header('Content-Type: application/json; charset=UTF-8');header('Cache-Control: no-store, private');
+   echo json_encode($challenge,JSON_THROW_ON_ERROR);exit;
+  }
+  $key=req('attempt_key',100);
   $orderInfo=one('SELECT session_id FROM booking_orders WHERE id=? AND user_id=?',[$orderId,$u['id']]);must((bool)$orderInfo,'Unknown booking.');
-  $notice=tx(function()use($u,$orderId,$key,$orderInfo){
+  $paidRedirect=false;
+  $notice=tx(function()use($u,$orderId,$key,$orderInfo,&$paidRedirect){
    one('SELECT id FROM event_sessions WHERE id=? FOR UPDATE',[$orderInfo['session_id']]);
    $o=one('SELECT * FROM booking_orders WHERE id=? FOR UPDATE',[$orderId]);must((bool)$o && (int)$o['user_id']===(int)$u['id'],'Not your booking.');
-   $prior=one('SELECT * FROM payment_transactions WHERE attempt_key=?',[$key]);if($prior){must((int)$prior['order_id']===$orderId,'Attempt key belongs to another booking');return 'Repeated payment submission safely ignored.';}
-   if($o['status']==='paid')return 'Booking already paid. Tickets were not issued again.';
+   $prior=one('SELECT * FROM payment_transactions WHERE attempt_key=?',[$key]);if($prior){must((int)$prior['order_id']===$orderId,'Attempt key belongs to another booking');$paidRedirect=$o['status']==='paid';return 'Repeated payment submission safely ignored.';}
+   if($o['status']==='paid'){$paidRedirect=true;return 'Booking already paid. Tickets were not issued again.';}
    must(in_array($o['status'],['pending','failed'],true),'Booking is not awaiting payment.');
    if(strtotime($o['hold_expires_at'])<=time()){
     q("UPDATE booking_orders SET status='expired' WHERE id=?",[$orderId]);return 'Hold expired. Please reserve the tickets again.';
@@ -393,6 +408,7 @@ function bookingHandle(): void {
    must(venueSessionBookingAllowed((int)$o['session_id']),venueBookingMessage());
    $s=sessionBookingInfo((int)$o['session_id']);must($s&&$s['event_status']==='published'&&$s['status']==='scheduled'&&strtotime($s['start_at'])>time(),'Event unavailable.');
    [$method,$provider,$result]=bookingPaymentSelection($_POST,cents($o['grand_total']));
+   if($method==='duitnow_qr')bookingConsumeDemoQr($_POST,$o,bookingCheckoutVersion($o,$checkoutItems),time());
    $state=$result==='success'?'success':'failed';
    q('INSERT INTO payment_transactions(order_id,attempt_key,method,provider,status,amount) VALUES(?,?,?,?,?,?)',[$orderId,$key,$method,$provider,$state,$o['grand_total']]);
    if($state==='failed'){q("UPDATE booking_orders SET status='failed' WHERE id=?",[$orderId]);audit('payment_failed','booking_orders',$orderId);return 'Simulated payment failed; retry before original hold deadline.';}
@@ -451,8 +467,8 @@ function bookingHandle(): void {
     if($earned>0){$expiry=rewardsSchemaReady()?rewardsExpiryAt((int)($program['points_expiry_days']??0)):null;rewardsWriteLedgerEntry((int)$u['id'],$orderId,$earned,'earn','earn-'.$orderId,$expiry);}}
    notify((int)$u['id'],'Booking confirmed: '.$o['booking_ref'],'Tickets issued. Access your individual QR tickets in your '.APP_NAME.' dashboard.');
    audit('booking_paid','booking_orders',$orderId);
-   return 'Simulated payment successful. Individual QR tickets issued.';
-  });message($notice);go('booking',['order_id'=>$orderId]);
+   $paidRedirect=true;return 'Simulated payment successful. Individual QR tickets issued.';
+  });message($notice);if($paidRedirect)go('customer_tickets',['order_id'=>$orderId]);go('booking',['order_id'=>$orderId]);
  }
  if($a==='cancel_order'){
   $u=requireLogin();$id=positive('order_id');$lookup=one('SELECT session_id FROM booking_orders WHERE id=? AND user_id=?',[$id,$u['id']]);must((bool)$lookup,'Booking access denied.');tx(function()use($u,$id,$lookup){
@@ -1105,7 +1121,7 @@ function bookingView(): void {
   $status=bookingDisplayStatus($o);
   if(!adminTaskEnabled()&&$owner&&$status==='paid'){
    bookingProgress('confirmed');
-   echo '<section class="customer-booking-confirmation" aria-labelledby="customer-booking-confirmation-title"><p class="customer-booking-eyebrow">'.e(tr('Booking reference')).' · '.e($o['booking_ref']).'</p><h2 id="customer-booking-confirmation-title">'.e(tr('Booking confirmed')).'</h2><p role="status">'.e(tr('Your booking is confirmed. Your tickets are ready in My tickets.')).'</p><dl><div><dt>'.e(tr('Event')).'</dt><dd>'.e($o['event_title']).'</dd></div><div><dt>'.e(tr('Session')).'</dt><dd>'.e($o['session_label']).' · '.e($o['start_at']).' MYT</dd></div><div><dt>'.e(tr('Venue')).'</dt><dd>'.e($o['venue_name']).'</dd></div></dl><dl class="customer-booking-totals"><div><dt>'.e(tr('Subtotal')).'</dt><dd>'.e(money($o['subtotal'])).'</dd></div><div><dt>'.e(tr('Discount')).'</dt><dd>−'.e(money($o['discount_total'])).'</dd></div><div><dt>'.e(tr('Fees')).'</dt><dd>'.e(money($o['fee_total'])).'</dd></div><div class="customer-booking-totals__grand"><dt>'.e(tr('Total paid')).'</dt><dd>'.e(money($o['grand_total'])).'</dd></div></dl><div class="customer-booking-confirmation__actions"><a class="btn btn-primary" href="'.e(url('customer_tickets')).'">'.e(tr('View my tickets')).'</a><a class="btn btn-outline-primary" href="'.e(url('customer_bookings')).'">'.e(tr('View my bookings')).'</a></div></section>';
+   echo '<section class="customer-booking-confirmation" aria-labelledby="customer-booking-confirmation-title"><p class="customer-booking-eyebrow">'.e(tr('Booking reference')).' · '.e($o['booking_ref']).'</p><h2 id="customer-booking-confirmation-title">'.e(tr('Booking confirmed')).'</h2><p role="status">'.e(tr('Your booking is confirmed. Your tickets are ready in My tickets.')).'</p><dl><div><dt>'.e(tr('Event')).'</dt><dd>'.e($o['event_title']).'</dd></div><div><dt>'.e(tr('Session')).'</dt><dd>'.e($o['session_label']).' · '.e($o['start_at']).' MYT</dd></div><div><dt>'.e(tr('Venue')).'</dt><dd>'.e($o['venue_name']).'</dd></div></dl><dl class="customer-booking-totals"><div><dt>'.e(tr('Subtotal')).'</dt><dd>'.e(money($o['subtotal'])).'</dd></div><div><dt>'.e(tr('Discount')).'</dt><dd>−'.e(money($o['discount_total'])).'</dd></div><div><dt>'.e(tr('Fees')).'</dt><dd>'.e(money($o['fee_total'])).'</dd></div><div class="customer-booking-totals__grand"><dt>'.e(tr('Total paid')).'</dt><dd>'.e(money($o['grand_total'])).'</dd></div></dl><div class="customer-booking-confirmation__actions"><a class="btn btn-primary" href="'.e(url('customer_tickets',['order_id'=>$id])).'">'.e(tr('View my tickets')).'</a><a class="btn btn-outline-primary" href="'.e(url('customer_bookings')).'">'.e(tr('View my bookings')).'</a><a class="btn btn-outline-primary" href="'.e(url('ticket_pdf',['order_id'=>$id,'document'=>'receipt'])).'">'.e(tr('Payment receipt')).'</a></div></section>';
    return;
   }
   if(!adminTaskEnabled()&&$owner)bookingProgress('checkout');
@@ -1200,14 +1216,14 @@ function bookingView(): void {
     foreach($items as $item)field('qty['.$item['category_id'].']',$item['category_name'],'number',$item['qty'],'min="0" max="100" required');
     endForm('Update booking');
    }
-   bookingPaymentView($o,$version);echo '<div class="mt-3">'.postButton('cancel_order','Cancel unpaid hold','btn btn-outline-danger',['order_id'=>$id]).'</div>';
+   bookingPaymentView($o,$version);echo '<div class="mt-3">'.postButton('cancel_order','Cancel booking','btn btn-outline-danger',['order_id'=>$id]).'</div>';
   }elseif($status==='expired')echo '<p class="alert alert-warning">This reservation expired. Inventory has been released. Make a new booking to continue.</p>';
   if(adminTaskEnabled())endPanel();}
   if(adminTaskIs('order_tickets')){if(adminTaskEnabled())panel('Issued tickets');if($o['status']==='paid'){
    echo '<p>Paid: '.e($o['paid_at']).'. <a href="'.e(url('ticket_pdf',['order_id'=>$id])).'">Download ticket summary (PDF)</a></p>';
    $ts=all('SELECT t.*,c.name category_name FROM tickets t JOIN booking_items bi ON bi.id=t.booking_item_id JOIN ticket_categories c ON c.id=bi.category_id WHERE bi.order_id=? ORDER BY t.id',[$id]);
-   echo '<script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script><div class="row g-3">';foreach($ts as $t){$payload=ticketPayload($t);
-    echo '<div class="col-lg-6"><div class="card"><div class="card-body"><h3 class="h6">'.e($t['ticket_code']).' · '.e($t['category_name']).'</h3><p>Status: '.b($t['status']).' · '.e($t['holder_email']).'</p><p>Paid ticket: '.money($t['paid_amount']).' + fee '.money($t['fee_paid']).'</p><div class="qrbox" data-qr="'.e($payload).'"></div><div class="code-token small">'.e($payload).'</div><p class="small text-muted">QR is validated against current live status; copied screenshots may be invalid or already used.</p>';
+   echo '<div class="row g-3">';foreach($ts as $t){
+    echo '<div class="col-lg-6"><div class="card"><div class="card-body"><h3 class="h6">'.e($t['ticket_code']).' · '.e($t['category_name']).'</h3><p>Status: '.b($t['status']).' · '.e($t['holder_email']).'</p><p>Paid ticket: '.money($t['paid_amount']).' + fee '.money($t['fee_paid']).'</p>';
     if(($owner||!adminTaskEnabled())&&$t['status']==='valid'&&!$t['checked_in_at']){echo '<a href="'.e(url('support',['ticket_id'=>$t['id']])).'">Request refund</a> · ';startForm('transfer_request',['ticket_id'=>$t['id']]);field('recipient_email','Formal transfer recipient email','email');endForm('Invite transfer');}
     echo '</div></div></div>';
    }echo '</div>';

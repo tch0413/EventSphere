@@ -31,6 +31,17 @@ function decodeTicketPayload(string $payload): ?int {
  $expect=substr(hash_hmac('sha256',"{$m[1]}:{$m[2]}",secret()),0,28);
  return hash_equals($expect,$m[3])?(int)$m[1]:null;
 }
+/** Booking QR is a bearer credential; domain separation prevents use as a legacy ticket token. */
+function bookingAdmissionPayload(int $orderId,string $bookingRef): string {
+ return 'ESB:'.$orderId.':'.hash_hmac('sha256','EventSphere:booking-admission:v1:'.$orderId.':'.$bookingRef,secret());
+}
+function decodeBookingAdmissionPayload(string $payload): ?int {
+ if(!preg_match('/^ESB:([1-9][0-9]*):[a-f0-9]{64}$/D',$payload,$m))return null;
+ $id=filter_var($m[1],FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);
+ if($id===false)return null;
+ $order=one('SELECT booking_ref FROM booking_orders WHERE id=?',[$id]);
+ return $order&&hash_equals(bookingAdmissionPayload($id,(string)$order['booking_ref']),$payload)?$id:null;
+}
 function sessionBookingInfo(int $sessionId): ?array {
  return one('SELECT s.*,e.title AS event_title,e.status AS event_status,e.sales_start,e.sales_end,e.published_at,e.max_per_order,e.hold_minutes,e.fee_per_ticket,e.transfers_enabled,e.category_tag,e.id AS event_id FROM event_sessions s JOIN events e ON e.id=s.event_id WHERE s.id=?',[$sessionId]);
 }

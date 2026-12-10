@@ -5,6 +5,7 @@ require_once dirname(__DIR__).'/app/demo_email_policy.php';
 require_once dirname(__DIR__).'/app/venue_booking_policy.php';
 require_once dirname(__DIR__).'/features/RewardLedger.php';
 require_once dirname(__DIR__).'/app/experience_ui.php';
+require_once __DIR__.'/CustomerTickets.php';
 /** Own the customer card bookmark action; do not alter Event Management's CRUD handler. */
 function customerPortalHandle(): void {
     if (!posted('customer_favourite')) return;
@@ -139,14 +140,6 @@ function customerBookingsView(array $u): void {
     panel('Booking history');$rows=[];
     foreach($orders as $o){$rows[]=[e($o['booking_ref']),e($o['title']),e(($o['label']??'').' · '.$o['start_at']).' MYT',b(bookingDisplayStatus($o)),money($o['grand_total']),'<a class="btn btn-sm btn-outline-primary" href="'.e(url('booking',['order_id'=>$o['id']])).'">'.e(tr('Open')).'</a>'];}
     tbl(['Booking reference','Event','Session','Status','Total','Action'],$rows);endPanel();
-}
-function customerTicketsView(array $u): void {
-    $tickets=all('SELECT t.ticket_code,t.status,t.checked_in_at,t.issued_at,c.name AS category_name,o.id AS order_id,e.title,s.start_at FROM tickets t JOIN booking_items bi ON bi.id=t.booking_item_id JOIN booking_orders o ON o.id=bi.order_id JOIN ticket_categories c ON c.id=bi.category_id JOIN event_sessions s ON s.id=o.session_id JOIN events e ON e.id=s.event_id WHERE o.user_id=? AND o.status=\'paid\' AND LOWER(t.holder_email)=LOWER(?) ORDER BY s.start_at DESC,t.id DESC LIMIT 150',[$u['id'],$u['email']]);
-    echo '<section class="customer-section-heading"><div><div class="customer-section-kicker">'.e(tr('YOUR ADMISSIONS')).'</div><h2>'.e(tr('My tickets')).'</h2><p>'.e(tr('Open a ticket to view its QR code and current admission status.')).'</p></div></section>';
-    if(!$tickets){customerEmpty('No tickets issued yet','Your tickets will appear after a successful checkout.','customer_events','Explore events');return;}
-    panel('Issued e-tickets');$rows=[];
-    foreach($tickets as $t)$rows[]=[e($t['ticket_code']),e($t['title']),e($t['category_name']),e($t['start_at']).' MYT',b($t['status']).($t['checked_in_at']?' · '.e(tr('Checked in')):''),'<a class="btn btn-sm btn-outline-primary" href="'.e(url('booking',['order_id'=>$t['order_id']])).'">'.e(tr('View QR')).'</a>'];
-    tbl(['Ticket','Event','Category','Session','Status','Access'],$rows);endPanel();
 }
 function customerFavoritesView(array $u): void {
     $events=customerVisibleEvents();$saved=array_map('intval',array_column(all('SELECT event_id FROM favorites WHERE user_id=?',[$u['id']]),'event_id'));

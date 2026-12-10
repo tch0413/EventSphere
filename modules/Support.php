@@ -10,7 +10,7 @@ function supportCanManage(array $case): bool {
 }
 function supportHandle(): void {
  careHandle();
- $a=(string)($_POST['action']??'');if(!in_array($a,['staff_help','case_create','refund_create','case_message','case_manage','case_archive','refund_decision','refund_retry','refund_withdraw'],true))return;
+ $a=(string)($_POST['action']??'');if(!in_array($a,['staff_help','case_create','refund_create','refund_create_single','case_message','case_manage','case_archive','refund_decision','refund_retry','refund_withdraw'],true))return;
  if($a==='staff_help'){
   must(time()-(int)($_SESSION['staffhelp_last']??0)>600,'A recent request was received; try later if required.');
   $_SESSION['staffhelp_last']=time();
@@ -33,12 +33,14 @@ function supportHandle(): void {
   q('INSERT INTO support_cases(user_id,event_id,type,subject,description) VALUES(?,?,?,?,?)',[$u['id'],$event?:null,$type,$subject,$text]);
   $id=(int)db()->lastInsertId();audit('support_case_create','support_cases',$id);message('Support case created.');go('support',['id'=>$id]);
  }
- if($a==='refund_create'){
+ if(in_array($a,['refund_create','refund_create_single'],true)){
   $u=requireVerified();$tid=positive('ticket_id');must(($_POST['refund_confirm']??null)==='1',tr('Confirm your refund request before submitting.'));$kind=$_POST['refund_reason']??'other';$reason=refundRequestDescription($kind,$_POST['description']??null);
-  $ids=refundBatchSelection($_POST,$tid);$input=$_POST;
+  $input=$_POST;$single=$a==='refund_create_single';
+  if($single){must(in_array('customer',$u['roles']??[],true),tr('Customer access required.'));must(!isset($input['refund_tickets'])&&!isset($input['refund_batch']),tr('Invalid ticket selection.'));$ids=[$tid];$input['refund_batch']='1';}else $ids=refundBatchSelection($input,$tid);
   try{$requestIds=tx(function()use($u,$tid,$ids,$reason,$input){
-   $anchor=one('SELECT o.id order_id,o.user_id,o.session_id,s.event_id FROM tickets t JOIN booking_items bi ON bi.id=t.booking_item_id JOIN booking_orders o ON o.id=bi.order_id JOIN event_sessions s ON s.id=o.session_id WHERE t.id=?',[$tid]);must((bool)$anchor&&(int)$anchor['user_id']===(int)$u['id'],tr('Only the original purchaser may request a refund.'));
+   $anchor=one('SELECT o.id order_id,o.user_id,o.session_id,s.event_id,o.status order_status FROM tickets t JOIN booking_items bi ON bi.id=t.booking_item_id JOIN booking_orders o ON o.id=bi.order_id JOIN event_sessions s ON s.id=o.session_id WHERE t.id=?',[$tid]);must((bool)$anchor&&(int)$anchor['user_id']===(int)$u['id'],tr('Only the original purchaser may request a refund.'));
    one('SELECT id FROM events WHERE id=? FOR UPDATE',[$anchor['event_id']]);one('SELECT id FROM event_sessions WHERE id=? FOR UPDATE',[$anchor['session_id']]);
+   $order=one('SELECT id,status FROM booking_orders WHERE id=? FOR UPDATE',[$anchor['order_id']]);must((bool)$order&&$order['status']==='paid',tr('Only paid bookings can be refunded.'));
    $at=date('Y-m-d H:i:s');$validated=[];
    foreach($ids as $selectedId){
     $t=one('SELECT t.*,bi.order_id FROM tickets t JOIN booking_items bi ON bi.id=t.booking_item_id WHERE t.id=? FOR UPDATE',[$selectedId]);must((bool)$t&&(int)$t['order_id']===(int)$anchor['order_id']&&isTicketOwner($selectedId,(int)$u['id']),tr('Only tickets from your selected booking may be refunded.'));
@@ -120,6 +122,7 @@ function supportView(): void {
  
   if(adminTaskEnabled()&&!adminTaskIs('detail'))echo '<p class="text-muted">Case #'.e($id).' · '.e($c['subject']).' · '.e($c['status']).'</p>';
   if(supportCanManage($c)){
+   if(adminTaskEnabled()&&adminTaskIs('decision')&&!adminTaskIs('detail')&&$c['type']==='refund')refundCaseSummary($c);
    if(adminTaskEnabled()&&adminTaskIs('decision')&&($c['type']!=='refund'||($c['approval_status']!=='pending'&&$c['financial_status']!=='needs_action')))echo '<p class="alert alert-info">There is no pending refund decision or failed settlement for this case.</p>';
    if(adminTaskIs('decision')&&$c['type']==='refund' && ($c['approval_status']==='pending'||$c['financial_status']==='needs_action')){
     panel('Refund decision & settlement');startForm($c['approval_status']==='pending'?'refund_decision':'refund_retry',['id'=>$id]);
@@ -146,7 +149,7 @@ function supportView(): void {
   endPanel();
  }
  if(adminTaskIs('create')){
- panel('Create support case');startForm('case_create');choices('type','Issue type',['general'=>'General','booking'=>'Booking','ticket'=>'Ticket access','payment'=>'Payment','dispute'=>'Dispute','staff'=>'Staff contact admin']);field('subject','Subject');area('description','Describe the issue');endForm('Submit case');endPanel();
+ panel('Create support case');if(hasRole('customer'))echo '<p>'.rf('To request a refund, select the ticket in My tickets.').'</p><p><a class="btn btn-outline-primary" href="'.e(url('customer_tickets')).'">'.rf('My tickets').'</a></p>';startForm('case_create');choices('type','Issue type',['general'=>'General','booking'=>'Booking','ticket'=>'Ticket access','payment'=>'Payment','dispute'=>'Dispute','staff'=>'Staff contact admin']);field('subject','Subject');area('description','Describe the issue');endForm('Submit case');endPanel();
  }
  
 

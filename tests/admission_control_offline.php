@@ -13,6 +13,7 @@ function isAdmin():bool{return (bool)$GLOBALS['admissionTestAdmin'];}
 function staffPermissions(?array $user=null):array{return $user['permissions']??[];}
 function adminTaskEnabled():bool{return false;}
 function all(string $sql,array $params=[]):array{
+ if(strpos($sql,'SELECT s.id,s.event_id,s.label,s.start_at,e.title')===0)return [];
  if(strpos($sql,'SELECT DISTINCT e.id,e.title FROM events e JOIN event_sessions')===0)return [['id'=>7,'title'=>'Offline event']];
  throw new RuntimeException('Unexpected query in offline test: '.$sql);
 }
@@ -53,7 +54,7 @@ admissionVerify(str_contains($scanHtml,'id="admission-camera"')&&str_contains($s
 admissionVerify(str_contains($scanHtml,'data-admission-tab="scan"')&&str_contains($scanHtml,'data-admission-tab="upload"')&&str_contains($scanHtml,'data-admission-tab="manual"')&&str_contains($scanHtml,'admission-camera-scanline'),'Scanner renders the three modes and live camera framing');
 $source=file_get_contents(dirname(__DIR__).'/shared/Checkin.php');
 $duplicateCheck=strpos($source,"must(!\$t['checked_in_at']&&!(bool)scalar('SELECT COUNT(*) FROM checkins WHERE ticket_id=?',[\$ticketId])");
-$insert=strpos($source,"q('INSERT INTO checkins(ticket_id,staff_id)");
+$insert=strpos($source,"q('INSERT INTO checkins(ticket_id,staff_id)",$duplicateCheck?:0);
 admissionVerify($duplicateCheck!==false&&$insert!==false&&$insert>$duplicateCheck,'Admission insert remains after the duplicate check');
 admissionVerify(strpos($source,"must((int)\$t['event_id']===\$eventId")!==false&&strpos($source,"must(checkinCanAccessTicket(\$u,\$t)")!==false,'Admission enforces selected-event matching and existing staff access');
 admissionVerify(strpos($source,'if(!$isManual)must(decodeTicketPayload($payload)===$ticketId')!==false,'Signed QR payload is rechecked after locking the ticket');

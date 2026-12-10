@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require_once __DIR__.'/ReportExport.php';
 require_once __DIR__.'/ReportCentre.php';
+require_once __DIR__.'/CustomerTickets.php';
 require_once dirname(__DIR__).'/app/organiser_events.php';
 /** The existing ticket, event and refund access rules remain authoritative. */
 function pdfOutput(string $file,string $heading,array $lines): never {
@@ -18,11 +19,14 @@ function esReportRefundSummary(array $u,int $id): never {
 }
 function exportHandle(string $page): void {
  if($page==='ticket_pdf'){
+  $document=$_GET['document']??null;
+  if($document!==null){must(is_string($document)&&in_array($document,['receipt','admission'],true),'Invalid ticket document.');customerTicketExport($document);}
   $u=requireLogin();$id=(int)($_GET['order_id']??0);
   $o=one('SELECT * FROM booking_orders WHERE id=?',[$id]);must((bool)$o&&((int)$o['user_id']===(int)$u['id']||isAdmin())&&$o['status']==='paid','Ticket export not permitted.');
-  $tickets=all('SELECT t.* FROM tickets t JOIN booking_items bi ON bi.id=t.booking_item_id WHERE bi.order_id=? ORDER BY t.id',[$id]);
-  $rows=[];foreach($tickets as $t)$rows[]=[$t['ticket_code'],$t['status'],ticketPayload($t)];
-  esReportDeliver('Tickets_'.$o['booking_ref'],'Booking and ticket summary',[['Ticket reference',24],['Status',18],['Signed QR payload',85]],$rows,'pdf','Selected paid booking',true,['Booking: '.$o['booking_ref'].' · Paid: '.money($o['grand_total']),'Private ticket reference: keep this document secure. This summary does not replace live ticket validation.']);
+  if(!isAdmin()){$_GET['order_id']=$id;customerTicketExport('admission');}
+  $tickets=all('SELECT t.* FROM tickets t JOIN booking_items bi ON bi.id=t.booking_item_id WHERE bi.order_id=?'.(isAdmin()?'':' AND LOWER(t.holder_email)=LOWER(?)').' ORDER BY t.id',isAdmin()?[$id]:[$id,$u['email']]);
+  $rows=[];foreach($tickets as $t)$rows[]=[$t['ticket_code'],$t['status']];
+  esReportDeliver('Tickets_'.$o['booking_ref'],'Booking and ticket summary',[['Ticket reference',34],['Status',24]],$rows,'pdf','Selected paid booking',true,['Booking: '.$o['booking_ref'].' · Paid: '.money($o['grand_total']),'Private ticket reference: keep this document secure. This summary does not replace live ticket validation.']);
  }
  if($page==='report'&&esReportRequested()&&isset($_GET['organiser_performance']))oePerformanceExport(oeInt($_GET['event_id']??null));
  if($page==='report'&&esReportRequested()&&isset($_GET['report_kind']))esReportCentreDownload();
@@ -42,8 +46,8 @@ function guestTicketView(): void {
  $raw=(string)($_GET['token']??'');$row=one('SELECT g.*,t.* FROM guest_ticket_access g JOIN tickets t ON t.id=g.ticket_id WHERE g.token_hash=? AND g.expires_at>NOW()', [hash('sha256',$raw)]);
  must((bool)$row,'Restricted guest ticket link has expired.');
  panel('Transferred guest ticket');echo '<p>Ticket: '.e($row['ticket_code']).' · Status: '.b($row['status']).'</p><p>Recipient: '.e($row['holder_email']).'</p>';
- if($row['status']==='valid'){
-  $payload=ticketPayload($row);echo '<script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script><div class="qrbox" data-qr="'.e($payload).'"></div><div class="code-token">'.e($payload).'</div>';
+ if($row['status']==='valid'&&empty($row['checked_in_at'])){
+  $payload=ticketPayload($row);customerTicketAssets();echo '<div class="es-ticket-qr"><canvas width="232" height="232" data-admission-qr="'.e($payload).'" aria-label="'.e(tr('Admission QR')).'"></canvas></div><div class="es-ticket-manual"><small>'.e(tr('Manual admission code')).'</small><code>'.e($row['ticket_code']).'</code></div>';
  }else echo '<p>This ticket is no longer valid.</p>';
  endPanel();
 }

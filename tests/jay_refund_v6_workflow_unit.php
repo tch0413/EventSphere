@@ -6,7 +6,7 @@ require_once dirname(__DIR__).'/features/RefundPolicy.php';
 require_once dirname(__DIR__).'/modules/Support.php';
 date_default_timezone_set('Asia/Kuala_Lumpur');$_SESSION=['locale'=>'en'];$_GET=[];
 function must(bool $ok,string $m='Denied'):void{if(!$ok)throw new DomainException($m);}
-function requireLogin():array{return ['id'=>7,'verified_at'=>'yes'];}
+function requireLogin():array{return ['id'=>7,'verified_at'=>'yes','roles'=>['customer']];}
 function requireVerified():array{return requireLogin();}
 function positive(string $key):int{return (int)$_POST[$key];}
 function cents(mixed $v):int{return (int)round((float)$v*100);}
@@ -21,6 +21,7 @@ function activeFor(int $ticket,int $exclude=0):array{return array_values(array_f
 function one(string $s,array $p=[]):?array{
  $t=$GLOBALS['tickets'][$p[0]??0]??null;
  if(str_starts_with($s,'SELECT o.id order_id'))return $t?array_intersect_key($t,array_flip(['order_id','user_id','event_id','session_id'])):null;
+ if(str_starts_with($s,'SELECT id,status FROM booking_orders'))return ['id'=>$p[0],'status'=>$GLOBALS['orderStatus']??'paid'];
  if(str_starts_with($s,'SELECT id FROM events')||str_starts_with($s,'SELECT id FROM event_sessions'))return ['id'=>$p[0]];
  if(str_starts_with($s,'SELECT t.*,bi.order_id'))return $t;
  if(str_starts_with($s,'SELECT s.*,e.id event_id'))return ['event_id'=>5,'event_status'=>'published','status'=>'scheduled','start_at'=>$GLOBALS['start'],'postponed_at'=>null,'postpone_window_days'=>14];
@@ -64,3 +65,11 @@ resetFixture();batch();$_POST=['action'=>'refund_withdraw','id'=>'101','withdraw
 check(refundIsWithdrawn($cases[101])&&$tickets[42]['status']==='valid'&&$tickets[43]['status']==='refund_pending'&&$cases[101]['estimate']==='50.00'&&end($audit)===['refund_withdrawn',101],'Withdrawal preserves estimate and other ticket, restores only eligible ticket and writes audit');
 try{refundWithdraw(101,7);throw new RuntimeException('Duplicate withdrawal accepted');}catch(DomainException){check(count($audit)===3,'Repeat withdrawal rejected without extra write');}
 resetFixture();batch();foreach(['cancelled','approved','payout','wrong_owner'] as $mode){$origCases=$cases;$origTickets=$tickets;$attempts=[];if($mode==='cancelled')$tickets[42]['event_status']='cancelled';if($mode==='approved')$cases[101]['approval_status']='approved';if($mode==='payout')$attempts[101]=[['id'=>999]];$before=[$cases,$tickets,$audit];try{refundWithdraw(101,$mode==='wrong_owner'?8:7);throw new RuntimeException('Unsafe withdrawal accepted');}catch(DomainException){check([$cases,$tickets,$audit]===$before,'Withdrawal blocked with no writes: '.$mode);}$cases=$origCases;$tickets=$origTickets;}
+
+function singleRequest(array $extra=[]):?Redirected{
+ $_POST=array_replace(['action'=>'refund_create_single','ticket_id'=>'42','refund_quote'=>[42=>'5000'],'refund_reason'=>'wrong_ticket','refund_confirm'=>'1'],$extra);try{supportHandle();return null;}catch(Redirected $e){return $e;}
+}
+resetFixture();$r=singleRequest();check($r?->params===['id'=>101]&&count($cases)===1&&$cases[101]['ticket_id']===42&&$tickets[42]['status']==='refund_pending'&&$tickets[43]['status']==='valid','Single ticket request affects only clicked ticket');
+resetFixture();$r=singleRequest(['refund_quote'=>[42=>'1']]);check($r?->params===['ticket_id'=>42]&&count($cases)===0,'Changed single quote returns to fresh estimate without writes');
+foreach([['refund_tickets'=>['42','43']],['refund_batch'=>'1'],['ticket_id'=>'45']] as $bad){resetFixture();try{singleRequest($bad);throw new RuntimeException('Invalid single request accepted');}catch(DomainException){check(count($cases)===0,'Single refund rejects extra ticket selection or wrong owner');}}
+resetFixture();$GLOBALS['orderStatus']='pending';try{singleRequest();throw new RuntimeException('Unpaid booking accepted');}catch(DomainException){check(count($cases)===0,'Unpaid booking rejected before refund writes');}unset($GLOBALS['orderStatus']);

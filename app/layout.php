@@ -69,10 +69,9 @@ function adminSidebar(string $page): void {
  $parents=['create'=>'list','layout_form'=>'layouts','block_form'=>'blocks','details'=>'list','status'=>'list','translations'=>'list','sessions'=>'list','detail'=>'list','order_tickets'=>'tickets','order_payments'=>'payments','complimentary'=>'tickets','manual'=>'scan','manage'=>'list','decision'=>'refunds','template'=>'list','publish'=>'list','promo_create'=>'promotions','promo_edit'=>'promotions','bundle_create'=>'bundles','ticket_refund'=>'refunds'];
  // 'create' is a first-class staff task, so don't map it to list on that route.
  $activeTask=($page==='uam'&&$current==='create')?'create':($parents[$current]??$current);
- $ticketOperation='';
- if($page==='booking'&&in_array($current,['list','payments','detail','order_payments'],true))$ticketOperation='Booking management';
- elseif(($page==='booking'&&in_array($current,['tickets','complimentary','order_tickets'],true))||$page==='category')$ticketOperation='Event tickets';
- elseif($page==='checkin'&&in_array($current,['scan','history','detail'],true))$ticketOperation='Admission control';
+ $bookingDestination='';
+ if(in_array($page,['booking','category'],true))$bookingDestination='Bookings';
+ elseif($page==='checkin'&&in_array($current,['scan','history','detail'],true))$bookingDestination='Admission control';
  if($page==='support'&&function_exists('careQueryInt')){if(careQueryText('care')==='refunds'||(careQueryInt('id')&&scalar('SELECT type FROM support_cases WHERE id=?',[careQueryInt('id')])==='refund'))$activeTask='refunds';}
  echo '<div class="customer-mobile-menu"><button class="btn btn-outline-primary" type="button" data-bs-toggle="collapse" data-bs-target="#adminSidebar" aria-controls="adminSidebar" aria-expanded="false">☰ '.e(tr('Admin navigation')).'</button></div>';
  echo '<aside class="customer-sidebar collapse admin-sidebar" id="adminSidebar" aria-label="'.e(tr('Administrator navigation')).'"><div class="customer-side-logo"><span class="customer-side-emblem" aria-hidden="true">✧</span><span>'.e(APP_NAME).'<small>'.e(tr('Administrator')).' · '.e(tr('Workspace')).'</small></span></div>';
@@ -101,14 +100,14 @@ function adminSidebar(string $page): void {
   }
    $open=false;
    foreach($links as [$route,$task,$label]){
-    if($group==='Ticket operations'){
-     if($ticketOperation!==''&&$label=== $ticketOperation)$open=true;
+    if($group==='Booking Management'){
+     if($bookingDestination!==''&&$label===$bookingDestination)$open=true;
     }elseif(($route===$page&&$task=== $activeTask)||($page==='analytics'&&$route==='dashboard'&&$task==='analytics'))$open=true;
    }
-  echo '<details class="admin-nav-group'.($group==='Events'?' admin-nav-events':'').'"'.($open?' open':'').'><summary><span class="es-nav-group-label">'.($group==='Customer care'&&function_exists('careDashIcon')?str_replace('class="care-icon"','class="es-icon"',careDashIcon('headset')):esUiIcon(match($group){'Events'=>'calendar','Ticket operations'=>'ticket','People & staffing'=>'users','Customer care'=>'message',default=>'gift'})).e(tr($group)).'</span></summary><div class="admin-nav-links">';
+  echo '<details class="admin-nav-group'.($group==='Events'?' admin-nav-events':'').'"'.($open?' open':'').'><summary><span class="es-nav-group-label">'.($group==='Customer care'&&function_exists('careDashIcon')?str_replace('class="care-icon"','class="es-icon"',careDashIcon('headset')):esUiIcon(match($group){'Events'=>'calendar','Booking Management'=>'ticket','People & staffing'=>'users','Customer care'=>'message',default=>'gift'})).e(tr($group)).'</span></summary><div class="admin-nav-links">';
   foreach($links as [$route,$task,$label]){
-   $active=$group==='Ticket operations'
-    ?($ticketOperation!==''&&$label=== $ticketOperation)
+   $active=$group==='Booking Management'
+    ?($bookingDestination!==''&&$label===$bookingDestination)
     :(($route===$page&&$task=== $activeTask)||($page==='analytics'&&$route==='dashboard'&&$task==='analytics'));
    echo '<a class="customer-side-link'.($active?' active':'').'" href="'.e(adminTaskLink($route,$task)).'"'.($active?' aria-current="page"':'').'>'.e(tr($label)).'</a>';
   }
@@ -116,7 +115,7 @@ function adminSidebar(string $page): void {
  }echo '</aside>';
 }
 function layoutTop(string $title,?array $resolvedUser=null,bool $userResolved=false): void {
- $u=$userResolved?$resolvedUser:user();$page=(string)($_GET['page']??'home');$globalBackgroundEnabled=globalBackgroundRouteEnabled($page);$locale=localeCode();$customerShell=customerWorkspaceActive($u,$page);$adminShell=adminWorkspaceActive($u,$page);$operationsShell=roleOperationsWorkspace($u,$page);$workspaceRole=$adminShell?'admin':($customerShell?'customer':roleWorkspaceName($u));
+ $u=$userResolved?$resolvedUser:user();$page=(string)($_GET['page']??'home');$globalBackgroundEnabled=globalBackgroundRouteEnabled($page);$locale=localeCode();$customerShell=customerWorkspaceActive($u,$page);$adminShell=adminWorkspaceActive($u,$page);$operationsShell=roleOperationsWorkspace($u,$page);$bookingManagementUi=in_array($page,['booking','category'],true)&&($adminShell||$operationsShell==='organiser');$workspaceRole=$adminShell?'admin':($customerShell?'customer':roleWorkspaceName($u));
  $mfaChallenge=!$u&&$page==='mfa'&&!empty($_SESSION['pending_uid']);
  $glassPortal=$customerShell;
  if($operationsShell==='organiser'&&$page==='events'&&!in_array($title,['Unable to complete request','Application error'],true))$title=isset($_GET['id'])?'Event details':match(roleOrganiserEventView()){'events'=>'My events','create'=>'Create event request',default=>'Event Requests'};
@@ -125,6 +124,7 @@ function layoutTop(string $title,?array $resolvedUser=null,bool $userResolved=fa
  $adminNavigation=$u && in_array('admin',$u['roles'],true) && !$customerShell;
  if($adminShell&&$page==='dashboard'&&$title==='Administrator Dashboard')$title=match(adminDashboardTab()){'analytics'=>'Sales & analytics',default=>$title};
  if($adminShell&&!in_array($title,['Unable to complete request','Application error'],true))$title=adminTaskTitle($page,$title);
+ if(!$adminShell&&$operationsShell==='organiser'&&(($page==='booking'&&!isset($_GET['order_id']))||($page==='category'&&adminTaskCurrent('category')==='list'))&&function_exists('bookingManagementText')&&!in_array($title,['Unable to complete request','Application error'],true))$title=bookingManagementText('Booking Management');
  $role=$u?roleWorkspaceText($workspaceRole==='admin'?'Administrator':ucfirst($workspaceRole)):tr('SICC events only');
  echo '<!doctype html><html lang="'.e($locale).'" data-bs-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">';
  echo '<meta name="theme-color" content="#101d2f"><meta name="description" content="'.e(APP_NAME.' — '.APP_PROJECT_TITLE.' · '.APP_CLIENT_NAME).'">';
@@ -135,7 +135,7 @@ function layoutTop(string $title,?array $resolvedUser=null,bool $userResolved=fa
  if(in_array($page,['venue','floor'],true))echo '<link href="assets/venue-directory.css?v='.e((string)filemtime(dirname(__DIR__).'/assets/venue-directory.css')).'" rel="stylesheet">';
  $cssPath = dirname(__DIR__) . '/assets/style.css';
  $cssVersion = is_file($cssPath) ? (string)filemtime($cssPath) : '1';
- echo '<link href="assets/bootstrap.min.css" rel="stylesheet"><link href="assets/style.css?v='.e($cssVersion).'" rel="stylesheet">'.($page==='event_category'?'<link href="assets/event-category.css" rel="stylesheet">':'');if($adminShell)echo '<link href="assets/admin-workspace.css?v='.e((string)filemtime(dirname(__DIR__).'/assets/admin-workspace.css')).'" rel="stylesheet">';echo '<link rel="stylesheet" href="assets/uam-auth.css?v='.e((string)filemtime(dirname(__DIR__).'/assets/uam-auth.css')).'"><link rel="stylesheet" href="assets/experience.css?v='.e((string)filemtime(dirname(__DIR__).'/assets/experience.css')).'"><link rel="stylesheet" href="assets/glass-ui.css?v='.e((string)filemtime(dirname(__DIR__).'/assets/glass-ui.css')).'"><link rel="stylesheet" href="assets/role-workspace.css?v='.e((string)filemtime(dirname(__DIR__).'/assets/role-workspace.css')).'">'.($adminShell&&in_array($page,['dashboard','analytics','report'],true)?'<link rel="stylesheet" href="assets/analytics-overview.css?v='.e((string)filemtime(dirname(__DIR__).'/assets/analytics-overview.css')).'"><script defer src="assets/analytics-overview.js?v='.e((string)filemtime(dirname(__DIR__).'/assets/analytics-overview.js')).'"></script>':'').($globalBackgroundEnabled?'<link rel="stylesheet" href="assets/global-background.css?v='.e((string)filemtime(dirname(__DIR__).'/assets/global-background.css')).'">':'').'</head><body class="'.(!$u&&(in_array($page,['login','forgot','reset'],true)||$mfaChallenge)?'compact-login-page es-glass-login':('es-experience'.($adminShell?' es-admin'.(adminAccountScope($page)!==null?' es-admin-accounts':''):'').($mfaChallenge?' es-glass-mfa':'').($glassPortal?' es-glass-portal':'').($u?' es-role-'.e($workspaceRole):'').($operationsShell?' es-operations-workspace':'').(!$u&&in_array($page,['home','event_details','floor'],true)?' es-glass-public':''))).($globalBackgroundEnabled?' es-global-background-enabled':'').'">';
+ echo '<link href="assets/bootstrap.min.css" rel="stylesheet"><link href="assets/style.css?v='.e($cssVersion).'" rel="stylesheet">'.($page==='event_category'?'<link href="assets/event-category.css" rel="stylesheet">':'');if($adminShell||$bookingManagementUi)echo '<link href="assets/admin-workspace.css?v='.e((string)filemtime(dirname(__DIR__).'/assets/admin-workspace.css')).'" rel="stylesheet">';echo '<link rel="stylesheet" href="assets/uam-auth.css?v='.e((string)filemtime(dirname(__DIR__).'/assets/uam-auth.css')).'"><link rel="stylesheet" href="assets/experience.css?v='.e((string)filemtime(dirname(__DIR__).'/assets/experience.css')).'"><link rel="stylesheet" href="assets/glass-ui.css?v='.e((string)filemtime(dirname(__DIR__).'/assets/glass-ui.css')).'"><link rel="stylesheet" href="assets/role-workspace.css?v='.e((string)filemtime(dirname(__DIR__).'/assets/role-workspace.css')).'">'.($adminShell&&in_array($page,['dashboard','analytics','report'],true)?'<link rel="stylesheet" href="assets/analytics-overview.css?v='.e((string)filemtime(dirname(__DIR__).'/assets/analytics-overview.css')).'"><script defer src="assets/analytics-overview.js?v='.e((string)filemtime(dirname(__DIR__).'/assets/analytics-overview.js')).'"></script>':'').($globalBackgroundEnabled?'<link rel="stylesheet" href="assets/global-background.css?v='.e((string)filemtime(dirname(__DIR__).'/assets/global-background.css')).'">':'').'</head><body class="'.(!$u&&(in_array($page,['login','forgot','reset'],true)||$mfaChallenge)?'compact-login-page es-glass-login':('es-experience'.($adminShell?' es-admin'.(adminAccountScope($page)!==null?' es-admin-accounts':''):'').($bookingManagementUi?' es-booking-management':'').($mfaChallenge?' es-glass-mfa':'').($glassPortal?' es-glass-portal':'').($u?' es-role-'.e($workspaceRole):'').($operationsShell?' es-operations-workspace':'').(!$u&&in_array($page,['home','event_details','floor'],true)?' es-glass-public':''))).($globalBackgroundEnabled?' es-global-background-enabled':'').'">';
  if($globalBackgroundEnabled)renderGlobalBackground();
  echo '<a class="skip-link" href="#main-content">Skip to main content</a>';
  echo '<div class="es-loader" data-es-loader role="status" hidden><span class="es-loader-rings" aria-hidden="true"></span><span>'.e(esUiText('Loading')).'</span></div>';
@@ -219,6 +219,7 @@ function layoutBottom(?array $resolvedUser=null,bool $userResolved=false): void 
  if(in_array($page,['support','policy'],true))echo '<script src="assets/care-dashboard.js?v='.e((string)filemtime(dirname(__DIR__).'/assets/care-dashboard.js')).'" defer></script>';
  if($page==='checkin')echo '<script src="assets/jsqr.min.js?v='.e((string)filemtime(dirname(__DIR__).'/assets/jsqr.min.js')).'" defer></script><script src="assets/admission-control.js?v='.e((string)filemtime(dirname(__DIR__).'/assets/admission-control.js')).'" defer></script>';
  uamClientAssets();
+ if((adminWorkspaceActive($u,$page)||roleOperationsWorkspace($u,$page)==='organiser')&&in_array($page,['booking','category'],true))echo '<script defer src="assets/ticket-operations.js?v='.e((string)filemtime(dirname(__DIR__).'/assets/ticket-operations.js')).'"></script>';
  echo '<script src="assets/bootstrap.bundle.min.js"></script><script src="assets/app.js?v='.e((string)(is_file(dirname(__DIR__).'/assets/app.js')?filemtime(dirname(__DIR__).'/assets/app.js'):'1')).'"></script><script src="assets/experience.js?v='.e((string)filemtime(dirname(__DIR__).'/assets/experience.js')).'"></script></body></html>';
 }
 function panel(string $heading): void {echo '<section class="card shadow-sm mb-4"><div class="card-header fw-semibold">'.e(tr($heading)).'</div><div class="card-body">';}

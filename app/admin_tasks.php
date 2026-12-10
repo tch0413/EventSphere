@@ -6,7 +6,7 @@ function adminTaskGroups(): array {
  'Overview'=>[['dashboard','analytics','Sales & analytics'],['report','','Reports']],
  'Events'=>[['events','requests','Event applications'],['events','list','Event directory'],['event_category','list','Event categories'],['session','list','Event sessions']],
  'Venue directory'=>[['venue','list','Venue directory']],
- 'Ticket operations'=>[['booking','list','Booking management'],['booking','tickets','Event tickets'],['checkin','scan','Admission control']],
+ 'Booking Management'=>[['booking','list','Bookings'],['checkin','scan','Admission control']],
  'User account'=>[['uam','list','Staff'],['uam','list','Organizer'],['uam','list','Customer']],
  'Customer care'=>[['support','list','Support cases'],['support','refunds','Refund requests'],['policy','list','Refund policies']],
  'Rewards & offers'=>[['rewards','loyalty','Loyalty settings'],['rewards','promotions','Promotional campaigns'],['rewards','bundles','Ticket bundles']]
@@ -117,12 +117,15 @@ function adminTaskTitle(string $page,string $fallback): string {
  $task=adminTaskCurrent($page);$options=adminTaskOptions($page);
  if(isset($_GET['edit'])&&$task==='create')return match($page){'venue'=>'Edit venue','session'=>'Edit session','category'=>'Edit ticket type','schedule'=>'Edit shift','staff_tasks'=>'Edit staff task',default=>$options[$task]??$fallback};
  if(isset($_GET['edit_layout'])&&$task==='layout_form')return 'Edit venue layout';
- if($page==='booking'&&function_exists('bookingManagementText'))return bookingManagementText(in_array($task,['tickets','complimentary'],true)?'Event tickets':'Booking management');
- if($page==='category'&&$task==='list'&&function_exists('bookingManagementText'))return bookingManagementText('Event tickets');
+ if(in_array($page,['booking','category'],true)&&function_exists('bookingManagementText')){
+  if($page==='booking'&&!isset($_GET['order_id'])||$page==='category'&&$task==='list')return bookingManagementText('Booking Management');
+  if($page==='booking'&&isset($_GET['order_id']))return bookingManagementText(match($task){'order_tickets'=>'Order tickets','order_payments'=>'Order payments',default=>'Booking details'});
+ }
  $title=$options[$task]??$fallback;
  return in_array($page,['booking','category'],true)&&function_exists('bookingManagementText')?bookingManagementText($title):$title;
 }
 function adminTaskToolbar(string $page): void {
+ if(($page==='booking'&&isset($_GET['event_id'])&&!isset($_GET['order_id']))||($page==='category'&&adminTaskCurrent($page)==='list'))return;
  if($page==='support' && function_exists('careReady') && careReady() && !isset($_GET['ticket_id'])){
   $id=careQueryInt('id');$refund=$id?scalar('SELECT type FROM support_cases WHERE id=?',[$id])==='refund':(careQueryText('task')==='refunds'||careQueryText('care')==='refunds');
   if(!$refund)return;

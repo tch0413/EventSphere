@@ -49,7 +49,7 @@ function eventHandle(): void {
   audit('event_translation_approved','event_translations',$id,$loc);message('Approved event translation saved.');go('events',['id'=>$id]);
  }
  if($a==='apply_event'||$a==='edit_application'){
-  $u=requireVerified();must((bool)array_intersect($u['roles'],['customer','organiser'])&&!in_array('admin',$u['roles'],true),'Only customers and organisers can submit event applications.');
+  $u=requireLogin();must((bool)array_intersect($u['roles'],['customer','organiser'])&&!in_array('admin',$u['roles'],true),'Only customers and organisers can submit event applications.');
   $id=$a==='edit_application'?positive('id'):0;
   try {
    $data=eventApplicationData($_POST);
@@ -94,8 +94,8 @@ function eventHandle(): void {
     eventApplicationPeriod($app['preferred_start'],$app['preferred_end']);
     $venue=(int)$app['preferred_venue_id'];venueAllocationLimits($venue,(int)$app['expected_attendance']);
     eventApplicationCheckVenue($venue,(int)$app['expected_attendance'],$app['preferred_start'],$app['preferred_end']);
-    $applicant=one('SELECT status,verified_at FROM users WHERE id=? FOR UPDATE',[$app['applicant_id']]);
-    must((bool)$applicant&&$applicant['status']==='active'&&emailActionAllowed($applicant),'The applicant must have an active, verified account before approval.');
+    $applicant=one('SELECT status FROM users WHERE id=? FOR UPDATE',[$app['applicant_id']]);
+    must((bool)$applicant&&$applicant['status']==='active','The applicant must have an active account before approval.');
     $v=['id'=>$venue];
     $tag=eventCategoryApprovalTag($app['category_tag']);
     q('INSERT INTO events(application_id,organiser_id,venue_id,title,description,category_tag) VALUES(?,?,?,?,?,?)',[$id,$app['applicant_id'],$v['id'],$app['title'],$app['description'],$tag]);
@@ -337,7 +337,6 @@ function eventView(): void {
      $values=array_replace($values,['preferred_venue_id'=>$venueId,'preferred_start'=>$start,'preferred_end'=>$end]);
     }catch(DomainException $ex){echo '<p class="alert alert-warning">'.e($ex->getMessage()).'</p>';}
    }
-   if(!emailActionAllowed($u)){echo '<div class="alert alert-warning">Verify your email before submitting an event application.</div>';return;}
    panel($organiser?($editing?'Revise event request':'Create event request'):($editing?'Revise event proposal':'Submit event application'));
    $vs=all("SELECT id,name,code,status,capacity,level_no,facilities,parent_id FROM venues WHERE status='active' AND capacity>0 ORDER BY level_no,name");
    startForm($editing?'edit_application':'apply_event',$editing?['id'=>$editing['id']]:[]);

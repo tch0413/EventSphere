@@ -224,6 +224,7 @@ function layoutBottom(?array $resolvedUser=null,bool $userResolved=false): void 
  if(in_array($page,['support','policy'],true))echo '<script src="assets/care-dashboard.js?v='.e((string)filemtime(dirname(__DIR__).'/assets/care-dashboard.js')).'" defer></script>';
  if($page==='checkin')echo '<script src="assets/jsqr.min.js?v='.e((string)filemtime(dirname(__DIR__).'/assets/jsqr.min.js')).'" defer></script><script src="assets/admission-control.js?v='.e((string)filemtime(dirname(__DIR__).'/assets/admission-control.js')).'" defer></script>';
  uamClientAssets();
+ if($page==='customer_bookings')echo '<script src="assets/booking-history.js?v='.e((string)filemtime(dirname(__DIR__).'/assets/booking-history.js')).'" defer></script>';
  if((adminWorkspaceActive($u,$page)||roleOperationsWorkspace($u,$page)==='organiser')&&in_array($page,['booking','category'],true))echo '<script defer src="assets/ticket-operations.js?v='.e((string)filemtime(dirname(__DIR__).'/assets/ticket-operations.js')).'"></script>';
  echo '<script src="assets/bootstrap.bundle.min.js"></script><script src="assets/app.js?v='.e((string)(is_file(dirname(__DIR__).'/assets/app.js')?filemtime(dirname(__DIR__).'/assets/app.js'):'1')).'"></script><script src="assets/experience.js?v='.e((string)filemtime(dirname(__DIR__).'/assets/experience.js')).'"></script></body></html>';
 }

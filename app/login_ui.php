@@ -34,7 +34,7 @@ function loginScreensView(string $page,bool $checkSession=true): void {
  if($page==='forgot'){esRecoveryView();return;}
  if($page!=='login')throw new DomainException('Unknown sign-in page.');
  $eventId=pendingBookingEvent();
- echo '<div class="login-split compact-login es-sicc-login"><section class="login-side"><span class="es-sicc-brand-mark" aria-hidden="true"><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"><path d="M24 4C26 17 31 22 44 24C31 26 26 31 24 44C22 31 17 26 4 24C17 22 22 17 24 4Z"/></svg></span><span class="visually-hidden">SICC · SABAH</span><h2>'.e(APP_NAME).'</h2><p>'.e(tr('SICC Integrated Event Management System')).'</p></section><section class="login-form-card"><div class="compact-login-inner">';
+ echo '<div class="login-split compact-login es-sicc-login"><section class="login-side"><span class="es-sicc-brand-mark" aria-hidden="true"><img src="assets/brand/eventsphere-mark.svg" alt="" width="65" height="48"></span><span class="visually-hidden">SICC · SABAH</span><h2>'.e(APP_NAME).'</h2><p>'.e(tr('SICC Integrated Event Management System')).'</p></section><section class="login-form-card"><div class="compact-login-inner">';
  echo '<a class="login-back" href="'.e(url($eventId?'booking_signin':'home')).'">← '.e(tr($eventId?'Back to booking portal':'Explore events')).'</a><h1>'.e(tr('Welcome')).'</h1><p class="es-sicc-login-subtitle">'.e(tr('Sign in to your account.')).'</p>';
  if($eventId)echo '<p class="small text-muted">'.e(tr('Your selected event will be reopened after sign-in.')).'</p>';
  uamPublicForm('login');echo '<div class="login-under-form">'.e(tr('New customer?')).' <a href="'.e(url('register')).'">'.e(tr('Create an account')).'</a></div></div></section></div>';

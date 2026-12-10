@@ -190,27 +190,35 @@ function floorDirectoryView(): void {
  if(isset($_GET['room'])){if(!is_string($_GET['room'])){http_response_code(422);venueNotice('Check the venue filters and try again.','floor');return;}venueFloorDetail($_GET['room']);return;}
  try{$filter=venueQuery($_GET,true);}catch(DomainException){http_response_code(422);venueNotice('Check the venue filters and try again.','floor');return;}
  $floors=siccFloorDirectory();$total=array_sum(array_map('count',$floors));
- $admin=isAdmin();$configured=[];$records=[];$configuredLoaded=true;
+ $admin=isAdmin();$configured=[];$records=[];$configuredLoaded=true;$parkingMatches=0;
  if($admin){
   try{foreach(all('SELECT name,level_no,status FROM venues') as $venue){
    $configured[$venue['level_no'].':'.$venue['name']]=$venue['status'];
   }}catch(Throwable){$configuredLoaded=false;venueNotice('Venue information could not be loaded. Try again or contact the administrator.','floor');}
  }
- echo '<div class="directory-intro"><div><span class="directory-kicker">SABAH INTERNATIONAL CONVENTION CENTRE</span><h2>'.e(tr('Spaces by floor')).'</h2><p>'.e(venueText('Level')).' 2–5 · '.e($total).' '.e(tr('spaces')).' · SICC, Sabah</p></div><div class="directory-sculpture" aria-hidden="true"><span>02</span><span>03</span><span>04</span><span>05</span></div></div>';
- venueFilters($filter,'floor',array_keys($floors),false);
+ echo '<div class="directory-intro"><div><span class="directory-kicker">SABAH INTERNATIONAL CONVENTION CENTRE</span><h2>'.e(tr('Spaces by floor')).'</h2><p>'.e(venueText('B2, B1, Levels 1, 2, 3 and 5')).' · '.e($total).' '.e(tr('spaces')).' · SICC, Sabah</p></div><div class="directory-sculpture" aria-hidden="true"><span>B2</span><span>B1</span><span>01</span><span>02</span><span>03</span><span>05</span></div></div>';
+ $guideFloors=['B2'=>[],'B1'=>[]]+$floors;
+ venueFilters($filter,'floor',array_keys($guideFloors),false);
  echo '<nav class="floor-tabs" aria-label="'.e(venueText('Spaces by floor')).'">';
- foreach([''=>'All levels',2=>'Level 2',3=>'Level 3',4=>'Level 4',5=>'Level 5'] as $number=>$label)echo '<a class="floor-filter'.((string)$number===$filter['level']?' is-active':'').'" href="'.e(venueUrl('floor',['level'=>$number,'search'=>$filter['search']])).'"'.((string)$number===$filter['level']?' aria-current="page"':'').'>'.e($number===''?venueText($label):venueText('Level').' '.$number).'</a>';echo '</nav>';
+ foreach([''=>'All levels']+$guideFloors as $number=>$label){$target=$number===''?'floorCollections':'floor-level-'.$number;$active=(string)$number===$filter['level'];echo '<a class="floor-filter'.($active?' is-active':'').'" href="#'.e($target).'" data-floor-jump="'.e($number).'"'.($active?' aria-current="location"':'').'>'.e($number===''?venueText($label):venueFloorLabel($number)).'</a>';}echo '</nav>';
  echo '<p class="directory-disclaimer"><span aria-hidden="true">ⓘ</span> '.e(venueText('Estimated guest ranges are illustrative planning figures only, not SICC-approved capacities. Actual safe occupancy depends on the room layout and SICC approval. Illustrations are not verified room photographs.')).'</p>';
- echo '<div class="floor-collections" id="floorCollections">';
- foreach($floors as $number=>$rooms){
-  if($filter['level']!==''&&(int)$filter['level']!==$number)continue;
-  $rooms=array_values(array_filter($rooms,fn($name)=>$filter['search']===''||stripos($name,$filter['search'])!==false));if(!$rooms)continue;
-  echo '<section class="floor-section" data-floor-section="'.e($number).'"><div class="floor-section-header"><span class="floor-index">'.sprintf('%02d',$number).'</span><div><span class="floor-section-eyebrow">SICC / '.e(venueText('Spaces by floor')).'</span><h3>'.e(tr('Level')).' '.e($number).'</h3></div><span class="floor-room-count">'.count($rooms).' '.e(tr('spaces')).'</span></div><div class="floor-room-grid">';
+ echo '<div class="floor-collections" id="floorCollections" tabindex="-1" data-initial-floor="'.e($filter['level']).'">';
+ foreach($guideFloors as $number=>$rooms){
+  if(in_array($number,['B1','B2'],true)){
+   echo '<section class="floor-section floor-parking" id="floor-level-'.e($number).'" data-floor-section="'.e($number).'" tabindex="-1"><div class="floor-section-header"><span class="floor-index">'.e($number).'</span><div><span class="floor-section-eyebrow">SICC / '.e(venueText('Spaces by floor')).'</span><h3>'.e(venueFloorLabel($number)).'</h3></div></div>';
+   if($filter['search']===''||stripos($number.' Car park '.venueText('Car park'),$filter['search'])!==false){$parkingMatches++;echo '<div class="floor-parking-info"><strong>'.e(venueText('Car park')).'</strong><p>'.e(venueText('Parking level for building visitors. Directory only; not requestable for events.')).'</p></div>';}
+   else echo '<p class="floor-parking-info">'.e(venueText('No matching spaces found. Try another search or level.')).'</p>';
+   echo '</section>';continue;
+  }
+  // Keep every level on this page; the level parameter is a jump target.
+  $rooms=array_values(array_filter($rooms,fn($name)=>$filter['search']===''||stripos($name,$filter['search'])!==false));
+  echo '<section class="floor-section" id="floor-level-'.e($number).'" data-floor-section="'.e($number).'" tabindex="-1"><div class="floor-section-header"><span class="floor-index">'.sprintf('%02d',(int)venueDisplayLevel($number)).'</span><div><span class="floor-section-eyebrow">SICC / '.e(venueText('Spaces by floor')).'</span><h3>'.e(venueFloorLabel($number)).'</h3></div><span class="floor-room-count">'.count($rooms).' '.e(tr('spaces')).'</span></div><div class="floor-room-grid">';
+  if(!$rooms)echo '<p class="floor-level-empty">'.e(venueText('No matching spaces found. Try another search or level.')).'</p>';
   foreach($rooms as $name){
    $key=$number.':'.$name;
    $record=siccVenueRecord($name,(int)$number);
    foreach(['category','description','uses'] as $field)$record[$field]=venueText($record[$field]);
-   $record['capacity_label']=venuePlanningLabel($record['estimate']);$record['level_label']=venueText('Level');
+   $record['capacity_label']=venuePlanningLabel($record['estimate']);$record['level_label']=venueText('Level');$record['display_level']=venueDisplayLevel($number);
    $record['image_error']=venueText('Image unavailable. Use the venue details or contact SICC.');
    $records[$key]=$record;
    $image=$record['image'];
@@ -219,12 +227,12 @@ function floorDirectoryView(): void {
    if($image){
     echo '<span class="room-tile-photo"><img src="'.e($image).'" alt="'.e($name).'" loading="lazy" decoding="async" width="1280" height="960"></span>';
    } else {
-    echo '<span class="room-tile-placeholder" aria-hidden="true"><span class="room-tile-placeholder-emblem">SICC</span><span class="room-tile-placeholder-level">'.e('LEVEL '.str_pad((string)$number,2,'0',STR_PAD_LEFT)).'</span></span>';
+    echo '<span class="room-tile-placeholder" aria-hidden="true"><span class="room-tile-placeholder-emblem">SICC</span><span class="room-tile-placeholder-level">'.e('LEVEL '.str_pad(venueDisplayLevel($number),2,'0',STR_PAD_LEFT)).'</span></span>';
    }
-   echo '<span class="room-tile-info"><span class="room-tile-marker" aria-hidden="true">◆</span><span class="room-tile-body"><span class="room-tile-title">'.e($name).'</span><span class="room-tile-meta">'.e(tr('Level')).' '.e($number).' · '.e($record['category']).'</span><span class="room-tile-capacity">'.e(venueText('Estimated planning capacity')).': '.e($record['estimate']?venuePlanningLabel($record['estimate']):venueText('Outdoor · capacity not estimated')).'</span></span><span class="room-tile-arrow" aria-hidden="true">↗</span></span>';
+   echo '<span class="room-tile-info"><span class="room-tile-marker" aria-hidden="true">◆</span><span class="room-tile-body"><span class="room-tile-title">'.e($name).'</span><span class="room-tile-meta">'.e(venueFloorLabel($number)).' · '.e($record['category']).'</span><span class="room-tile-capacity">'.e(venueText('Estimated planning capacity')).': '.e($record['estimate']?venuePlanningLabel($record['estimate']):venueText('Outdoor · capacity not estimated')).'</span></span><span class="room-tile-arrow" aria-hidden="true">↗</span></span>';
    echo '</button>';
    if(!venueSpaceAllowed(['name'=>$name]))echo '<p class="small text-muted px-3 mb-1">'.e(tr('Directory only · Not requestable')).'</p>';
-   echo '<a class="room-detail-link" href="'.e(venueUrl('floor',['room'=>$key])).'">'.e(venueText('Venue details')).' <span class="visually-hidden">'.e($name).'</span></a>';
+   echo '<a class="btn btn-primary room-detail-link" href="'.e(venueUrl('floor',['room'=>$key])).'">'.e(venueText('More details')).' <span class="visually-hidden">'.e($name).'</span></a>';
    if($admin&&$configuredLoaded){
     if(isset($configured[$key]))echo '<div class="room-tile-admin"><span class="room-status">'.e(venueText('Record status')).': '.e(venueText(ucfirst($configured[$key]))).'</span></div>';
     else echo '<div class="room-tile-admin"><a class="room-manage-link" href="'.e(url('venue',['prefill'=>$name,'floor'=>$number])).'" aria-label="'.e(tr('Add to venue management')).': '.e($name).'">+ '.e(tr('Add to venue management')).'</a></div>';
@@ -233,7 +241,7 @@ function floorDirectoryView(): void {
   }
   echo '</div></section>';
  }
- echo '</div><p role="status">'.e(venueText('Matching spaces')).': '.count($records).'</p>';if(!$records)venueNotice('No matching spaces found. Try another search or level.','floor',false);
+ echo '</div><p role="status">'.e(venueText('Matching spaces')).': '.(count($records)+$parkingMatches).'</p>';if(!$records&&!$parkingMatches)venueNotice('No matching spaces found. Try another search or level.','floor',false);
  echo '<p class="ven-note">'.e(venueText(venueStatusNote())).'</p>';
  if($admin)echo '<div class="directory-bottom-link"><a class="btn btn-outline-primary" href="'.e(url('venue')).'">'.e(tr('View operational venues')).' <span aria-hidden="true">↗</span></a></div>';
  echo '<div class="modal fade venue-detail-modal" id="venueDetailsModal" tabindex="-1" aria-labelledby="venueModalName" aria-hidden="true">';

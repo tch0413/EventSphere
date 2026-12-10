@@ -14,13 +14,13 @@ function ck(bool $ok,string $label):void{if(!$ok)throw new RuntimeException('FAI
 function rejects(callable $fn,string $label):void{try{$fn();}catch(DomainException){ck(true,$label);return;}ck(false,$label);}
 $fixture=['id'=>22,'name'=>'Kinabalu I','code'=>'L5-KINABALU-I','level_no'=>5,'capacity'=>80,'parent_id'=>21,'parent_name'=>'Kinabalu I-III','status'=>'active','facilities'=>'Projector & <test>'];
 $parent=['id'=>21,'name'=>'Kinabalu I-III','code'=>'L5-COMBINED','level_no'=>5,'capacity'=>250,'parent_id'=>null,'status'=>'active'];
-$roles=['organiser'];$queryFail=false;$blocked=false;$booked=false;$cancelled=false;
+$directoryRows=null;$roles=['organiser'];$queryFail=false;$blocked=false;$booked=false;$cancelled=false;
 function one(string $sql,array $params=[]):?array{global $fixture,$parent;return ($params[0]??null)==21?$parent:$fixture;}
 function scalar(string $sql,array $params=[]):int{return 1;}
 function all(string $sql,array $params=[]):array{
- global $fixture,$parent,$queryFail,$booked,$blocked,$cancelled;
+ global $fixture,$parent,$queryFail,$booked,$blocked,$cancelled,$directoryRows;
  if(str_contains($sql,'DISTINCT level_no'))return [['level_no'=>5]];
- if(str_contains($sql,'FROM venues v LEFT JOIN'))return [$fixture];
+ if(str_contains($sql,'FROM venues v LEFT JOIN'))return $directoryRows??[$fixture];
  if(str_contains($sql,'FROM venues ORDER BY'))return [$fixture,$parent];
  if($queryFail)throw new RuntimeException('fixture failure');
  $r=['id'=>1,'venue_id'=>21,'venue_name'=>'Kinabalu I-III','start_at'=>'2090-12-14 10:00:00','end_at'=>'2090-12-14 12:00:00'];
@@ -48,3 +48,10 @@ $roles=['organiser'];$queryFail=true;$html=renderDetail();ck(!str_contains($html
 $_GET=[];ob_start();venueDirectoryView();$html=(string)ob_get_clean();ck(str_contains($html,'ven-card-grid')&&str_contains($html,'assets/venues/kianbalu-i.webp')&&str_contains($html,'View details')&&!str_contains($html,'archive_venue'),'Organiser directory cards read-only');ck(!str_contains($html,'Capacity and record status information')&&!str_contains($html,'Recorded unavailable periods'),'Organiser footer links removed');
 $roles=['admin'];ob_start();venueDirectoryView();$html=(string)ob_get_clean();ck(str_contains($html,'archive_venue')&&str_contains($html,'Add venue'),'Admin retains add and archive');
 echo "Offline venue redesign tests complete.\n";
+
+ck(venueDirectoryEligible($fixture)&&venueDirectoryEligible(array_replace($fixture,['status'=>'inactive']))&&venueDirectoryEligible(array_replace($fixture,['status'=>'archived'])),'Eligible venue types remain listed regardless of record status');
+foreach(['Car Park','VVIP Room','Kinabatangan Foyer','Meranti Cafe'] as $name)ck(!venueDirectoryEligible(array_replace($fixture,['name'=>$name])),'Directory-only space excluded: '.$name);
+
+$roles=['organiser'];$directoryRows=[$fixture,array_replace($fixture,['id'=>31,'name'=>'Mabul','status'=>'inactive']),array_replace($fixture,['id'=>32,'name'=>'Meranti Cafe']),array_replace($fixture,['id'=>33,'name'=>'Car park'])];
+$_GET=[];ob_start();venueDirectoryView();$filtered=(string)ob_get_clean();
+ck(str_contains($filtered,'Matching venues: 2')&&str_contains($filtered,'Mabul')&&str_contains($filtered,'ven-state-inactive')&&!str_contains($filtered,'Meranti Cafe')&&!str_contains($filtered,'Car park'),'Organiser list excludes non-requestable spaces before counting and retains inactive venues');

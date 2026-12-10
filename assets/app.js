@@ -37,36 +37,40 @@ if(window.QRCode)document.querySelectorAll('[data-qr]').forEach(node=>new QRCode
   text:node.dataset.qr,width:180,height:180,correctLevel:QRCode.CorrectLevel.M
 }));
 
-// Search SICC floor directory without hiding any data permanently.
-const floorSearch=document.getElementById('floorRoomSearch');
-const floorButtons=[...document.querySelectorAll('.floor-filter')];
-const floorSections=[...document.querySelectorAll('[data-floor-section]')];
-if(floorSearch&&floorSections.length){
- let selected='all';
- const update=()=>{
-  const term=floorSearch.value.trim().toLocaleLowerCase();
-  let matches=0;
-  floorSections.forEach(section=>{
-   const onFloor=selected==='all'||selected===section.dataset.floorSection;
-   let visible=0;
-   section.querySelectorAll('[data-room-name]').forEach(room=>{
-    const show=onFloor&&room.dataset.roomName.includes(term);
-    room.hidden=!show;if(show){visible++;matches++;}
-   });
-   section.hidden=!onFloor||visible===0;
+// Floor navigation uses real fragment links, not full-page filter requests.
+const floorCollections=document.getElementById('floorCollections');
+if(floorCollections){
+ const floorTabs=[...document.querySelectorAll('.floor-tabs [data-floor-jump]')];
+ const levelSelect=document.getElementById('ven-level');
+ const syncFloor=()=>{
+  const hash=window.location.hash;
+  const match=floorTabs.find(tab=>tab.getAttribute('href')===hash);
+  const selected=match ? match.dataset.floorJump : '';
+  floorTabs.forEach(tab=>{
+   const active=tab.dataset.floorJump===selected;
+   tab.classList.toggle('is-active',active);
+   if(active)tab.setAttribute('aria-current','location');else tab.removeAttribute('aria-current');
   });
-  const empty=document.getElementById('floorSearchEmpty');if(empty)empty.hidden=matches!==0;
+  if(levelSelect)levelSelect.value=selected;
  };
- floorSearch.addEventListener('input',update);
- floorButtons.forEach(button=>button.addEventListener('click',()=>{
-  selected=button.dataset.floor;
-  floorButtons.forEach(item=>{
-   const active=item===button;item.classList.toggle('is-active',active);
-   item.setAttribute('aria-pressed',String(active));
-  });
-  update();
- }));
- update();
+ if(!window.location.hash&&floorCollections.dataset.initialFloor){
+  const initial=floorTabs.find(tab=>tab.dataset.floorJump===floorCollections.dataset.initialFloor);
+  if(initial){
+   const hash=initial.getAttribute('href');
+   const target=document.getElementById(hash.slice(1));
+   if(target){window.history.replaceState(window.history.state,'',hash);target.scrollIntoView({block:'start'});}
+  }
+ }
+ window.addEventListener('hashchange',syncFloor);
+ if(levelSelect)levelSelect.addEventListener('change',()=>{
+  const tab=floorTabs.find(item=>item.dataset.floorJump===levelSelect.value);
+  if(tab){
+   const hash=tab.getAttribute('href');
+   if(window.location.hash===hash){document.getElementById(hash.slice(1))?.scrollIntoView({block:'start'});syncFloor();}
+   else window.location.hash=hash;
+  }
+ });
+ syncFloor();
 }
 
 // In-page SICC venue details: no navigation or new tabs, and no untrusted HTML.
@@ -81,11 +85,11 @@ if(venueModal&&venueDataset){
   const room=key?roomDetails[key]:null;
   if(!room)return;
   byId('venueModalName').textContent=room.name;
-  byId('venueModalLevel').textContent=`${room.level_label || 'Level'} ${room.level} · Sabah International Convention Centre`;
+  byId('venueModalLevel').textContent=`${room.level_label || 'Level'} ${room.display_level ?? room.level} · Sabah International Convention Centre`;
   byId('venueModalCategory').textContent=room.category;
   byId('venueModalDescription').textContent=room.description;
   byId('venueModalUses').textContent=room.uses;
-  byId('venueModalLocation').textContent=`${room.level_label || 'Level'} ${room.level}, SICC`;
+  byId('venueModalLocation').textContent=`${room.level_label || 'Level'} ${room.display_level ?? room.level}, SICC`;
   byId('venueModalCapacity').textContent=room.capacity_label || (Array.isArray(room.estimate)
     ? `Approx. ${room.estimate[0].toLocaleString()}–${room.estimate[1].toLocaleString()} people`
     : 'Not estimated (outdoor)');
@@ -104,7 +108,7 @@ if(venueModal&&venueDataset){
    const emblem=document.createElement('span');
    emblem.className='room-tile-placeholder-emblem';emblem.textContent='SICC';
    const floor=document.createElement('span');
-   floor.className='room-tile-placeholder-level';floor.textContent=`LEVEL ${String(room.level).padStart(2,'0')}`;
+   floor.className='room-tile-placeholder-level';floor.textContent=`LEVEL ${String(room.display_level ?? room.level).padStart(2,'0')}`;
    placeholder.append(emblem,floor);
    media.appendChild(placeholder);
   }

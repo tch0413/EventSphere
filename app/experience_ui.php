@@ -34,6 +34,7 @@ function esUiIcon(string $name): string {
  'message'=>'<path d="M21 11a8 8 0 0 1-8 8H5l1.5-4A8 8 0 1 1 21 11Z"/><path d="M9 10h7m-7 4h4"/>',
  'gift'=>'<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M5 12v9h14v-9M12 8v13M12 8C3 8 6 0 12 8c6-8 9 0 0 0Z"/>',
  'chart'=>'<path d="M4 4v16h16M8 16v-4m5 4V8m5 8V5"/>',
+ 'layers'=>'<path d="m12 3 9 5-9 5-9-5 9-5ZM3 12l9 5 9-5M3 16l9 5 9-5"/>',
  'map-pin'=>'<path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/>',
  'building'=>'<rect x="5" y="3" width="14" height="18" rx="1"/><path d="M9 7h1m4 0h1M9 11h1m4 0h1M9 15h1m4 0h1M10 21v-3h4v3"/>',
  'shield'=>'<path d="M12 3 21 7v5c0 5-4 8-9 10-5-2-9-5-9-10V7l9-4Z"/><path d="m8 12 3 3 5-6"/>',

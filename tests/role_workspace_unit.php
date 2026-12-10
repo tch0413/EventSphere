@@ -38,6 +38,7 @@ checkRole(!str_contains($org,'role-customer-overview')&&!str_contains($org,'My t
 checkRole(hasAllScope($queries,42),'All organiser dashboard queries use assigned event or applicant scope');
 checkRole(str_contains($org,'organiser_view=create')&&str_contains($org,'organiser_view=events')&&str_contains($org,'organiser_view=requests'),'Separate create, event directory and request queue links');
 checkRole(!str_contains($org,'Next actions')&&str_contains($org,'role-panel-full')&&!str_contains($org,'href="?page=report"'),'Organiser dashboard full width and no Reports shortcut');
+checkRole(str_contains($org,'aria-label="Directory"')&&str_contains($org,'aria-label="Operations"')&&!str_contains($org,'More tools')&&!str_contains($org,'Explore events'),'Organiser sidebar grouped and excludes public exploration');
 $queries=[];$requests=renderRole('events',['organiser_view'=>'requests']);checkRole(str_contains($requests,'My Event Requests')&&!str_contains($requests,'name="action" value="apply_event"')&&!str_contains($requests,'Event directory</div>'),'Requests page does not render create form or event directory');
 checkRole(hasAllScope($queries,42),'Organiser request query is applicant scoped');
 $queries=[];$directory=renderRole('events',['organiser_view'=>'events']);checkRole(str_contains($directory,'Manage your events')&&!str_contains($directory,'My Event Requests')&&!str_contains($directory,'name="action" value="apply_event"'),'My events page does not render requests or creation form');

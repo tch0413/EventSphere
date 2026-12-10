@@ -14,6 +14,17 @@ function venueDirectoryAccess():bool {
  }
 }
 function venueUrl(string $page,array $params=[]):string {return '?'.http_build_query(['page'=>$page]+$params);}
+/** Display aliases only: do not change physical records, IDs or image keys. */
+function venueDisplayLevel(int|string $level): string {
+ return match((string)$level){'2'=>'1','3'=>'2','4'=>'3',default=>(string)$level};
+}
+function venueFloorLabel(int|string $level): string {
+ return in_array((string)$level,['B1','B2'],true)?$level.' – '.venueText('Car park'):venueText('Level').' '.venueDisplayLevel($level);
+}
+function venueDirectoryEligible(array $v): bool {
+ // Structural eligibility, independent of current status and temporary availability.
+ return venueSpaceAllowed($v) && (int)($v['capacity']??0)>0;
+}
 function venueQuery(array $input,bool $floor=false):array {
  $out=['search'=>'','level'=>'','status'=>'','venue_page'=>1];
  foreach(['search','level','status','venue_page'] as $key){
@@ -21,7 +32,7 @@ function venueQuery(array $input,bool $floor=false):array {
   if(!is_string($input[$key]))throw new DomainException('Check the venue filters and try again.');
   $value=trim($input[$key]);
   if($key==='search'){if(strlen($value)>160||preg_match('//u',$value)!==1)throw new DomainException('Check the venue filters and try again.');$out[$key]=$value;}
-  elseif($key==='level'){if($value!==''&&(!preg_match('/^(0|[1-9][0-9]?)$/D',$value)||(int)$value>30||($floor&&!in_array((int)$value,[2,3,4,5],true))))throw new DomainException('Check the venue filters and try again.');$out[$key]=$value;}
+  elseif($key==='level'){if($floor&&in_array($value,['B1','B2'],true)){$out[$key]=$value;continue;}if($value!==''&&(!preg_match('/^(0|[1-9][0-9]?)$/D',$value)||(int)$value>30||($floor&&!in_array((int)$value,[2,3,4,5],true))))throw new DomainException('Check the venue filters and try again.');$out[$key]=$value;}
   elseif($key==='status'){if(!in_array($value,['','active','inactive','archived'],true))throw new DomainException('Check the venue filters and try again.');$out[$key]=$value;}
   else{if(!preg_match('/^[1-9][0-9]{0,6}$/D',$value))throw new DomainException('Check the venue filters and try again.');$out[$key]=(int)$value;}
  }
@@ -40,7 +51,7 @@ function venueNotice(string $message,string $page='venue',bool $error=true):void
 function venueFilters(array $f,string $page,array $levels,bool $operational=true):void {
  echo '<form method="get" class="ven-filters" aria-label="'.e(venueText('Venue filters')).'"><input type="hidden" name="page" value="'.$page.'">';
  echo '<div><label for="ven-search">'.e(venueText($operational?'Search name or code':'Find a space')).'</label><input id="ven-search" name="search" class="form-control" maxlength="160" value="'.e($f['search']).'"></div><div><label for="ven-level">'.e(venueText('Level')).'</label><select id="ven-level" name="level" class="form-select"><option value="">'.e(venueText('All levels')).'</option>';
- foreach($levels as $level)echo '<option value="'.e($level).'"'.((string)$level===$f['level']?' selected':'').'>'.e(venueText('Level')).' '.e($level).'</option>';echo '</select></div>';
+ foreach($levels as $level)echo '<option value="'.e($level).'"'.((string)$level===$f['level']?' selected':'').'>'.e(venueFloorLabel($level)).'</option>';echo '</select></div>';
  if($operational){echo '<div><label for="ven-status">'.e(venueText('Record status')).'</label><select id="ven-status" name="status" class="form-select">';foreach([''=>'All statuses','active'=>'Active','inactive'=>'Inactive','archived'=>'Archived'] as $value=>$label)echo '<option value="'.$value.'"'.($value===$f['status']?' selected':'').'>'.e(venueText($label)).'</option>';echo '</select></div>';}
  echo '<div class="ven-actions"><button class="btn btn-primary">'.e(venueText('Apply filters')).'</button><a class="btn btn-outline-secondary" href="'.e(venueUrl($page)).'">'.e(venueText('Reset filters')).'</a></div></form>';
 }
@@ -53,22 +64,30 @@ function venueDirectoryName(string $name,int $level):string {
 }
 function venueDirectoryView():void {
  requireRole('admin','organiser');
- echo '<section class="ven-directory ven-redesign"><header class="ven-heading"><div><h1>'.e(venueText('Venue directory')).'</h1><p>'.e(venueText('Browse venues, view details and check availability.')).'</p></div>';
+ echo '<section class="ven-directory ven-redesign"><header class="ven-heading"><div><h1>'.e(venueText('Venue directory')).'</h1><p>'.e(venueText(isAdmin()?'Browse venues, view details and check availability.':'Browse requestable venue types and check their availability.')).'</p></div>';
  if(isAdmin())echo '<a class="btn btn-primary" href="'.e(venueUrl('venue',['task'=>'create'])).'">+ '.e(venueText('Add venue')).'</a>';
  echo '</header>';
  try {
   $f=venueQuery($_GET);$levels=array_column(all('SELECT DISTINCT level_no FROM venues ORDER BY level_no'),'level_no');venueFilters($f,'venue',$levels);
-  [$where,$params]=venueCriteria($f);$total=(int)scalar('SELECT COUNT(*) FROM venues v'.$where,$params);$pages=max(1,(int)ceil($total/6));$page=min($f['venue_page'],$pages);$offset=($page-1)*6;
-  $rows=all('SELECT v.*,p.name parent_name FROM venues v LEFT JOIN venues p ON p.id=v.parent_id'.$where.' ORDER BY v.level_no,v.name,v.id LIMIT 6 OFFSET '.$offset,$params);
+  [$where,$params]=venueCriteria($f);
+  $sql='SELECT v.*,p.name parent_name FROM venues v LEFT JOIN venues p ON p.id=v.parent_id'.$where.' ORDER BY v.level_no,v.name,v.id';
+  if(isAdmin()){
+   $total=(int)scalar('SELECT COUNT(*) FROM venues v'.$where,$params);$pages=max(1,(int)ceil($total/6));$page=min($f['venue_page'],$pages);$offset=($page-1)*6;
+   $rows=all($sql.' LIMIT 6 OFFSET '.$offset,$params);
+  }else{
+   // Exclude directory-only spaces before counting or slicing; keep inactive/archived venues visible.
+   $eligible=array_values(array_filter(all($sql,$params),'venueDirectoryEligible'));
+   $total=count($eligible);$pages=max(1,(int)ceil($total/6));$page=min($f['venue_page'],$pages);$rows=array_slice($eligible,($page-1)*6,6);
+  }
   echo '<div id="venue-results" class="ven-results-heading" tabindex="-1">';
-  if($f['level']!=='')echo '<h2>'.e(venueText('Level')).' '.e($f['level']).'</h2>';
+  if($f['level']!=='')echo '<h2>'.e(venueFloorLabel($f['level'])).'</h2>';
   echo '<p class="ven-result-count" role="status">'.e(venueText('Matching venues')).': '.$total.' · '.e(venueText('Showing')).' '.count($rows).'</p></div>';
   if(!$rows)venueNotice('No matching venues. Change or reset the filters.','venue',false);
   else {
    echo '<div class="ven-card-grid" role="region" aria-label="'.e(venueText('Venue results')).'">';
    foreach($rows as $v){$context=array_filter(['search'=>$f['search'],'level'=>$f['level'],'status'=>$f['status'],'venue_page'=>$page],fn($x)=>$x!=='');$detail=venueUrl('venue',['venue_id'=>$v['id']]+$context);
     $name=venueDirectoryName($v['name'],(int)$v['level_no']);$info=siccVenueRecord($name,(int)$v['level_no']);
-    echo '<article class="ven-card">';venueImage($name,(int)$v['level_no']);echo '<div class="ven-card-body"><div class="ven-card-meta"><span class="ven-level">'.e(venueText('Level')).' '.e($v['level_no']).'</span><span class="ven-state ven-state-'.e($v['status']).'">'.e(venueText(ucfirst($v['status']))).'</span></div><h3><a href="'.e($detail).'">'.e($v['name']).'</a></h3><small>'.e($v['code']).'</small><p class="ven-card-capacity">'.e(venueText('Capacity')).': <strong>'.e(number_format((int)$v['capacity'])).' '.e(venueText('people')).'</strong></p><p class="ven-card-description">'.e(venueText($info['description'])).'</p>';
+    echo '<article class="ven-card">';venueImage($name,(int)$v['level_no']);echo '<div class="ven-card-body"><div class="ven-card-meta"><span class="ven-level">'.e(venueFloorLabel($v['level_no'])).'</span><span class="ven-state ven-state-'.e($v['status']).'">'.e(venueText(ucfirst($v['status']))).'</span></div><h3><a href="'.e($detail).'">'.e($v['name']).'</a></h3><small>'.e($v['code']).'</small><p class="ven-card-capacity">'.e(venueText('Capacity')).': <strong>'.e(number_format((int)$v['capacity'])).' '.e(venueText('people')).'</strong></p><p class="ven-card-description">'.e(venueText($info['description'])).'</p>';
     if($v['parent_name'])echo '<small>'.e(venueText('Parent venue')).': '.e($v['parent_name']).'</small>';
     echo '<div class="ven-card-actions"><a class="btn btn-primary" href="'.e($detail).'">'.e(venueText('View details')).' →</a>';
     if(isAdmin()&&$v['status']!=='archived')echo '<div class="ven-manage-actions"><a class="btn btn-sm btn-outline-secondary" href="'.e(venueUrl('venue',['edit'=>$v['id']])).'">'.e(venueText('Edit')).'</a>'.postButton('archive_venue',venueText('Archive'),'btn btn-sm btn-outline-danger',['id'=>$v['id']]).'</div>';
@@ -92,12 +111,12 @@ function venueDetailView():void {
  try {
   $raw=$_GET['venue_id'];if(!is_string($raw)||!preg_match('/^[1-9][0-9]{0,17}$/D',$raw))throw new DomainException('Invalid venue');
   $v=one('SELECT v.*,p.name parent_name FROM venues v LEFT JOIN venues p ON p.id=v.parent_id WHERE v.id=?',[$raw]);
-  if(!$v){http_response_code(404);venueNotice('This venue was not found. Return to the directory and choose another record.');echo '</section>';return;}
+  if(!$v||(!isAdmin()&&!venueDirectoryEligible($v))){http_response_code(404);venueNotice('This venue was not found. Return to the directory and choose another record.');echo '</section>';return;}
   $context=venueQuery($_GET);$name=venueDirectoryName($v['name'],(int)$v['level_no']);$info=siccVenueRecord($name,(int)$v['level_no']);
   echo '<a class="ven-back" href="'.e(venueUrl('venue',$context)).'">← '.e(venueText('Back to venue directory')).'</a><header class="ven-heading"><div><h1>'.e($v['name']).'</h1><p>'.e($v['code']).' · SICC</p></div>';
   if(isAdmin()&&$v['status']!=='archived')echo '<a class="btn btn-primary" href="'.e(venueUrl('venue',['edit'=>$v['id']])).'">'.e(venueText('Edit venue & facilities')).'</a>';
   echo '</header><div class="ven-detail-hero">';venueImage($name,(int)$v['level_no']);
-  echo '<div class="ven-surface ven-overview"><div class="ven-card-meta"><span class="ven-level">'.e(venueText('Level')).' '.e($v['level_no']).'</span><span class="ven-state ven-state-'.e($v['status']).'">'.e(venueText(ucfirst($v['status']))).'</span></div><p class="ven-big-capacity"><strong>'.e(number_format((int)$v['capacity'])).'</strong> '.e(venueText('people')).'</p><p>'.e(venueText('Capacity')).' · '.e(tr(venueBookingAllowed((int)$v['id'])?'Requestable':'Not requestable')).'</p><p>'.e(venueText($info['description'])).'</p><small>'.e(venueText(venueCapacityNote())).'</small>';
+  echo '<div class="ven-surface ven-overview"><div class="ven-card-meta"><span class="ven-level">'.e(venueFloorLabel($v['level_no'])).'</span><span class="ven-state ven-state-'.e($v['status']).'">'.e(venueText(ucfirst($v['status']))).'</span></div><p class="ven-big-capacity"><strong>'.e(number_format((int)$v['capacity'])).'</strong> '.e(venueText('people')).'</p><p>'.e(venueText('Capacity')).' · '.e(tr(venueBookingAllowed((int)$v['id'])?'Requestable':'Not requestable')).'</p><p>'.e(venueText($info['description'])).'</p><small>'.e(venueText(venueCapacityNote())).'</small>';
   if($v['parent_name'])echo '<p>'.e(venueText('Parent venue')).': '.e($v['parent_name']).'</p>';
   echo '</div></div><section class="ven-surface"><h3>'.e(venueText('Facilities')).'</h3><p class="ven-facilities">'.nl2br(e($v['facilities']?:venueText('Not recorded'))).'</p></section>';
   venueDetailAvailability($v,$context);
@@ -116,7 +135,7 @@ function venueImage(string $name,int $level):void {
 }
 function venueFloorDetail(string $key):void {
  $parts=explode(':',$key,2);if(count($parts)!==2||!ctype_digit($parts[0])||!siccRoomAtFloor($parts[1],(int)$parts[0])){http_response_code(404);venueNotice('This venue was not found. Return to the directory and choose another record.','floor');return;}
- $record=siccVenueRecord($parts[1],(int)$parts[0]);echo '<section class="ven-detail"><a href="'.e(venueUrl('floor',['level'=>$record['level']])).'">'.e(venueText('Back to floor directory')).'</a><h2>'.e($record['name']).'</h2><p>'.e(venueText('Level')).' '.$record['level'].' · SICC</p>';venueImage($record['name'],$record['level']);
+ $record=siccVenueRecord($parts[1],(int)$parts[0]);echo '<section class="ven-detail"><a href="'.e(venueUrl('floor',['level'=>$record['level']])).'">'.e(venueText('Back to floor directory')).'</a><h2>'.e($record['name']).'</h2><p>'.e(venueFloorLabel($record['level'])).' · SICC</p>';venueImage($record['name'],$record['level']);
  echo '<h3>'.e(venueText('Estimated planning capacity')).'</h3><p>'.e(venuePlanningLabel($record['estimate'])).'</p><p>'.e(venueText('Planning estimates are not certified or approved attendance limits. Final venue capacity, seating configuration and availability must be confirmed by SICC before booking.')).'</p><h3>'.e(venueText('About this venue')).'</h3><p>'.e(venueText($record['description'])).'</p><h3>'.e(venueText('Suggested uses')).'</h3><p>'.e(venueText($record['uses'])).'</p></section>';
 }
 function venuePlanningLabel(?array $range):string {return $range===null?venueText('Not estimated (outdoor)'):venueText('Approx.').' '.number_format($range[0]).'–'.number_format($range[1]).' '.venueText('people');}

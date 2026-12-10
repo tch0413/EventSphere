@@ -18,6 +18,7 @@ function scheduleHandle(): void {
 }
 function scheduleView(): void {
  $u=requireRole('admin','staff','organiser');
+ $staffView=roleWorkspaceName($u)==='staff';
  $where=isAdmin()?'1=1':(hasRole('staff')?'s.staff_user_id='.(int)$u['id']:'s.event_id IN(SELECT event_id FROM event_organisers WHERE user_id='.(int)$u['id'].')');
  if(adminTaskIs('list')){
   $admin=isAdmin();$params=[];$search='';$status='';$page=1;$total=0;
@@ -35,7 +36,8 @@ function scheduleView(): void {
   }
   $limit=$admin?'25 OFFSET '.(($page-1)*25):'250';
   $shifts=all("SELECT s.*,u.full_name staff_name,e.title event_title FROM staff_shifts s JOIN users u ON u.id=s.staff_user_id JOIN events e ON e.id=s.event_id WHERE $where ORDER BY s.start_at DESC,s.id DESC LIMIT $limit",$params);
-  tbl(['Staff','Event','Start / End (MYT)','Status','Action'],array_map(fn($s)=>[e($s['staff_name']),e($s['event_title']),$admin?e(date('d M Y, H:i',strtotime($s['start_at']))).'<br>'.e(date('d M Y, H:i',strtotime($s['end_at']))):e($s['start_at']).'<br>'.e($s['end_at']),$admin?'<span class="es-account-status es-account-status-'.e($s['status']==='scheduled'?'active':'inactive').'">'.e(tr(ucfirst($s['status']))).'</span>':b($s['status']),$admin?'<a class="btn btn-sm btn-outline-primary" href="'.e(url('schedule',['edit'=>$s['id']])).'">'.e(tr('Edit')).'</a> '.postButton('shift_delete','Cancel','btn btn-sm btn-outline-danger',['id'=>$s['id']]):'—'],$shifts));
+  if($staffView)roleStaffCompactTable(['Event','Date','Time (MYT)','Status'],array_map(fn($s)=>[e($s['event_title']),e(roleStaffFormatShiftDateRange($s['start_at']??null,$s['end_at']??null)),e(roleStaffFormatTimeRange($s['start_at']??null,$s['end_at']??null)),b($s['status'])],$shifts),'shifts');
+  else tbl(['Staff','Event','Start / End (MYT)','Status','Action'],array_map(fn($s)=>[e($s['staff_name']),e($s['event_title']),$admin?e(date('d M Y, H:i',strtotime($s['start_at']))).'<br>'.e(date('d M Y, H:i',strtotime($s['end_at']))):e($s['start_at']).'<br>'.e($s['end_at']),$admin?'<span class="es-account-status es-account-status-'.e($s['status']==='scheduled'?'active':'inactive').'">'.e(tr(ucfirst($s['status']))).'</span>':b($s['status']),$admin?'<a class="btn btn-sm btn-outline-primary" href="'.e(url('schedule',['edit'=>$s['id']])).'">'.e(tr('Edit')).'</a> '.postButton('shift_delete','Cancel','btn btn-sm btn-outline-danger',['id'=>$s['id']]):'—'],$shifts));
   if($admin){echo '<div class="es-account-table-footer"><span>'.e(tr('Showing')).' '.($total?(($page-1)*25+1):0).'–'.(($page-1)*25+count($shifts)).' / '.$total.'</span><nav class="es-account-pages" aria-label="'.e(tr('Pagination')).'">';
    foreach(array_unique([1,max(1,$page-1),$page,min($pages,$page+1),$pages]) as $n)echo $n===$page?'<span class="current" aria-current="page">'.$n.'</span>':'<a href="'.e(url('schedule',['task'=>'list','search'=>$search,'status'=>$status,'shift_page'=>$n])).'">'.$n.'</a>';
    echo '</nav></div></section>';}

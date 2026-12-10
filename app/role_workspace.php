@@ -37,6 +37,7 @@ function roleWorkspaceText(string $label): string {
  'Next actions'=>['Tindakan seterusnya','下一步操作','下一步操作'],
  'Manage your SICC events and requests in one place.'=>['Urus acara dan permohonan SICC anda di satu tempat.','集中管理您的 SICC 活动和申请。','集中管理您的 SICC 活動和申請。'],
  'View your assigned shifts and tasks.'=>['Lihat syif dan tugas yang diberikan kepada anda.','查看分配给您的班次和任务。','查看分配給您的班次和任務。'],
+ "Here's an overview of your upcoming shifts and assigned tasks."=>['Berikut ialah ringkasan syif akan datang dan tugas yang diberikan kepada anda.','这是您即将到来的班次和分配任务的概览。','這是您即將到來的班次和指派任務的概覽。'],
  'No upcoming shifts'=>['Tiada syif akan datang','暂无即将到来的班次','暫無即將到來的班次'],
  'No outstanding tasks'=>['Tiada tugas tertunggak','暂无待办任务','暫無待辦任務'],
  'Recommended events'=>['Acara disyorkan','推荐活动','推薦活動'],
@@ -69,7 +70,7 @@ function roleOperationsLinks(array $u,string $role): array {
   if(in_array('checkin',staffPermissions($u),true))$links[]=['checkin','Admission control','ticket',[]];
   if(function_exists('eventCategoryAccess')&&eventCategoryAccess($u))$links[]=['event_category','Event categories','grid',[]];
  }
- $links[]=['support','Support','message',[]];if($role!=='organiser'){$links[]=['home','Explore events','calendar',[]];$links[]=['floor','Floor Directory','layers',[]];}
+ $links[]=['support','Support','message',[]];if($role==='staff')$links[]=['floor','Floor Directory','layers',[]];
  return $links;
 }
 function roleOperationsSidebar(string $page,array $u,string $role): void {
@@ -91,7 +92,7 @@ function roleOperationsSidebar(string $page,array $u,string $role): void {
   foreach($entries as $entry)if($entry[0]==='support')$link($entry);
  }else{
   foreach($entries as $entry)if($entry[0]==='dashboard')$link($entry);
-  foreach(['Operations'=>['staff_tasks','schedule','checkin','event_category'],'Directory'=>['home','floor'],'Support'=>['support']] as $heading=>$routes){
+  foreach(['Operations'=>['staff_tasks','schedule','checkin','event_category'],'Directory'=>['floor'],'Support'=>['support']] as $heading=>$routes){
    echo '<div class="role-sidebar-section" role="group" aria-label="'.e(roleWorkspaceText($heading)).'"><div class="role-sidebar-heading">'.e(roleWorkspaceText($heading)).'</div>';
    foreach($entries as $entry)if(in_array($entry[0],$routes,true))$link($entry);
    echo '</div>';
@@ -101,9 +102,9 @@ function roleOperationsSidebar(string $page,array $u,string $role): void {
 }
 function roleDashboardHero(array $u,string $role,string $desc,array $actions): void {
  $first=trim(explode(' ',trim((string)$u['full_name']))[0]??'');
- echo '<section class="role-hero role-hero-'.e($role).'"><div class="role-hero-content"><p class="role-kicker">'.e(roleWorkspaceText(ucfirst($role).' workspace')).'</p><h1>'.e(tr('Welcome back')).($first!==''?', '.e($first):'').'<span>.</span></h1><p>'.e(roleWorkspaceText($desc)).'</p><div class="role-page-actions">';
- foreach($actions as $i=>[$page,$label,$params])echo '<a class="btn '.($i===0?'btn-primary':'btn-light').'" href="'.e(url($page,$params)).'">'.e(roleWorkspaceText($label)).' →</a>';
- echo '</div></div></section>';
+ echo '<section class="role-hero role-hero-'.e($role).'"><div class="role-hero-content"><p class="role-kicker">'.e(roleWorkspaceText(ucfirst($role).' workspace')).'</p><h1>'.e(tr('Welcome back')).($first!==''?', '.e($first):'').'<span>.</span></h1><p>'.e(roleWorkspaceText($desc)).'</p>';
+ if($actions){echo '<div class="role-page-actions">';foreach($actions as $i=>[$page,$label,$params])echo '<a class="btn '.($i===0?'btn-primary':'btn-light').'" href="'.e(url($page,$params)).'">'.e(roleWorkspaceText($label)).' →</a>';echo '</div>';}
+ echo '</div></section>';
 }
 function roleDashboardMetrics(array $metrics): void {
  echo '<div class="role-metrics">';foreach($metrics as [$label,$value,$icon,$page,$params])echo '<a class="role-metric" href="'.e(url($page,$params)).'"><span class="role-metric-icon">'.esUiIcon($icon).'</span><span><small>'.e(roleWorkspaceText($label)).'</small><strong>'.e(number_format((int)$value)).'</strong></span><span class="role-arrow" aria-hidden="true">→</span></a>';echo '</div>';
@@ -128,14 +129,53 @@ function roleStaffDashboard(array $u): void {
  $tasks=all("SELECT t.title,t.status,t.due_at,e.title event_title FROM staff_tasks t JOIN events e ON e.id=t.event_id WHERE t.staff_user_id=? AND t.status IN ('pending','accepted','in_progress') ORDER BY (t.due_at IS NULL),t.due_at,t.id DESC LIMIT 5",[$uid]);
  $shiftCount=(int)scalar("SELECT COUNT(*) FROM staff_shifts WHERE staff_user_id=? AND status='scheduled' AND end_at>=NOW()",[$uid]);
  $taskCount=(int)scalar("SELECT COUNT(*) FROM staff_tasks WHERE staff_user_id=? AND status IN ('pending','accepted','in_progress')",[$uid]);
- $actions=[['staff_tasks','My tasks',[]],['schedule','My shifts',[]]];if(in_array('checkin',staffPermissions($u),true))$actions[]=['checkin','Admission control',[]];
- roleDashboardHero($u,'staff','View your assigned shifts and tasks.',$actions);
+ roleDashboardHero($u,'staff',"Here's an overview of your upcoming shifts and assigned tasks.",[]);
  roleDashboardMetrics([['Upcoming shifts',$shiftCount,'calendar','schedule',[]],['My tasks',$taskCount,'check','staff_tasks',[]]]);
  echo '<div class="role-dashboard-grid role-staff-grid"><section class="card role-panel"><div class="role-panel-heading"><h2>'.e(roleWorkspaceText('Upcoming shifts')).'</h2><a href="'.e(url('schedule')).'">'.e(esUiText('View all')).' →</a></div>';
- if($shifts)tbl(['Event','Shift begins','Shift ends'],array_map(fn($s)=>[e($s['event_title']),e($s['start_at']),e($s['end_at'])],$shifts));else echo '<div class="role-empty">'.e(roleWorkspaceText('No upcoming shifts')).'</div>';
+ if($shifts)roleStaffCompactTable(['Event','Date','Time (MYT)'],array_map(fn($s)=>[e($s['event_title']),e(roleStaffFormatShiftDateRange($s['start_at']??null,$s['end_at']??null)),e(roleStaffFormatTimeRange($s['start_at']??null,$s['end_at']??null))],$shifts),'dashboard-shifts');else echo '<div class="role-empty">'.e(roleWorkspaceText('No upcoming shifts')).'</div>';
  echo '</section><section class="card role-panel"><div class="role-panel-heading"><h2>'.e(tr('My staff tasks')).'</h2><a href="'.e(url('staff_tasks')).'">'.e(esUiText('View all')).' →</a></div>';
- if($tasks)tbl(['Task','Event','Due','Status'],array_map(fn($t)=>[e($t['title']),e($t['event_title']),e($t['due_at']??'—'),b($t['status'])],$tasks));else echo '<div class="role-empty">'.e(roleWorkspaceText('No outstanding tasks')).'</div>';
+ if($tasks)roleStaffCompactTable(['Task / Event','Due Date','Status'],array_map(fn($t)=>['<strong class="role-staff-task-title'.(strtolower(trim((string)$t['status']))==='pending'?' role-staff-task-title--pending':'').'">'.e($t['title']).'</strong><small class="role-staff-task-event">'.e($t['event_title']).'</small>',roleStaffFormatDueDate($t['due_at']??null),roleStaffTaskStatusBadge((string)$t['status'])],$tasks),'dashboard-tasks');else echo '<div class="role-empty">'.e(roleWorkspaceText('No outstanding tasks')).'</div>';
  echo '</section></div>';
+}
+function roleStaffDateTime(?string $value): ?DateTimeImmutable {
+ if($value===null||trim($value)==='')return null;
+ return new DateTimeImmutable($value,new DateTimeZone(APP_TZ));
+}
+function roleStaffFormatShiftDateRange(?string $start,?string $end): string {
+ $startAt=roleStaffDateTime($start);$endAt=roleStaffDateTime($end);
+ if(!$startAt)return '—';
+ $startDate=$startAt->format('d M Y');
+ return $endAt&&$endAt->format('Y-m-d')!==$startAt->format('Y-m-d')?$startDate.' – '.$endAt->format('d M Y'):$startDate;
+}
+function roleStaffFormatTimeRange(?string $start,?string $end): string {
+ $startAt=roleStaffDateTime($start);$endAt=roleStaffDateTime($end);
+ return $startAt&&$endAt?$startAt->format('g:i A').' – '.$endAt->format('g:i A'):'—';
+}
+function roleStaffFormatDueDate(?string $value): string {
+ $dueAt=roleStaffDateTime($value);
+ return $dueAt?'<span>'.e($dueAt->format('d M Y')).'</span><small class="role-staff-task-due-time">'.e($dueAt->format('g:i A')).' MYT</small>':'—';
+}
+function roleStaffCompactTable(array $headers,array $rows,string $variant=''): void {
+ $modifier=$variant!==''?' role-staff-responsive-table--'.e($variant):'';
+ echo '<div class="role-staff-table-wrap"><table class="table table-hover align-middle role-staff-responsive-table'.$modifier.'"><thead class="role-staff-responsive-table-head"><tr>';
+ foreach($headers as $header)echo '<th scope="col">'.e(tr($header)).'</th>';
+ echo '</tr></thead><tbody>';
+ if(!$rows)echo '<tr><td class="role-staff-table-empty" colspan="'.count($headers).'">'.e(tr('No records yet.')).'</td></tr>';
+ else foreach($rows as $row){echo '<tr>';foreach($headers as $index=>$header)echo '<td data-label="'.e(tr($header)).'">'.($row[$index]??'').'</td>';echo '</tr>';}
+ echo '</tbody></table></div>';
+}
+function roleStaffTaskStatusBadge(string $status): string {
+ $key=strtolower(trim($status));
+ [$class,$label]=match($key){
+  'pending'=>['pending','Pending'],
+  'accepted'=>['accepted','Accepted'],
+  'in progress','in_progress'=>['in-progress','In progress'],
+  'completed'=>['completed','Completed'],
+  'rejected'=>['rejected','Rejected'],
+  'cancelled'=>['cancelled','Cancelled'],
+  default=>['neutral',$key===''?'Unknown':ucwords(str_replace(['_','-'],' ',$key))]
+ };
+ return '<span class="role-staff-task-status role-staff-task-status--'.e($class).'">'.e(tr($label)).'</span>';
 }
 
 /** Compact read-only previews, detailed analytics remain on their existing routes. */

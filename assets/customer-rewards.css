@@ -1,0 +1,52 @@
+.customer-rewards{--rewards-ink:#142b45;--rewards-muted:#5b6d7f;--rewards-gold:#b38b39;color:var(--rewards-ink)}
+.customer-rewards-hero{position:relative;isolation:isolate;display:flex;align-items:center;min-height:230px;margin:0 0 20px;padding:clamp(24px,4vw,42px);overflow:hidden;border:1px solid #d6bd88;border-radius:20px;background:linear-gradient(100deg,rgba(13,36,59,.96),rgba(17,48,74,.78) 58%,rgba(15,38,61,.38)),url("images/sicc-hero.jpg") center 48%/cover no-repeat;color:#fff;box-shadow:0 12px 30px rgba(20,43,69,.12)}
+.customer-rewards-hero>div{max-width:680px}
+.customer-rewards-hero h1{margin:0 0 8px;color:#fff;font-size:clamp(2rem,4vw,3rem);font-weight:800;letter-spacing:-.04em}
+.customer-rewards-hero p:last-child{max-width:56ch;margin:0;color:#e5edf4;font-size:1rem;line-height:1.55}
+.customer-rewards-kicker{margin:0 0 8px;color:#f0d18d!important;font-size:.76rem;font-weight:800;letter-spacing:.13em}
+.customer-rewards-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px;margin:0 0 20px}
+.customer-rewards-summary-card{display:flex;min-width:0;min-height:132px;flex-direction:column;justify-content:center;gap:8px;padding:17px;border:1px solid #e3e7eb;border-radius:14px;background:#fff;box-shadow:0 5px 16px rgba(20,43,69,.045);transition:transform .16s ease,border-color .16s ease,box-shadow .16s ease}
+.customer-rewards-summary-card:hover{transform:translateY(-2px);border-color:#c3a86f;box-shadow:0 9px 22px rgba(20,43,69,.09)}
+.customer-rewards-summary-card>span{color:#576a7e;font-size:.82rem;font-weight:700}
+.customer-rewards-summary-card>strong{color:#172f49;font-size:clamp(1.35rem,2.4vw,1.9rem);font-weight:800;line-height:1.15;overflow-wrap:anywhere}
+.customer-rewards-summary-card>small{color:#6b7b8b;font-size:.76rem;line-height:1.4}
+.customer-rewards-notice{margin:0 0 18px}
+.customer-rewards-tabs{display:flex;gap:6px;max-width:100%;margin:0 0 18px;padding:5px;overflow-x:auto;border:1px solid #e2e7ec;border-radius:11px;background:#edf1f5;scrollbar-width:thin}
+.customer-rewards-tab{display:inline-flex;min-height:42px;flex:0 0 auto;align-items:center;justify-content:center;padding:9px 15px;border-radius:7px;color:#42586e;font-size:.87rem;font-weight:700;text-decoration:none;transition:background-color .15s ease,color .15s ease,box-shadow .15s ease}
+.customer-rewards-tab:hover{background:#fff;color:#173b5b}
+.customer-rewards-tab.is-active{background:#fff;color:#173b5b;box-shadow:0 1px 5px rgba(18,39,61,.12)}
+.customer-rewards-tab:focus-visible,.customer-rewards-text-link:focus-visible{outline:3px solid #b38b39;outline-offset:2px}
+.customer-rewards-section{min-width:0;margin:0 0 16px;padding:clamp(16px,2.3vw,23px);border:1px solid #e1e6eb;border-radius:15px;background:#fff;box-shadow:0 5px 18px rgba(20,43,69,.04)}
+.customer-rewards-section-heading{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:0 0 16px}
+.customer-rewards-section-heading h2{margin:0 0 5px;color:#172f49;font-size:1.15rem;font-weight:800}
+.customer-rewards-section-heading p{margin:0;color:var(--rewards-muted);font-size:.87rem;line-height:1.5}
+.customer-rewards-empty{padding:18px;border:1px dashed #cbd5df;border-radius:10px;background:#f8fafc;color:#5a6c7f;font-size:.9rem;line-height:1.55}
+.customer-rewards-empty--secondary{margin-top:14px}
+.customer-rewards-method{display:flex;align-items:flex-start;gap:15px;padding:17px;border:1px solid #e1e7ed;border-radius:12px;background:linear-gradient(120deg,#fff,#fbfaf6)}
+.customer-rewards-method-icon{display:grid;width:42px;height:42px;flex:none;place-items:center;border-radius:11px;background:#f5ecd8;color:#a57528;font-size:1.3rem}
+.customer-rewards-method h3{margin:0 0 6px;color:#1c3853;font-size:1rem;font-weight:750}
+.customer-rewards-method p{margin:0 0 9px;color:#586b7d;font-size:.87rem;line-height:1.5}
+.customer-rewards-method strong{color:#79591f;font-size:.87rem}
+.customer-rewards-footnote{margin:13px 0 0;color:#637487;font-size:.82rem;line-height:1.5}
+.customer-rewards-redemption{display:grid;grid-template-columns:minmax(0,.7fr) minmax(0,1.3fr);gap:10px 24px;align-items:center;padding:20px;border-radius:13px;background:linear-gradient(120deg,#142c45,#24455e);color:#fff}
+.customer-rewards-redemption>div{grid-row:span 2}
+.customer-rewards-redemption>div span{display:block;color:#e3c77f;font-size:.8rem;font-weight:700}
+.customer-rewards-redemption>div strong{display:block;margin-top:3px;color:#fff;font-size:2rem;font-weight:800}
+.customer-rewards-redemption p{margin:0;color:#e4ebf1;font-size:.87rem;line-height:1.5}
+.customer-rewards-redemption .btn{grid-column:2;justify-self:start;background:#f0d18d;border-color:#f0d18d;color:#142b45;font-weight:750}
+.customer-rewards-table-wrap{width:100%;overflow-x:auto;border:1px solid #e3e8ed;border-radius:10px}
+.customer-rewards-table{width:100%;min-width:610px;margin:0;border-collapse:collapse;font-size:.88rem}
+.customer-rewards-table th,.customer-rewards-table td{padding:12px 14px;border-bottom:1px solid #e9edf1;text-align:left;vertical-align:middle}
+.customer-rewards-table th{background:#f5f7f9;color:#526579;font-size:.74rem;font-weight:800;letter-spacing:.025em;white-space:nowrap}
+.customer-rewards-table tbody tr:last-child td{border-bottom:0}
+.customer-rewards-table tbody tr:hover td{background:#fcfbf7}
+.customer-rewards-points{font-variant-numeric:tabular-nums;white-space:nowrap}
+.customer-rewards-points.is-positive{color:#197148}
+.customer-rewards-points.is-negative{color:#a73535}
+.customer-rewards-recorded{display:inline-flex;align-items:center;border:1px solid #dce5ed;border-radius:999px;background:#f5f8fa;color:#526579;padding:4px 9px;font-size:.73rem;font-weight:700;white-space:nowrap}
+.customer-rewards-text-link{color:#78591f;font-size:.84rem;font-weight:750;text-decoration:none;white-space:nowrap}
+.customer-rewards-text-link:hover{text-decoration:underline}
+@media(max-width:1000px){.customer-rewards-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.customer-rewards-hero{min-height:190px;padding:23px 20px;border-radius:15px}.customer-rewards-summary{gap:9px}.customer-rewards-summary-card{min-height:118px;padding:13px}.customer-rewards-tabs{gap:3px}.customer-rewards-tab{padding:8px 11px;font-size:.8rem}.customer-rewards-section-heading{align-items:flex-start;flex-direction:column}.customer-rewards-redemption{grid-template-columns:1fr}.customer-rewards-redemption>div{grid-row:auto}.customer-rewards-redemption .btn{grid-column:1}.customer-rewards-section{padding:15px}}
+@media(max-width:390px){.customer-rewards-summary{grid-template-columns:1fr}.customer-rewards-summary-card{min-height:100px}}
+@media(prefers-reduced-motion:reduce){.customer-rewards-summary-card,.customer-rewards-tab{transition:none}}

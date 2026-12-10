@@ -7,6 +7,9 @@ $uamTargetRoles=['customer'];
 $ticketFixtureEnabled=false;
 $eventSelectionFixtureEnabled=false;
 $eventSelectionSql='';
+$sessionListingFixtureEnabled=false;
+$sessionListingQuery='';
+$sessionListingParams=[];
 function user():?array {global $fixture;return $fixture;}
 function requireLogin():array {return user()??throw new DomainException('Login required');}
 function hasRole(string $r):bool{return in_array($r,user()['roles']??[],true);}
@@ -14,7 +17,12 @@ function isAdmin():bool{return hasRole('admin');}
 function requireRole(string ...$roles):array{foreach($roles as $r)if(hasRole($r))return requireLogin();throw new DomainException('Forbidden');}
 function eventAllowed(int $eventId,string $permission='view'):bool{return $eventId===3&&in_array($permission,['view','operate'],true);}
 function all(string $s,array $p=[]):array{
- global $uamTargetRoles,$ticketFixtureEnabled,$eventSelectionFixtureEnabled,$eventSelectionSql;
+ global $uamTargetRoles,$ticketFixtureEnabled,$eventSelectionFixtureEnabled,$eventSelectionSql,$sessionListingFixtureEnabled,$sessionListingQuery,$sessionListingParams;
+ if($sessionListingFixtureEnabled&&str_contains($s,'FROM events'))return [['id'=>3,'title'=>'Sample Event Title']];
+ if($sessionListingFixtureEnabled&&str_contains($s,'FROM event_sessions s JOIN events e')){
+  $sessionListingQuery=$s;$sessionListingParams=$p;
+  return [['id'=>19,'event_id'=>3,'venue_id'=>7,'assigned_venue_id'=>7,'label'=>'Morning session','start_at'=>'2027-02-01 09:00:00','end_at'=>'2027-02-01 12:00:00','capacity'=>120,'status'=>'scheduled','event_title'=>'Sample Event Title','venue_name'=>'Main Hall']];
+ }
  if($eventSelectionFixtureEnabled&&str_contains($s,'COALESCE(ds.next_event_date')){
   $eventSelectionSql=$s;
   return [[
@@ -87,6 +95,31 @@ foreach($spec as $page=>$tasks)foreach($tasks as $task=>$expected){
  }
  $html=renderTask($page,$task,$params);preg_match_all('/name="action" value="([^\"]+)"/',featureContent($html),$m);verify($m[1]===$expected,"$page/$task renders only its intended form(s)");verify(str_contains($html,'id="adminSidebar"')&&str_contains($html,'admin-workspace.css'),"$page/$task has administrator shell");
 }
+$sessionListingFixtureEnabled=true;
+$sessionList=featureContent(renderTask('session','list',['session_event'=>'3','session_name'=>'Morning','session_status'=>'scheduled','session_from'=>'2027-02-01','session_to'=>'2027-02-01']));
+verify(str_contains($sessionList,'Event Name</th>')&&str_contains($sessionList,'Session Name</th>')&&str_contains($sessionList,'Date</th>')&&str_contains($sessionList,'Time</th>')&&str_contains($sessionList,'Venue</th>')&&str_contains($sessionList,'Capacity</th>')&&str_contains($sessionList,'Status</th>')&&str_contains($sessionList,'Actions</th>'),'Session listing renders the eight separate columns');
+verify(str_contains($sessionList,'name="session_event"')&&str_contains($sessionList,'name="session_name"')&&str_contains($sessionList,'name="session_status"')&&str_contains($sessionList,'name="session_from"')&&str_contains($sessionList,'name="session_to"'),'Session listing exposes all requested filters');
+verify(str_contains($sessionListingQuery,'e.id=?')&&str_contains($sessionListingQuery,'s.label LIKE ?')&&str_contains($sessionListingQuery,'s.status=?')&&str_contains($sessionListingQuery,'s.start_at>=?')&&str_contains($sessionListingQuery,'s.start_at<?')&&$sessionListingParams===[3,'%Morning%','scheduled','2027-02-01 00:00:00','2027-02-02 00:00:00'],'Session filters constrain the parameterized listing query');
+verify(str_contains($sessionList,'class="event-session-label event-session-event">Sample Event Title</span><small class="event-session-id">Event ID: 3</small>')&&str_contains($sessionList,'Session ID: 19</small>')&&str_contains($sessionList,'Mon, 1 Feb 2027')&&str_contains($sessionList,'9:00 AM – 12:00 PM'),'Session rows display both record IDs and the formatted MYT schedule');
+$sessionStatusCss=file_get_contents(dirname(__DIR__).'/assets/style.css');
+foreach(['scheduled'=>['#DCFCE7','#166534','#86EFAC'],'cancelled'=>['#FEE2E2','#991B1B','#FCA5A5'],'postponed'=>['#FEF3C7','#92400E','#FCD34D'],'archived'=>['#E5E7EB','#374151','#D1D5DB']] as $statusName=>$colors){
+ $badge=sessionStatusBadge(strtoupper($statusName));
+ verify(str_contains($badge,'data-status="'.$statusName.'"')&&str_contains($badge,'class="session-status-dot"')&&str_contains($sessionStatusCss,'.session-status-badge[data-status="'.$statusName.'"]')&&str_contains($sessionStatusCss,'background:'.$colors[0].';color:'.$colors[1].';border-color:'.$colors[2]),'Session '.$statusName.' status has its case-insensitive color badge');
+}
+$unknownSessionStatus=sessionStatusBadge('in_review');
+verify(str_contains($unknownSessionStatus,'data-status="in_review"')&&str_contains($sessionStatusCss,'session-status-badge{display:inline-flex')&&str_contains($sessionStatusCss,'border:1px solid #D1D5DB;border-radius:999px;background:#F3F4F6;color:#374151'),'Unknown session statuses use a readable neutral fallback');
+verify(str_contains(sessionStatusControl(['id'=>19,'label'=>'Morning session','status'=>'scheduled']),sessionStatusBadge('scheduled')),'Event session detail controls display the matching status badge');
+verify(str_contains($sessionList,'?page=session&amp;task=create&amp;edit=19')&&str_contains($sessionList,'name="action" value="session_delete"')&&str_contains($sessionList,'name="csrf"')&&str_contains($sessionList,'data-confirm='),'Session action menu preserves the Edit route, CSRF, and delete confirmation');
+$sessionListPage=renderTask('session','list');
+verify(str_contains($sessionListPage,'<h1>Event sessions</h1>')&&str_contains($sessionListPage,'class="btn btn-gold event-session-create-button" href="?page=session&amp;task=create"')&&!str_contains($sessionListPage,'class="admin-task-nav"'),'Session listing keeps its title and uses one gold create button instead of tabs');
+$fixture['roles']=['organiser'];
+$organiserSessions=renderTask('session','list',['event_id'=>'3']);
+verify(!str_contains($organiserSessions,'session_delete')&&!str_contains($organiserSessions,'session-actions-menu'),'Organisers do not receive administrator session actions');
+$fixture['roles']=['admin'];
+$sessionListingFixtureEnabled=false;
+$sessionCreatePage=renderTask('session','create');
+verify(str_contains($sessionCreatePage,'<h1>Create session</h1>')&&str_contains($sessionCreatePage,'name="action" value="session_create"')&&str_contains($sessionCreatePage,'href="?page=session&amp;task=list"')&&str_contains($sessionCreatePage,'Cancel')&&!str_contains($sessionCreatePage,'class="admin-task-nav"'),'Create button destination keeps the existing form and provides a cancel route to the listing');
+$_GET=['page'=>'session','event_id'=>'3'];verify(adminTaskCurrent('session')==='list','Session save redirect without a task resolves to the listing by default');
 $loyalty=featureContent(renderTask('rewards','loyalty'));
 verify(str_contains($loyalty,'Expiry controls and expiry-aware history require approval')&&!str_contains($loyalty,'name="points_expiry_days"'),'Loyalty expiry controls remain gated until schema approval');
 $_GET=['page'=>'venue','edit'=>3];verify(adminTaskCurrent('venue')==='create','Legacy venue editing link');$_GET=['page'=>'venue','edit_layout'=>3];verify(adminTaskCurrent('venue')==='layout_form','Legacy layout editing link');$_GET=['page'=>'venue','prefill'=>'Mabul','floor'=>2];verify(adminTaskCurrent('venue')==='create','Floor directory add-venue link');$_GET=['page'=>'booking','task'=>['invalid']];verify(adminTaskCurrent('booking')==='list','Malformed task falls back');

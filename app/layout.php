@@ -197,7 +197,17 @@ function layoutTop(string $title,?array $resolvedUser=null,bool $userResolved=fa
  $accountOwnHeading=$adminShell&&adminAccountScope($page)!==null&&!in_array($title,['Unable to complete request','Application error','Account assistance','Review permission changes'],true);
  if($accountOwnHeading)adminAccountToolbar($page);
  if($page!=='home'&&!(!$u&&in_array($page,['login','forgot','reset'],true))&&!$mfaChallenge&&!$venueOwnHeading&&!$accountOwnHeading&&!$careOwnHeading&&!$reportOwnHeading&&!($page==='dashboard'&&($customerShell||$operationsShell)&&!in_array($title,['Unable to complete request','Application error'],true))){
-  if($adminShell){echo '<div class="page-heading admin-page-heading"><div>'.($page==='dashboard'&&adminDashboardTab()==='overview'?'<span class="role-admin-kicker">'.e(roleWorkspaceText('Administrator workspace')).'</span>':'').'<h1>'.e(tr($title)).'</h1></div></div>';if(!in_array($title,['Unable to complete request','Application error'],true))adminTaskToolbar($page);}
+  if($adminShell){
+   $sessionPage=$page==='session';
+   $sessionCreateButton='';
+   if($sessionPage&&isAdmin()&&adminTaskIs('list')&&!in_array($title,['Unable to complete request','Application error'],true)){
+    $sessionParams=[];
+    if(isset($_GET['event_id'])&&is_scalar($_GET['event_id']))$sessionParams['event_id']=(string)$_GET['event_id'];
+    $sessionCreateButton='<a class="btn btn-gold event-session-create-button" href="'.e(adminTaskLink('session','create',$sessionParams)).'"><span aria-hidden="true">+</span> '.e(tr('Create session')).'</a>';
+   }
+   echo '<div class="page-heading admin-page-heading'.($sessionPage?' admin-session-page-heading':'').'"><div>'.($page==='dashboard'&&adminDashboardTab()==='overview'?'<span class="role-admin-kicker">'.e(roleWorkspaceText('Administrator workspace')).'</span>':'').'<h1>'.e(tr($title)).'</h1></div>'.$sessionCreateButton.'</div>';
+   if(!in_array($title,['Unable to complete request','Application error'],true)&&!$sessionPage)adminTaskToolbar($page);
+  }
   else echo '<div class="page-heading"><div><div class="eyebrow"><span class="eyebrow-line"></span>'.e(tr('SICC EXCLUSIVELY')).'</div><h1>'.e(roleWorkspaceText($title)).'</h1></div><div class="page-heading-meta">MYR <span class="meta-dot"></span> Asia/Kuching</div></div>';
  }
  if(isset($_SESSION['flash'])){$f=$_SESSION['flash'];unset($_SESSION['flash']);$type=in_array($f['type'],['success','warning','danger','info','primary'],true)?$f['type']:'info';echo '<div class="alert alert-'.e($type).'" role="status">'.e(tr((string)$f['message'])).'</div>';}

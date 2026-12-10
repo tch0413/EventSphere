@@ -16,6 +16,7 @@ function roleWorkspaceText(string $label): string {
  'Staff workspace'=>['Ruang kerja kakitangan','员工工作台','員工工作台'],
  'Organiser'=>['Penganjur','主办方','主辦方'], 'Staff'=>['Kakitangan','员工','員工'],
  'More tools'=>['Alat tambahan','更多工具','更多工具'],
+ 'Event performance'=>['Prestasi acara','活动表现','活動表現'],
  'My events'=>['Acara saya','我的活动','我的活動'],
  'Create event request'=>['Cipta permohonan acara','创建活动申请','建立活動申請'],
  'Pending requests'=>['Permohonan menunggu','待审申请','待審申請'],
@@ -51,7 +52,7 @@ function roleOrganiserEventView(): string {
 function roleOperationsLinks(array $u,string $role): array {
  $links=[['dashboard','Dashboard','grid',[]]];
  if($role==='organiser'){
-  array_push($links,['events','My events','calendar',['organiser_view'=>'events']],['events','Event requests','document',['organiser_view'=>'requests']],['venue','Venue directory','map-pin',[]],['session','Event sessions','clock',[]],['category','Ticket categories','ticket',[]],['report','Reports','chart',[]],['rewards','Promotional campaigns','gift',[]],['schedule','Staff shifts','users',[]]);
+  array_push($links,['events','My events','calendar',['organiser_view'=>'events']],['events','Event requests','document',['organiser_view'=>'requests']],['venue','Venue directory','map-pin',[]],['session','Event sessions','clock',[]],['category','Ticket categories','ticket',[]],['rewards','Promotional campaigns','gift',[]],['schedule','Staff shifts','users',[]]);
  }else{
   array_push($links,['staff_tasks','My tasks','check',[]],['schedule','My shifts','calendar',[]]);
   if(in_array('checkin',staffPermissions($u),true))$links[]=['checkin','Admission control','ticket',[]];
@@ -89,13 +90,11 @@ function roleOrganiserDashboard(array $u): void {
  $pending=(int)scalar("SELECT COUNT(*) FROM event_applications WHERE applicant_id=? AND status IN ('pending','under_review','revision')",[$uid]);
  $sessions=(int)scalar("SELECT COUNT(*) FROM event_sessions s JOIN events e ON e.id=s.event_id WHERE s.status='scheduled' AND e.status IN ('published','ongoing') AND s.start_at>=NOW() AND EXISTS(SELECT 1 FROM event_organisers eo WHERE eo.event_id=s.event_id AND eo.user_id=?)",[$uid]);
  roleDashboardHero($u,'organiser','Manage your SICC events and requests in one place.',[['events','Create event request',['organiser_view'=>'create']],['events','My events',['organiser_view'=>'events']]]);
- roleDashboardMetrics([['Published events',$published,'calendar','events',['organiser_view'=>'events']],['Issued tickets',$issued,'ticket','report',[]],['Pending requests',$pending,'document','events',['organiser_view'=>'requests']],['Upcoming sessions',$sessions,'clock','session',[]]]);
- echo '<div class="role-dashboard-grid"><section class="card role-panel"><div class="role-panel-heading"><h2>'.e(roleWorkspaceText('My events')).'</h2><a href="'.e(url('events',['organiser_view'=>'events'])).'">'.e(esUiText('View all')).' →</a></div>';
+ roleDashboardMetrics([['Published events',$published,'calendar','events',['organiser_view'=>'events']],['Issued tickets',$issued,'ticket','events',['organiser_view'=>'events']],['Pending requests',$pending,'document','events',['organiser_view'=>'requests']],['Upcoming sessions',$sessions,'clock','session',[]]]);
+ echo '<div class="role-dashboard-grid"><section class="card role-panel role-panel-full"><div class="role-panel-heading"><h2>'.e(roleWorkspaceText('My events')).'</h2><a href="'.e(url('events',['organiser_view'=>'events'])).'">'.e(esUiText('View all')).' →</a></div>';
  if(!$events)echo '<div class="role-empty">'.esUiIcon('calendar').'<p>'.e(esUiText('No assigned events yet')).'</p><a class="btn btn-outline-primary" href="'.e(url('events',['organiser_view'=>'create'])).'">'.e(roleWorkspaceText('Create event request')).'</a></div>';
- else tbl(['Event','Venue','Next session','Status','Action'],array_map(fn($ev)=>[e($ev['title']),e($ev['venue_name']),e($ev['next_start']??'—'),b($ev['status']),'<a class="btn btn-sm btn-outline-primary" href="'.e(url('events',['id'=>$ev['id']])).'">'.e(tr('Manage event')).'</a>'],$events));
- echo '</section><section class="card role-panel"><h2>'.e(roleWorkspaceText('Next actions')).'</h2><div class="role-action-list">';
- foreach([['events','Event requests','document',['organiser_view'=>'requests']],['venue','Venue directory','map-pin',[]],['report','Reports','chart',[]],['support','Support','message',[]]] as [$route,$label,$icon,$params])echo '<a href="'.e(url($route,$params)).'">'.esUiIcon($icon).'<span>'.e(roleWorkspaceText($label)).'</span><span aria-hidden="true">→</span></a>';
- echo '</div></section></div>';
+ else tbl(['Event','Venue','Next session','Status','Action'],array_map(fn($ev)=>[e($ev['title']),e($ev['venue_name']),e($ev['next_start']??'—'),b($ev['status']),'<a class="btn btn-sm btn-outline-primary" href="'.e(url('events',['id'=>$ev['id']])).'">'.e(tr('Event details')).'</a>'],$events));
+ echo '</section></div>';
 }
 function roleStaffDashboard(array $u): void {
  $uid=(int)$u['id'];

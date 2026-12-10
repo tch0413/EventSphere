@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once dirname(__DIR__).'/app/role_workspace.php';
+require_once dirname(__DIR__).'/app/organiser_events.php';
 require_once dirname(__DIR__).'/app/demo_email_policy.php';
 require_once dirname(__DIR__).'/app/security_hardening.php';
 require_once dirname(__DIR__).'/app/venue_booking_policy.php';
@@ -114,15 +115,20 @@ function eventHandle(): void {
  }
  if($a==='event_update'){
   $eid=positive('id');must(eventAllowed($eid,'operate'),'Event scope restricted.');$title=req('title',190);$descr=req('description',5000);
-  tx(function()use($eid,$title,$descr){
+  $changed=tx(function()use($eid,$title,$descr){
   $e=one('SELECT * FROM events WHERE id=? FOR UPDATE',[$eid]);must((bool)$e && !in_array($e['status'],['cancelled','archived'],true),'Event cannot be changed.');
+  if(!isAdmin()&&hasRole('organiser')){
+   oeAssignedEvent($eid);
+   must(oeEditable($e,all('SELECT status,start_at FROM event_sessions WHERE event_id=? FOR UPDATE',[$eid])),'Only upcoming events may be edited.');
+  }
   $tag=eventCategoryPostedTag($e['category_tag']);
   if(isAdmin()){
    $max=positive('max_per_order',100);$hold=positive('hold_minutes',60);$postponeWindow=positive('postpone_window_days',90);$fee=myr(cents(req('fee_per_ticket')));
    $from=at('sales_start');$to=at('sales_end');validatePeriod($from,$to);
    q('UPDATE events SET title=?,description=?,category_tag=?,max_per_order=?,hold_minutes=?,fee_per_ticket=?,sales_start=?,sales_end=?,transfers_enabled=?,postpone_window_days=? WHERE id=?',[$title,$descr,$tag,$max,$hold,$fee,$from,$to,isset($_POST['transfers_enabled'])?1:0,$postponeWindow,$eid]);
   }else q('UPDATE events SET title=?,description=?,category_tag=? WHERE id=?',[$title,$descr,$tag,$eid]);
-  audit('event_update','events',$eid);});message('Event updated.');go('events',['id'=>$eid]);
+  $notified=!isAdmin()&&hasRole('organiser')&&oeNotifyDetailsChanged($e,$title,$descr,$tag);
+  audit('event_update','events',$eid);return $notified;});message($changed?oeText('Event updated. Affected customers and administrators notified.'):'Event updated.');go('events',['id'=>$eid]);
  }
  if($a==='event_state'){
   requireRole('admin');$eid=positive('id');$new=req('status');
@@ -272,14 +278,17 @@ function eventRescheduleControls(array $event,array $sessions): void {
  startForm('event_reschedule',['event_id'=>$event['id']]);field('start_at','New start for first session','datetime-local',datetimeInput($active[0]['start_at']));area('reason','Rescheduling reason');echo '<button class="btn btn-primary" type="submit">Review event reschedule</button></form>';endPanel();
 }
 function eventView(): void {
- $u=requireLogin();$admin=isAdmin();$organiser=hasRole('organiser');$id=(int)($_GET['id']??0);$organiserSplit=!$admin&&$organiser&&roleWorkspaceName($u)==='organiser';$organiserView=$organiserSplit?roleOrganiserEventView():'';
- if($id){$e=one('SELECT e.*,v.name venue_name FROM events e JOIN venues v ON v.id=e.venue_id WHERE e.id=?',[$id]);must((bool)$e && eventAllowed($id),'Not authorised for this event.');
+ $u=requireLogin();$admin=isAdmin();$organiser=hasRole('organiser');$id=oeInt($_GET['id']??null);$organiserSplit=!$admin&&$organiser&&roleWorkspaceName($u)==='organiser';$organiserView=$organiserSplit?roleOrganiserEventView():'';
+ if(isset($_GET['performance'])){oePerformanceView($id);return;}
+ if($id){$e=(!$admin&&$organiser)?oeAssignedEvent($id):one('SELECT e.*,v.name venue_name FROM events e JOIN venues v ON v.id=e.venue_id WHERE e.id=?',[$id]);must((bool)$e && eventAllowed($id),'Not authorised for this event.');
   $sessions=all('SELECT * FROM event_sessions WHERE event_id=? ORDER BY start_at,id',[$id]);
   if(adminTaskIs('details')){
+   if($organiserSplit){echo '<div class="oe-toolbar mb-3"><a class="btn btn-outline-primary" href="'.e(url('events',['organiser_view'=>'events'])).'">← '.e(oeText('Back to My events')).'</a>';if($e['status']==='completed'){echo '<div class="oe-actions"><a class="btn btn-outline-primary" href="'.e(url('events',['id'=>$id,'performance'=>1])).'">'.e(oeText('Event performance')).'</a>';echo '</div>'; }echo '</div>';}
    if($admin)eventDetailsAdmin($e,$sessions);
+   if(!$admin&&$organiser&&!oeEditable($e,$sessions)){oeReadOnly($e);}else{
    panel('Edit event · '.($admin?'Admin controls':'Organiser details'));startForm('event_update',['id'=>$id]);field('title','Event title','text',$e['title']);area('description','Description',$e['description']);eventCategorySelect($e['category_tag']);
   if($admin){field('sales_start','Ticket sale begins','datetime-local',datetimeInput($e['sales_start']));field('sales_end','Ticket sale ends','datetime-local',datetimeInput($e['sales_end']));field('max_per_order','Max tickets per order','number',$e['max_per_order']);field('hold_minutes','Checkout hold (minutes)','number',$e['hold_minutes']);field('postpone_window_days','Special refund window after postponement (days)','number',$e['postpone_window_days']);field('fee_per_ticket','Fee per ticket (MYR)','number',$e['fee_per_ticket'],'min="0" step="0.01"');echo '<label class="mb-3"><input type="checkbox" name="transfers_enabled" '.($e['transfers_enabled']?'checked':'').'> Allow formal ticket transfer</label><br>';}
-  endForm('Save changes');endPanel();
+  endForm('Save changes');endPanel();}
  }
  
   if($admin&&adminTaskIs('status')){panel('Event lifecycle');echo '<p>Current status: '.b($e['status']).'. Approval is separate from publishing.</p>'.eventStatusControl($e);endPanel();
@@ -300,8 +309,11 @@ function eventView(): void {
   }
   echo '<div class="event-session-details">';
   tbl(['Session','Date and start (MYT)','End (MYT)','Capacity','Session status','Reschedule session'],$sessionRows);
-  echo '</div>';
-  echo '<a href="'.e(url('session',['event_id'=>$id])).'">Open Session Management</a>';endPanel();
+echo '</div>';
+if ($admin || !$organiser || oeEditable($e, $sessions)) {
+    echo '<a href="'.e(url('session',['event_id'=>$id])).'">Open Session Management</a>';
+}
+endPanel();
   if($admin)eventRescheduleControls($e,$sessions);
   }
  if(adminTaskEnabled()||$organiserSplit)return;
@@ -319,8 +331,7 @@ function eventView(): void {
  $rows[]=$organiser&&!$admin?[e($a['title']),e($a['venue_name']),e($a['preferred_start']),b($a['status']),$controls]:[$proposal,e($a['full_name']),e($a['venue_name']),e($a['preferred_start']),b($a['status']),$controls];}
  tbl($organiser&&!$admin?['Event request','Preferred venue','Proposed start','Status','Actions']:['Proposal','Applicant','Venue','Preferred start','Status','Actions'],$rows);endPanel();}
  if($admin&&adminTaskIs('list')){eventAdminOverview();eventAdminList();}
- if((!$admin&&$organiser)&&adminTaskIs('list')&&(!$organiserSplit||$organiserView==='events')){panel('Event directory');$ev=$admin?all('SELECT id,title,status FROM events ORDER BY id DESC'):all('SELECT e.id,e.title,e.status FROM events e JOIN event_organisers o ON o.event_id=e.id WHERE o.user_id=?',[$u['id']]);
- tbl(['Event','Status','Manage'],array_map(fn($x)=>[e($x['title']),b($x['status']),'<a href="'.e(url('events',['id'=>$x['id']])).'">Open</a>'],$ev));endPanel();}
+ if((!$admin&&$organiser)&&adminTaskIs('list')&&(!$organiserSplit||$organiserView==='events')){oeDirectory($u);}
  if(!$admin && !isset($_GET['id']) && ($organiser||hasRole('customer'))&&(!$organiserSplit||$organiserView==='create')){
    if($organiserSplit)echo '<div class="role-page-actions"><a class="btn btn-outline-primary" href="'.e(url('events',['organiser_view'=>'requests'])).'">← '.e(tr('Event requests')).'</a></div>';
   $editing=isset($_GET['application_id'])?one('SELECT * FROM event_applications WHERE id=? AND applicant_id=?',[(int)$_GET['application_id'],$u['id']]):null;

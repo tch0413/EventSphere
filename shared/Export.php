@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require_once __DIR__.'/ReportExport.php';
 require_once __DIR__.'/ReportCentre.php';
+require_once dirname(__DIR__).'/app/organiser_events.php';
 /** The existing ticket, event and refund access rules remain authoritative. */
 function pdfOutput(string $file,string $heading,array $lines): never {
  esReportDeliver(pathinfo($file,PATHINFO_FILENAME),$heading,[['Details',85]],array_map(fn($line)=>[(string)$line],$lines),'pdf','Selected document',false);
@@ -23,12 +24,12 @@ function exportHandle(string $page): void {
   $rows=[];foreach($tickets as $t)$rows[]=[$t['ticket_code'],$t['status'],ticketPayload($t)];
   esReportDeliver('Tickets_'.$o['booking_ref'],'Booking and ticket summary',[['Ticket reference',24],['Status',18],['Signed QR payload',85]],$rows,'pdf','Selected paid booking',true,['Booking: '.$o['booking_ref'].' · Paid: '.money($o['grand_total']),'Private ticket reference: keep this document secure. This summary does not replace live ticket validation.']);
  }
+ if($page==='report'&&esReportRequested()&&isset($_GET['organiser_performance']))oePerformanceExport(oeInt($_GET['event_id']??null));
  if($page==='report'&&esReportRequested()&&isset($_GET['report_kind']))esReportCentreDownload();
  if($page==='report'&&(isset($_GET['pdf'])||esReportRequested())){
-  $u=requireRole('admin','organiser');$scope=(int)($_GET['event_id']??0);
-  if(!isAdmin())must($scope>0&&eventAllowed($scope),'Choose one of your assigned events.');
+  $u=requireRole('admin','organiser');$scope=oeInt($_GET['event_id']??null);
+  if(!isAdmin()){if(!esReportRequested())$_GET['report_format']='pdf';oePerformanceExport($scope);}
   $where=[];$params=[];if($scope){$where[]='e.id=?';$params[]=$scope;}
-  if(!isAdmin()){$where[]='EXISTS(SELECT 1 FROM event_organisers eo WHERE eo.event_id=e.id AND eo.user_id=?)';$params[]=(int)$u['id'];}
   $filter=$where?' WHERE '.implode(' AND ',$where):'';
   esReportLimit((int)scalar('SELECT COUNT(*) FROM events e'.$filter,$params));
   $events=all('SELECT e.id,e.title,e.status,COUNT(DISTINCT o.id) booking_orders,COUNT(DISTINCT t.id) tickets_issued FROM events e LEFT JOIN event_sessions s ON s.event_id=e.id LEFT JOIN booking_orders o ON o.session_id=s.id LEFT JOIN booking_items bi ON bi.order_id=o.id LEFT JOIN tickets t ON t.booking_item_id=bi.id'.$filter.' GROUP BY e.id,e.title,e.status ORDER BY e.id',$params);

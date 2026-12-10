@@ -37,9 +37,10 @@ $org=renderRole();checkRole(str_contains($org,'role-hero-organiser')&&str_contai
 checkRole(!str_contains($org,'role-customer-overview')&&!str_contains($org,'My tickets and orders')&&!str_contains($org,'My recommendation settings'),'Mixed organiser/customer account does not append customer dashboard');
 checkRole(hasAllScope($queries,42),'All organiser dashboard queries use assigned event or applicant scope');
 checkRole(str_contains($org,'organiser_view=create')&&str_contains($org,'organiser_view=events')&&str_contains($org,'organiser_view=requests'),'Separate create, event directory and request queue links');
+checkRole(!str_contains($org,'Next actions')&&str_contains($org,'role-panel-full')&&!str_contains($org,'href="?page=report"'),'Organiser dashboard full width and no Reports shortcut');
 $queries=[];$requests=renderRole('events',['organiser_view'=>'requests']);checkRole(str_contains($requests,'My Event Requests')&&!str_contains($requests,'name="action" value="apply_event"')&&!str_contains($requests,'Event directory</div>'),'Requests page does not render create form or event directory');
 checkRole(hasAllScope($queries,42),'Organiser request query is applicant scoped');
-$queries=[];$directory=renderRole('events',['organiser_view'=>'events']);checkRole(str_contains($directory,'Event directory')&&!str_contains($directory,'My Event Requests')&&!str_contains($directory,'name="action" value="apply_event"'),'My events page does not render requests or creation form');
+$queries=[];$directory=renderRole('events',['organiser_view'=>'events']);checkRole(str_contains($directory,'Manage your events')&&!str_contains($directory,'My Event Requests')&&!str_contains($directory,'name="action" value="apply_event"'),'My events page does not render requests or creation form');
 checkRole(hasAllScope($queries,42),'Organiser event directory is assignment scoped');
 $_GET=['organiser_view'=>['invalid']];checkRole(roleOrganiserEventView()==='requests','Invalid organiser view falls back safely');
 $_GET=['venue_request'=>3];checkRole(roleOrganiserEventView()==='create','Venue prefill keeps create form route');

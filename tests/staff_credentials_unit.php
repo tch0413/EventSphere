@@ -55,15 +55,8 @@ $_SESSION['new_staff']=$envelope;ck(staffTakeCredentials(['id'=>1,'roles'=>['sta
 $_SESSION['new_staff']=$envelope;$_SESSION['new_staff']['expires']=time()-1;ck(staffTakeCredentials($actor)===null,'Expired handoff rejected');
 try{authAssertRequestAllowed($accounts[11],'GET','dashboard','');throw new RuntimeException('Forced password gate bypassed');}catch(DomainException){ck(true,'Workspace blocked before password change');}
 authAssertRequestAllowed($accounts[11],'POST','account','password_change');ck(true,'Password change route allowed');
-$old=$credential;$accounts[11]['current_session_hash']='old-session';$reset=['id'=>11];$GLOBALS['uam_submission']=['review'=>uamP02Fingerprint(uamP02TargetState('staff_reset',$reset,$accounts[11]))];submitStaff('staff_reset',$reset);
-$credential=staffTakeCredentials($actor);ck($credential['reset']&&$credential['id']===$old['id']&&$credential['password']!==$old['password']&&!password_verify($old['password'],$accounts[11]['password_hash'])&&$accounts[11]['current_session_hash']===null,'Reset preserves ID, invalidates old password and session');
-$_SESSION['new_staff']=$envelope;ck(staffTakeCredentials($actor)===null,'Superseded credential cannot be shown');
-// Simulate the persisted result of the real password-change handler tested in uam_direct_password_demo_unit.php.
-$renewedEnvelope=staffCredentialEnvelope(1,11,$credential['id'],$credential['password'],true);
+$before=$accounts[11];$writeCount=count($writes);try{uamPhase02Handle('staff_reset',['id'=>11]);throw new RuntimeException('Legacy reset accepted');}catch(DomainException){ck($accounts[11]===$before&&count($writes)===$writeCount,'Legacy administrator reset is blocked without writing credentials');}
 $accounts[11]['password_hash']=securityPasswordHash('FixtureRenewedPassword42!');$accounts[11]['force_password_change']=0;
-$_SESSION['new_staff']=$renewedEnvelope;ck(staffTakeCredentials($actor)===null&&!isset($_SESSION['new_staff'])&&!password_verify($credential['password'],$accounts[11]['password_hash']),'After staff renewal, stale handoff is consumed without disclosure and temporary password is invalid');
-$accounts[11]['staff_id']=null;$GLOBALS['uam_submission']=['review'=>uamP02Fingerprint(uamP02TargetState('staff_reset',$reset,$accounts[11]))];submitStaff('staff_reset',$reset);
-ck(staffTakeCredentials($actor)['id']===$accounts[11]['staff_id']&&$accounts[11]['staff_id']!==null,'Legacy staff with missing ID repaired during reset');
-$accounts[11]['roles']=['staff','admin'];$GLOBALS['uam_submission']=['review'=>uamP02Fingerprint(uamP02TargetState('staff_reset',$reset,$accounts[11]))];try{uamPhase02Handle('staff_reset',$reset);throw new RuntimeException('Privileged reset accepted');}catch(UamFormError){ck(true,'Administrator target rejected');}
+$_SESSION['new_staff']=$envelope;ck(staffTakeCredentials($actor)===null&&!isset($_SESSION['new_staff'])&&!password_verify($credential['password'],$accounts[11]['password_hash']),'After staff renewal, stale handoff is consumed without disclosure and temporary password is invalid');
 $actor=['id'=>3,'roles'=>['customer']];try{uamPhase02Handle('staff_create',$input);throw new RuntimeException('Non-admin creation accepted');}catch(DomainException){ck(true,'Non-admin creation rejected');}
 echo "Staff credential workflow fixture completed.\n";

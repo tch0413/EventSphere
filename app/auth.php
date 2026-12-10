@@ -5,6 +5,7 @@ require_once __DIR__ . '/login_security.php';
 require_once __DIR__ . '/security_hardening.php';
 require_once __DIR__ . '/account_security.php';
 require_once __DIR__ . '/workspace_selection.php';
+require_once __DIR__ . '/external_auth.php';
 function sessionInit(): void {
  if(session_status()!==PHP_SESSION_NONE)return;
  ini_set('session.use_strict_mode','1');ini_set('session.use_only_cookies','1');
@@ -31,6 +32,7 @@ function user(): ?array {
  $u=one('SELECT * FROM users WHERE id=?',[(int)$_SESSION['uid']]);
  if(!$u||$u['status']!=='active'||!hash_equals((string)($u['current_session_hash']??''),hash('sha256',(string)($_SESSION['login_key']??'')))){sessionLogout();return null;}
  $u['assigned_roles']=array_column(all('SELECT role FROM user_roles WHERE user_id=?',[$u['id']]),'role');
+ if(!empty($_SESSION['external_login_session'])&&!externalAuthPublicRoles($u['assigned_roles'])){sessionLogout();return null;}
  $u['roles']=workspaceEffectiveRoles($u['assigned_roles'],$_SESSION['es_workspace_role']??null);
  return $u;
 }
@@ -67,6 +69,7 @@ function completeLogin(array $u,bool $mfaVerified=false): void {
  $key=token();
  tx(function()use($u,$key,$mfaVerified){
   authLockAccount((int)$u['id'],$u);
+  if(!empty($_SESSION['pending_external_auth']))externalAuthAssertPending((int)$u['id'],$_SESSION['pending_external_auth']);
   authAccountThrottleCheck((int)$u['id']);
   if(!$mfaVerified)must(!one("SELECT id FROM mfa_factors WHERE user_id=? AND status='active'",[$u['id']]),'MFA settings changed. Sign in again.');
   q('UPDATE users SET current_session_hash=?,last_login_at=NOW() WHERE id=?',[hash('sha256',$key),$u['id']]);
@@ -75,12 +78,14 @@ function completeLogin(array $u,bool $mfaVerified=false): void {
  unset($_SESSION['csrf'],$_SESSION['mfa_setup_visible_until'],$_SESSION['recovery_codes'],$_SESSION['new_staff']);
  $_SESSION['uid']=(int)$u['id'];$_SESSION['login_key']=$key;
  $_SESSION['privileged']=((bool)scalar("SELECT COUNT(*) FROM user_roles WHERE user_id=? AND role IN ('staff','admin')",[$u['id']]));
+ $_SESSION['external_login_session']=!empty($_SESSION['pending_external_auth']);
  $_SESSION['last_activity']=time();authClearPendingLogin();authAccountThrottleSuccess((int)$u['id']);
  audit('login','users',(int)$u['id']);
 }
 /** Each portal authenticates only its assigned role and login identifier. */
 function loginWithPassword(string $login,string $password,string $portal): void {
  must(!user(),'Sign out before changing sign-in role.');
+ authClearPendingLogin();
  must(in_array($portal,['customer','organiser','staff','admin'],true),'Choose a valid sign-in portal.');
  // Email addresses are case-insensitive; issued Staff IDs retain their exact form.
  if($portal!=='staff')$login=strtolower(trim($login));

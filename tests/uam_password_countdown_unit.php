@@ -14,7 +14,7 @@ verify(rejects('A1!'.str_repeat('a',201)),'Oversized new password rejected');
 verify(rejects("A1!abcdefghij\0"),'NUL rejected');
 verify(uamValidateInput('login',['login'=>'customer@example.test','password'=>'oldpass'])['password']==='oldpass','Legacy login password not subject to new policy');
 foreach(['register','reset','password_otp_verify'] as $action){
- $data=match($action){'register'=>['full_name'=>'Example User','email'=>'customer@example.test','phone'=>'0123456789','password'=>'Abcdefghij12','confirm'=>'Abcdefghij12'],'reset'=>['token'=>str_repeat('a',48),'password'=>'Abcdefghij12','confirm'=>'Abcdefghij12'],default=>['otp'=>'123456','new_password'=>'Abcdefghij12','confirm_new_password'=>'Abcdefghij12']};
+ $data=match($action){'register'=>['account_role'=>'customer','full_name'=>'Example User','email'=>'customer@example.test','phone'=>'0123456789','password'=>'Abcdefghij12','confirm'=>'Abcdefghij12'],'reset'=>['token'=>str_repeat('a',48),'password'=>'Abcdefghij12','confirm'=>'Abcdefghij12'],default=>['otp'=>'123456','new_password'=>'Abcdefghij12','confirm_new_password'=>'Abcdefghij12']};
  $failed=false;try{uamValidateInput($action,$data);}catch(UamFormError $e){$failed=isset($e->fields[$action==='password_otp_verify'?'new_password':'password']);}
  verify($failed,"$action enforces new policy on server");
 }

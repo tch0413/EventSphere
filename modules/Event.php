@@ -5,6 +5,7 @@ require_once dirname(__DIR__).'/app/organiser_events.php';
 require_once dirname(__DIR__).'/app/demo_email_policy.php';
 require_once dirname(__DIR__).'/app/security_hardening.php';
 require_once dirname(__DIR__).'/app/venue_booking_policy.php';
+require_once dirname(__DIR__).'/app/event_images.php';
 function eventStatusTransitions(): array {
  return [
   'draft'=>['published'],
@@ -54,10 +55,13 @@ function eventHandle(): void {
   $id=$a==='edit_application'?positive('id'):0;
   try {
    $data=eventApplicationData($_POST);
-   tx(function()use($u,$id,$data){
+   must(eventImageReady(),eventImageCopy('Image uploads are unavailable. Apply the event image database upgrade first.'));
+   $upload=eventImageUpload();
+   tx(function()use($u,$id,$data,$upload){
     venueAllocationLock();
     $app=null;
     if($id){$app=one('SELECT * FROM event_applications WHERE id=? FOR UPDATE',[$id]);must((bool)$app&&(int)$app['applicant_id']===(int)$u['id']&&in_array($app['status'],['pending','revision'],true),'Application cannot be changed at this stage.');}
+    must($upload!==null||($id>0&&eventImageExists($id)),eventImageCopy('Upload an event photo or poster.'));
     $data[2]=eventCategoryPostedTag($app['category_tag']??null);
     [$title,$description,$tag,$contact,$attendance,$venue,$start,$end,$staff,$remarks]=$data;
     must((bool)one('SELECT id FROM venues WHERE id=?',[$venue]),'The selected venue does not exist. Select another venue.');
@@ -66,9 +70,11 @@ function eventHandle(): void {
     eventApplicationCheckVenue($venue,$attendance,$start,$end);
     if(!$id){
      q('INSERT INTO event_applications(applicant_id,title,description,category_tag,contact_phone,expected_attendance,preferred_venue_id,preferred_start,preferred_end,staffing_plan,remarks) VALUES(?,?,?,?,?,?,?,?,?,?,?)',array_merge([$u['id']],$data));
-     audit('application_create','event_applications',(int)db()->lastInsertId());
+     $newApplicationId=(int)db()->lastInsertId();
+     eventImageSave($newApplicationId,$upload);
+     audit('application_create','event_applications',$newApplicationId);
     }else{
-     q("UPDATE event_applications SET title=?,description=?,category_tag=?,contact_phone=?,expected_attendance=?,preferred_venue_id=?,preferred_start=?,preferred_end=?,staffing_plan=?,remarks=?,status='pending' WHERE id=?",array_merge($data,[$id]));audit('application_update','event_applications',$id);
+     q("UPDATE event_applications SET title=?,description=?,category_tag=?,contact_phone=?,expected_attendance=?,preferred_venue_id=?,preferred_start=?,preferred_end=?,staffing_plan=?,remarks=?,status='pending' WHERE id=?",array_merge($data,[$id]));if($upload!==null)eventImageSave($id,$upload);audit('application_update','event_applications',$id);
     }
    });
   }catch(DomainException $ex){
@@ -236,7 +242,7 @@ function eventAdminList(): void {
  foreach($validStatuses as $state)echo '<option value="'.e($state).'"'.($state===$status?' selected':'').'>'.e(ucfirst($state)).'</option>';
  echo '</select></label><button class="btn btn-primary" type="submit">Apply filters</button><a class="btn btn-outline-secondary" href="'.e(url('events',['task'=>'list'])).'">Clear</a></form>';
  $rows=[];foreach($events as $event){
-  $poster='<div class="event-poster-placeholder" role="img" aria-label="No event poster stored"><span>'.e(mbSafe($event['category_tag'],22)).'</span><strong>SICC</strong><small>Poster unavailable</small></div>';
+  $poster=eventImageMarkup($event,'es-event-admin-thumb');
   $rows[]=['#'.(int)$event['id'],$poster,'<a href="'.e(url('events',['id'=>$event['id']])).'">'.e($event['title']).'</a>',e($event['venue_name']),e($event['first_session']??'Not scheduled'),(int)$event['session_count'],eventStatusControl($event),'<a class="btn btn-sm btn-outline-secondary" href="'.e(url('events',['id'=>$event['id']])).'">View details</a>'];
  }
  tbl(['Event ID','Poster','Event name','Assigned SICC venue','Event date','Sessions','Status','Actions'],$rows);
@@ -251,7 +257,7 @@ function eventDetailsAdmin(array $event,array $sessions): void {
  $id=(int)$event['id'];
  $organisers=all('SELECT u.full_name,u.email FROM event_organisers o JOIN users u ON u.id=o.user_id WHERE o.event_id=? ORDER BY o.primary_contact DESC,u.full_name',[$id]);
  $sales=one("SELECT COUNT(DISTINCT o.id) booking_count,COUNT(DISTINCT CASE WHEN t.status IN ('valid','refund_pending') THEN t.id END) ticket_count,COALESCE(SUM(CASE WHEN t.status IN ('valid','refund_pending') THEN t.paid_amount+t.fee_paid ELSE 0 END),0) ticket_value FROM event_sessions s LEFT JOIN booking_orders o ON o.session_id=s.id AND o.status='paid' LEFT JOIN booking_items bi ON bi.order_id=o.id LEFT JOIN tickets t ON t.booking_item_id=bi.id WHERE s.event_id=?",[$id])??[];
- echo '<section class="event-detail-summary"><div class="event-poster-placeholder event-poster-large" role="img" aria-label="No event poster stored"><span>'.e(mbSafe($event['category_tag'],30)).'</span><strong>SICC</strong><small>No event poster is stored in this database</small></div><div class="event-detail-copy"><p class="small text-muted">Event #'.$id.' · '.e($event['venue_name']).'</p><h2>'.e($event['title']).'</h2><p>'.nl2br(e($event['description'])).'</p><dl><dt>Organiser</dt><dd>'.e(implode(', ',array_map(fn($row)=>$row['full_name'].' ('.$row['email'].')',$organisers))?:'Not assigned').'</dd><dt>Approved ticket capacity</dt><dd>'.number_format(array_sum(array_map(fn($row)=>(int)$row['capacity'],$sessions))).'</dd><dt>Sales summary</dt><dd>'.(int)($sales['booking_count']??0).' paid bookings · '.(int)($sales['ticket_count']??0).' tickets · '.money((float)($sales['ticket_value']??0)).' ticket value</dd></dl></div></section>';
+ echo '<section class="event-detail-summary">'.eventImageMarkup($event,'es-event-admin-large').'<div class="event-detail-copy"><p class="small text-muted">Event #'.$id.' · '.e($event['venue_name']).'</p><h2>'.e($event['title']).'</h2><p>'.nl2br(e($event['description'])).'</p><dl><dt>Organiser</dt><dd>'.e(implode(', ',array_map(fn($row)=>$row['full_name'].' ('.$row['email'].')',$organisers))?:'Not assigned').'</dd><dt>Approved ticket capacity</dt><dd>'.number_format(array_sum(array_map(fn($row)=>(int)$row['capacity'],$sessions))).'</dd><dt>Sales summary</dt><dd>'.(int)($sales['booking_count']??0).' paid bookings · '.(int)($sales['ticket_count']??0).' tickets · '.money((float)($sales['ticket_value']??0)).' ticket value</dd></dl></div></section>';
 }
 function eventRescheduleControls(array $event,array $sessions): void {
  $active=array_values(array_filter($sessions,fn($session)=>in_array($session['status'],['scheduled','postponed'],true)));
@@ -310,7 +316,7 @@ endPanel();
  }else $applications=all('SELECT a.*,u.full_name,v.name venue_name FROM event_applications a JOIN users u ON u.id=a.applicant_id JOIN venues v ON v.id=a.preferred_venue_id WHERE a.applicant_id=? ORDER BY a.id DESC',[$u['id']]);
  $rows=[];foreach($applications as $a){$controls='';if($admin && in_array($a['status'],['pending','under_review','revision'],true))$controls=applicationReviewControl($a);
  elseif(in_array($a['status'],['pending','revision'],true))$controls='<a href="'.e(url('events',['application_id'=>$a['id']])).'">'.e(tr($organiser?'Edit request':'Edit')).'</a> '.postButton('withdraw_application',$organiser?'Withdraw request':'Withdraw','btn btn-sm btn-outline-danger',['id'=>$a['id']]);
- $proposal=e($a['title']);if($admin)$proposal.='<details><summary>Review proposal</summary><p>'.nl2br(e($a['description']??'')).'</p><p>Category: '.e($a['category_tag']??'').'<br>Contact: '.e($a['contact_phone']??'').'<br>Expected attendance: '.e($a['expected_attendance']??'').'<br>End: '.e($a['preferred_end']??'').'<br>Staffing: '.e($a['staffing_plan']??'').'<br>Remarks: '.e($a['remarks']??'').'</p></details>';
+ $proposal=e($a['title']);if($admin&&eventImageExists((int)$a['id']))$proposal.='<p><a href="'.e(url('event_image',['application_id'=>(int)$a['id']])).'"><img class="es-event-admin-thumb" src="'.e(url('event_image',['application_id'=>(int)$a['id']])).'" alt="'.e(eventImageCopy('Current event image')).'" loading="lazy"></a></p>';if($admin)$proposal.='<details><summary>Review proposal</summary><p>'.nl2br(e($a['description']??'')).'</p><p>Category: '.e($a['category_tag']??'').'<br>Contact: '.e($a['contact_phone']??'').'<br>Expected attendance: '.e($a['expected_attendance']??'').'<br>End: '.e($a['preferred_end']??'').'<br>Staffing: '.e($a['staffing_plan']??'').'<br>Remarks: '.e($a['remarks']??'').'</p></details>';
  $rows[]=$organiser&&!$admin?[e($a['title']),e($a['venue_name']),e($a['preferred_start']),b($a['status']),$controls]:[$proposal,e($a['full_name']),e($a['venue_name']),e($a['preferred_start']),b($a['status']),$controls];}
  tbl($organiser&&!$admin?['Event request','Preferred venue','Proposed start','Status','Actions']:['Proposal','Applicant','Venue','Preferred start','Status','Actions'],$rows);endPanel();}
  if($admin&&adminTaskIs('list')){eventAdminOverview();eventAdminList();}
@@ -335,11 +341,13 @@ endPanel();
    }
    panel($organiser?($editing?'Revise event request':'Create event request'):($editing?'Revise event proposal':'Submit event application'));
    $vs=all("SELECT id,name,code,status,capacity,level_no,facilities,parent_id FROM venues WHERE status='active' AND capacity>0 ORDER BY level_no,name");
-   startForm($editing?'edit_application':'apply_event',$editing?['id'=>$editing['id']]:[]);
+   echo '<form method="post" enctype="multipart/form-data">'.csrfInput().'<input type="hidden" name="action" value="'.($editing?'edit_application':'apply_event').'">';
+   if($editing)echo '<input type="hidden" name="id" value="'.(int)$editing['id'].'">';
    echo '<div id="applicationFeedback" class="alert alert-warning d-none" role="alert" tabindex="-1"></div>';
    field('title','Proposed event title','text',$values['title']??'','required maxlength="190"');
    echo '<div class="mb-3"><label for="f_description" class="form-label">Event description</label><textarea class="form-control" id="f_description" name="description" rows="3" required maxlength="5000">'.e($values['description']??'').'</textarea></div>';
    eventCategorySelect($values['category_tag']??null);
+   eventImageForm((int)($editing['id']??0));
    echo '<p class="small text-muted">Contact email: <strong>'.e($u['email']).'</strong> (from your signed-in account). You do not need to enter it again.</p>';
    field('contact_phone','Contact phone','tel',$values['contact_phone']??$u['phone'],'required maxlength="40"');field('expected_attendance','Expected attendance','number',$values['expected_attendance']??'','required min="1" max="100000" step="1"');
    eventApplicationVenueSelector($vs, $values['preferred_venue_id']??null);

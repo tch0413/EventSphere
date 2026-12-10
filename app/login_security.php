@@ -50,10 +50,10 @@ function loginThrottleSuccess(string $login,string $portal):void {
     q('DELETE FROM auth_login_attempts WHERE subject_key=?',[loginThrottleKey($login,$portal)]);
 }
 /** Source budget counts all submissions; do not trust X-Forwarded-For from clients. */
-function loginSourceBudget():void {
+function loginSourceBudget(string $namespace='source-budget-v1'):void {
     $ip=$_SERVER['REMOTE_ADDR']??'';
     if(!is_string($ip)||!filter_var($ip,FILTER_VALIDATE_IP)){if(PHP_SAPI==='cli')return;throw new RuntimeException('Login source address unavailable.');}
-    $key=loginThrottleKey($ip,'source-budget-v1');
+    $key=loginThrottleKey($ip,$namespace);
     q('INSERT IGNORE INTO auth_login_attempts(subject_key,failures,window_started_at) VALUES(?,0,NOW())',[$key]);
     $wait=tx(static function()use($key):int{
         $row=one('SELECT failures,window_started_at,blocked_until FROM auth_login_attempts WHERE subject_key=? FOR UPDATE',[$key]);

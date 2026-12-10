@@ -3,6 +3,7 @@
 declare(strict_types=1);
 require_once __DIR__.'/uam_forms.php';
 require_once __DIR__.'/email_recovery.php';
+require_once __DIR__.'/external_auth.php';
 
 function loginPortals(): array {
  return [
@@ -29,7 +30,7 @@ function loginScreensView(string $page,bool $checkSession=true): void {
   [$title,$description]=eventText($eventId,$event['title'],$event['description']);
   echo '<section class="portal-intro"><div class="portal-kicker">'.e(APP_NAME).' · SICC</div><h2>'.e(tr('Sign in to continue your booking')).'</h2><p>'.e($title).'</p><p>'.e(tr('You can explore events without an account. Sign in to reserve your tickets.')).'</p></section>';
   echo '<div class="single-login-portal"><a class="portal-option" href="'.e(url('login')).'"><div class="portal-icon" aria-hidden="true">✦</div><div class="portal-card-content"><h3>'.e(tr('{app} login portal')).'</h3><p>'.e(tr('Continue with your existing account.')).'</p></div><span class="portal-action">'.e(tr('Continue to sign in')).' →</span></a></div>';
-  echo '<p class="portal-footnote">'.e(tr('New customer?')).' <a href="'.e(url('register')).'">'.e(tr('Create an account')).'</a> · <a href="'.e(url('event_details',['event_id'=>$eventId])).'">'.e(tr('Back to event')).'</a></p>';return;
+  echo '<p class="portal-footnote">'.e(tr('New here?')).' <a href="'.e(url('register')).'">'.e(tr('Create an account')).'</a> · <a href="'.e(url('event_details',['event_id'=>$eventId])).'">'.e(tr('Back to event')).'</a></p>';return;
  }
  if($page==='forgot'){esRecoveryView();return;}
  if($page!=='login')throw new DomainException('Unknown sign-in page.');
@@ -37,5 +38,5 @@ function loginScreensView(string $page,bool $checkSession=true): void {
  echo '<div class="login-split compact-login es-sicc-login"><section class="login-side"><span class="es-sicc-brand-mark" aria-hidden="true"><img src="assets/brand/eventsphere-mark.svg" alt="" width="65" height="48"></span><span class="visually-hidden">SICC · SABAH</span><h2>'.e(APP_NAME).'</h2><p>'.e(tr('SICC Integrated Event Management System')).'</p></section><section class="login-form-card"><div class="compact-login-inner">';
  echo '<a class="login-back" href="'.e(url($eventId?'booking_signin':'home')).'">← '.e(tr($eventId?'Back to booking portal':'Explore events')).'</a><h1>'.e(tr('Welcome')).'</h1><p class="es-sicc-login-subtitle">'.e(tr('Sign in to your account.')).'</p>';
  if($eventId)echo '<p class="small text-muted">'.e(tr('Your selected event will be reopened after sign-in.')).'</p>';
- uamPublicForm('login');echo '<div class="login-under-form">'.e(tr('New customer?')).' <a href="'.e(url('register')).'">'.e(tr('Create an account')).'</a></div></div></section></div>';
+ uamPublicForm('login');externalAuthLoginView();echo '<div class="login-under-form">'.e(tr('New here?')).' <a href="'.e(url('register')).'">'.e(tr('Create an account')).'</a></div></div></section></div>';
 }

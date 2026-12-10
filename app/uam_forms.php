@@ -8,6 +8,7 @@ class UamFormError extends DomainException {
  public function __construct(public readonly array $fields) {parent::__construct('Check the highlighted fields and try again.');}
 }
 require_once __DIR__.'/uam_phase02_rules.php';
+const UAM_REGISTRATION_DUPLICATE_EMAIL = 'The email you entered is already registered. Please use another email to register';
 function uamPhaseActions(): array {return array_merge(['register','login','forgot','reset','verification_resend','password_change','password_otp_send','password_otp_verify','logout'],uamPhase02Actions());}
 function uamRoute(string $action): string {if(in_array($action,uamPhase02Actions(),true))return uamPhase02Admin($action)?'uam':'account';return match($action){'password_change','password_otp_send','password_otp_verify','verification_resend'=>'account',default=>in_array($action,uamPhaseActions(),true)?$action:'login'};}
 function uamScopedRequest(string $page): bool {
@@ -74,6 +75,9 @@ function uamValidateInput(string $action,array $input): array {
  if(isset($out['token'])&&!preg_match('/^[0-9a-f]{48}$/D',$out['token']))$errors['token']='This link is invalid, expired or already used. Request a replacement.';
  if(isset($out['otp'])&&!isset($errors['otp'])&&!preg_match('/^[0-9]{6}$/D',$out['otp']))$errors['otp']='Enter the six digits from your latest code.';
  if($action==='register'){
+  $out['account_role']=uamScalar($input,'account_role',20,true,$errors);
+  if(!in_array($out['account_role'],['customer','organiser'],true))$errors['account_role']='Choose Customer or Organiser.';
+  if($out['account_role']==='organiser')$input=array_replace($input,['age_band'=>'','gender'=>'','occupation'=>'','region'=>'','analytics_consent'=>'','interests'=>[]]);
   foreach(['age_band'=>20,'gender'=>24,'occupation'=>24,'region'=>64,'analytics_consent'=>1] as $key=>$max)$out[$key]=uamScalar($input,$key,$max,false,$errors);
   foreach(['age_band'=>uamAgeBands(),'gender'=>uamGenders(),'occupation'=>uamOccupations()] as $key=>$options)if(!isset($errors[$key])&&!array_key_exists($out[$key],$options))$errors[$key]='Choose one of the available options.';
   if(!in_array($out['analytics_consent'],['','1'],true))$errors['analytics_consent']='Choose one of the available options.';
@@ -90,7 +94,7 @@ function uamValidateInput(string $action,array $input): array {
 /** Allowlist safe values for this response only. Never serialize POST into session or logs. */
 function uamSafeValues(array $input): array {
  $safe=[];
- foreach(['full_name'=>160,'email'=>255,'phone'=>20,'login'=>255,'age_band'=>20,'gender'=>24,'occupation'=>24,'region'=>64,'analytics_consent'=>1,'new_email'=>255,'name'=>100] as $key=>$max){
+ foreach(['full_name'=>160,'email'=>255,'phone'=>20,'login'=>255,'age_band'=>20,'gender'=>24,'occupation'=>24,'region'=>64,'analytics_consent'=>1,'account_role'=>20,'new_email'=>255,'name'=>100] as $key=>$max){
   $errors=[];$value=uamScalar($input,$key,$max,false,$errors);if(!$errors)$safe[$key]=$value;
  }
  if(isset($input['interests'])&&is_array($input['interests']))$safe['interests']=array_values(array_filter($input['interests'],fn($v)=>is_string($v)&&in_array($v,uamInterests(),true)));
@@ -121,10 +125,12 @@ function uamFieldError(string $action,string $field): ?string {return ($GLOBALS[
 function uamFormOpen(string $action,bool $wizard=false,array $context=[]): void {
  $GLOBALS['uam_current_form']=$action;
  $nonce=uamFormToken($action);$_SESSION['uam_forms'][$nonce]+=$context;
- $params=in_array($action,uamPhase02Actions(),true)?uamPhase02Params($action):(uamRoute($action)==='account'?['tab'=>'security']:[]);
+ $params=in_array($action,uamPhase02Actions(),true)?uamPhase02Params($action):(uamRoute($action)==='account'?['tab'=>$action==='verification_resend'?'email':'security']:[]);
  echo '<form method="post" action="'.e(url(uamRoute($action),$params)).'" data-uam-form="'.e($action).'"'.($wizard?' data-uam-wizard':'').'>'.csrfInput().'<input type="hidden" name="action" value="'.e($action).'"><input type="hidden" name="uam_form" value="'.e($nonce).'">';
  $feedback=($GLOBALS['uam_feedback']['action']??'')===$action?($GLOBALS['uam_feedback']??[]):[];
  $errors=$feedback['errors']??[];
+ // A duplicate registration email is shown beside the Step 1 field, not in the summary.
+ if($action==='register'&&($errors['email']??'')===UAM_REGISTRATION_DUPLICATE_EMAIL)unset($errors['email']);
  if($action==='login' && ($feedback['retry_seconds']??0)>0){
   $seconds=(int)$feedback['retry_seconds'];
   $template=tr('Try again in {seconds} seconds.');
@@ -141,7 +147,7 @@ function uamFormOpen(string $action,bool $wizard=false,array $context=[]): void 
  }
  if($action!=='login')echo '<p class="small text-muted">'.e(tr('Fields marked Required must be completed. Optional fields may be left blank.')).'</p>';
 }
-function uamLabel(string $field): string {return ['id'=>'Selected account','event_id'=>'Event','staff_category_id'=>'Staff category','new_email'=>'New email address','name'=>'Category name','permissions'=>'Permissions','role'=>'Proposed role','status'=>'Proposed status','confirmed'=>'Confirmation','identity_checked'=>'Identity check','full_name'=>'Full name','email'=>'Email address','phone'=>'Phone','login'=>'Email address or Staff ID','password'=>'Password','confirm'=>'Confirm new password','current_password'=>'Current password','new_password'=>'New password','confirm_new_password'=>'Confirm new password','otp'=>'Six-digit email code','age_band'=>'Age range (optional)','gender'=>'Gender (optional)','occupation'=>'Occupation (optional)','region'=>'Region (optional)','analytics_consent'=>'Optional analytics consent','interests'=>'Event interests (optional)'][$field]??$field;}
+function uamLabel(string $field): string {return ['id'=>'Selected account','event_id'=>'Event','staff_category_id'=>'Staff category','new_email'=>'New email address','name'=>'Category name','permissions'=>'Permissions','account_role'=>'Account type','role'=>'Proposed role','status'=>'Proposed status','confirmed'=>'Confirmation','identity_checked'=>'Identity check','full_name'=>'Full name','email'=>'Email address','phone'=>'Phone','login'=>'Email address or Staff ID','password'=>'Password','confirm'=>'Confirm new password','current_password'=>'Current password','new_password'=>'New password','confirm_new_password'=>'Confirm new password','otp'=>'Six-digit email code','age_band'=>'Age range (optional)','gender'=>'Gender (optional)','occupation'=>'Occupation (optional)','region'=>'Region (optional)','analytics_consent'=>'Optional analytics consent','interests'=>'Event interests (optional)'][$field]??$field;}
 /** Offline English region suggestions: Malaysian locations first, then ISO 3166-1 countries/territories and Kosovo. */
 function uamRegionSuggestions(): array {
  return [
@@ -250,11 +256,11 @@ function uamInput(string $field,string $type='text',int $max=255,string $help=''
  }else{
   echo '<small class="form-text" id="'.e($id).'-help">'.e(tr($help)).'</small>';
  }
- echo '<div class="uam-field-error" id="'.e($id).'-error">'.($error?e(tr($error)):'').'</div></div>';
+ echo '<div class="uam-field-error" id="'.e($id).'-error"'.($action==='register'&&$field==='email'?' aria-live="polite"':'').'>'.($error?e(tr($error)):'').'</div></div>';
 
 }
 function uamFormClose(string $label,string $cancel='login',array $cancelParams=[]): void {
- echo '<div class="uam-form-actions"><button type="submit" class="btn btn-primary" data-uam-submit>'.e(tr($label)).'</button>'.(($GLOBALS['uam_current_form']??'')==='login'?'':'<a class="btn btn-outline-secondary" data-uam-cancel href="'.e(url($cancel,$cancelParams)).'">'.e(tr('Cancel')).'</a>').'</div><p class="uam-progress small" aria-live="polite"></p></form>';
+ echo '<div class="uam-form-actions"><button type="submit" class="btn btn-primary" data-uam-submit>'.e(tr($label)).'</button>'.(($GLOBALS['uam_current_form']??'')==='login'?'':'<a class="btn btn-outline-secondary" data-uam-cancel href="'.e(url($cancel,$cancelParams)).'">'.e(tr(($GLOBALS['uam_current_form']??'')==='register'?'Discard':'Cancel')).'</a>').'</div><p class="uam-progress small" aria-live="polite"></p></form>';
 }
 function uamPublicForm(string $page): void {
  if($page==='register'){uamRegistrationForm();return;}
@@ -262,13 +268,21 @@ function uamPublicForm(string $page): void {
   echo '<p><a class="btn btn-primary" href="'.e(url('forgot')).'">'.e(tr('Request a verification code')).'</a></p>';return;
  }
  uamFormOpen($page);uamInput('login','text',255,'Staff: use your issued Staff ID.');uamInput('password','password',256);uamFormClose('Log in','home');
- if($page==='login')echo '<p class="compact-login-help"><a href="'.e(url('staffhelp')).'">'.e(tr('Staff or administrator password help')).'</a></p>';
+
 }
 function uamRegistrationForm(): void {
- panel('Create customer account');uamFormOpen('register',true);
+ panel('Create an account');uamFormOpen('register',true);
  echo '<ol class="uam-registration-steps" aria-label="'.e(tr('Registration progress')).'">';foreach(['Personal and contact information','Optional preferences','Review and account security'] as $i=>$label)echo '<li data-uam-step-indicator><span class="uam-step-number">'.($i+1).'</span><span>'.e(tr($label)).'</span></li>';echo '</ol><p data-uam-step-status aria-live="polite"></p><fieldset data-uam-step><legend>'.e(tr('Personal and contact information')).'</legend>';
+ $selected=uamSafeValues($_POST)['account_role']?:'customer';$err=uamFieldError('register','account_role');
+ $roleOptions=['customer'=>['Customer','Explore events, book tickets and manage your bookings.'],'organiser'=>['Organiser','Request SICC venues, organise events and manage event submissions.']];
+ echo '<fieldset class="es-auth-role-options es-register-role" aria-describedby="uam-register-account_role-error"><legend>'.e(tr('Account type')).'</legend>';
+ foreach($roleOptions as $role=>[$label,$description]){
+  $id=$role==='customer'?'uam-register-account_role':'uam-register-account_role-organiser';
+  echo '<label for="'.$id.'"><input id="'.$id.'" required type="radio" name="account_role" value="'.$role.'"'.($selected===$role?' checked':'').($err?' aria-invalid="true"':'').' aria-labelledby="'.$id.'-title" aria-describedby="'.$id.'-description uam-register-account_role-error"><span class="es-register-role-copy"><strong class="es-register-role-title" id="'.$id.'-title">'.e(tr($label)).'</strong><span class="es-register-role-description" id="'.$id.'-description">'.e(tr($description)).'</span></span></label>';
+ }
+ echo '<div class="uam-field-error es-auth-role-error" id="uam-register-account_role-error">'.e(tr($err??'')).'</div></fieldset>';
  uamInput('full_name','text',160,'Enter your name, up to 160 characters.');uamInput('email','email',255,'Enter a complete email address, such as name@example.com.');uamInput('phone','tel',20,'Use 7–20 characters: digits, spaces, +, parentheses or hyphens; include digits.');echo '</fieldset>';
- echo '<fieldset data-uam-step><legend>'.e(tr('Optional preferences')).'</legend><p>'.e(tr('Preferences are optional. They are saved only with your consent.')).'</p>';
+ echo '<fieldset data-uam-step><legend>'.e(tr('Optional preferences')).'</legend><p data-es-organiser-preferences hidden>'.e(tr('Optional customer preferences can be set after adding a Customer workspace.')).'</p><div data-es-customer-preferences><p>'.e(tr('Preferences are optional. They are saved only with your consent.')).'</p>';
  $safe=uamSafeValues($_POST);$action='register';
  foreach(['age_band'=>uamAgeBands(),'gender'=>uamGenders(),'occupation'=>uamOccupations()] as $field=>$options){$id='uam-register-'.$field;$err=uamFieldError($action,$field);echo '<div class="mb-3"><label for="'.$id.'" class="form-label">'.e(tr(uamLabel($field))).'</label><select class="form-select" name="'.$field.'" id="'.$id.'" aria-describedby="'.$id.'-error"'.($err?' aria-invalid="true"':'').'>';
   foreach($options as $value=>$label)echo '<option value="'.e($value).'"'.(($safe[$field]??'')===$value?' selected':'').'>'.e(tr($label)).'</option>';echo '</select><div class="uam-field-error" id="'.$id.'-error">'.e(tr($err??'')).'</div></div>';
@@ -276,8 +290,8 @@ function uamRegistrationForm(): void {
  uamInput('region','text',64,'Search, select or enter your region. You may leave it blank.',false);
  echo '<fieldset id="uam-register-interests" tabindex="-1" aria-describedby="uam-register-interests-error"'.(uamFieldError($action,'interests')?' aria-invalid="true"':'').'><legend class="form-label">'.e(tr('Event interests (optional)')).'</legend>';
  foreach(uamInterests() as $interest)echo '<label class="form-check"><input type="checkbox" class="form-check-input" name="interests[]" value="'.e($interest).'"'.(in_array($interest,$safe['interests']??[],true)?' checked':'').'> '.e(tr($interest)).'</label>';
- echo '<div class="uam-field-error" id="uam-register-interests-error">'.e(tr(uamFieldError($action,'interests')??'')).'</div></fieldset><label class="form-check my-3"><input class="form-check-input" id="uam-register-analytics_consent" type="checkbox" name="analytics_consent" value="1"'.(($safe['analytics_consent']??'')==='1'?' checked':'').' aria-describedby="uam-register-analytics_consent-error uam-register-analytics_consent-age-note"'.(uamFieldError($action,'analytics_consent')?' aria-invalid="true"':'').'> '.e(tr('I agree to optional aggregated event-interest analysis. I can withdraw consent in My Account.')).'</label><div class="uam-field-error" id="uam-register-analytics_consent-error">'.e(tr(uamFieldError($action,'analytics_consent')??'')).'</div>';uamAnalyticsAgeNote('uam-register-analytics_consent');echo '</fieldset>';
- echo '<fieldset data-uam-step><legend>'.e(tr('Review and account security')).'</legend><p>'.e(tr('Review your details before creating your Customer account. You can go back to correct them.')).'</p><dl data-uam-review></dl>';
+ echo '<div class="uam-field-error" id="uam-register-interests-error">'.e(tr(uamFieldError($action,'interests')??'')).'</div></fieldset><label class="form-check my-3"><input class="form-check-input" id="uam-register-analytics_consent" type="checkbox" name="analytics_consent" value="1"'.(($safe['analytics_consent']??'')==='1'?' checked':'').' aria-describedby="uam-register-analytics_consent-error uam-register-analytics_consent-age-note"'.(uamFieldError($action,'analytics_consent')?' aria-invalid="true"':'').'> '.e(tr('I agree to optional aggregated event-interest analysis. I can withdraw consent in My Account.')).'</label><div class="uam-field-error" id="uam-register-analytics_consent-error">'.e(tr(uamFieldError($action,'analytics_consent')??'')).'</div>';uamAnalyticsAgeNote('uam-register-analytics_consent');echo '</div></fieldset>';
+ echo '<fieldset data-uam-step><legend>'.e(tr('Review and account security')).'</legend><p>'.e(tr('Review your details before creating your account. You can go back to correct them.')).'</p><dl data-uam-review></dl>';
  uamInput('password','password',200,'Meet all four password requirements.');uamInput('confirm','password',200,'Enter the same new password in both fields.');echo '</fieldset><div class="uam-form-actions" data-uam-wizard-controls hidden><button class="btn btn-outline-primary" type="button" data-uam-back>'.e(tr('Back')).'</button><button class="btn btn-primary" type="button" data-uam-next>'.e(tr('Next')).'</button></div>';
  uamFormClose('Create an account','home');endPanel();
 }
@@ -300,12 +314,12 @@ function uamRecover(string $page,DomainException $error): bool {
  $GLOBALS['uam_feedback']=['action'=>$action,'errors'=>uamErrorFields($error,$action),'retry_seconds'=>$action==='login'&&$error instanceof LoginThrottled?$error->seconds:0,'kind'=>$kind];
  $destination=$action==='verify'?'verify':uamRoute($action);
  if(in_array($destination,['account','logout'],true)&&!user()){$destination='login';$GLOBALS['uam_feedback']=['action'=>'login','errors'=>['_form'=>'Your session ended. Sign in again; unsent security fields have been cleared.']];}
- $_GET['page']=$destination;if($destination==='account')$_GET['tab']='security';
- layoutTop('Account assistance');
+ $_GET['page']=$destination;if($destination==='account')$_GET['tab']=$action==='verification_resend'?'email':'security';
+ layoutTop($destination==='register'?'Register Account':'Account assistance');
  if(user()&&in_array($destination,['register','login','forgot','reset'],true)){echo '<p>'.e(tr('Sign out before starting another sign-in or recovery flow.')).'</p><a href="'.e(url('logout')).'">'.e(tr('Sign out')).'</a>';}
  elseif($destination==='verify'){
   $guidance=$error instanceof UamFormError?($GLOBALS['uam_feedback']['errors']['token']??'This link is invalid, expired or already used. Request a replacement.'):'This link is invalid, expired or already used. Request a replacement.';
-  echo '<div class="alert alert-warning uam-error-summary" role="alert" tabindex="-1">'.e(tr($guidance)).'</div><p>'.e(tr('Sign in to request another verification email from Account.')).'</p><a class="btn btn-primary" href="'.e(url(user()?'account':'login')).'">'.e(tr('Continue')).'</a>';
+  echo '<div class="alert alert-warning uam-error-summary" role="alert" tabindex="-1">'.e(tr($guidance)).'</div><p>'.e(tr('Sign in to request another verification email from Account.')).'</p><a class="btn btn-primary" href="'.e(url(user()?'account':'login',user()?['tab'=>'email']:[])).'">'.e(tr('Continue')).'</a>';
  }
  elseif(in_array($destination,['account','logout'],true)){
   // A verified account no longer renders the resend form. Preserve its recovery feedback.
@@ -332,12 +346,12 @@ function uamUnexpected(string $page,?Throwable $error=null): void {
   layoutTop('Sign in',null,true);loginScreensView('login',false);layoutBottom(null,true);return;
  }
  $reference=strtoupper(bin2hex(random_bytes(6)));
- echo '<!doctype html><html lang="'.e(localeCode()).'"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'.e(APP_NAME).' · '.e(tr('Account assistance')).'</title><link rel="stylesheet" href="assets/bootstrap.min.css"><link rel="stylesheet" href="assets/style.css"><link rel="stylesheet" href="assets/uam-auth.css"><link rel="stylesheet" href="assets/role-workspace.css"></head><body><main class="container py-4"><h1>'.e(APP_NAME).'</h1><div class="alert alert-danger" role="alert">'.e(tr('We could not confirm completion. Check your account before repeating this action.')).'<br>'.e(tr('Diagnostic reference')).': '.e($reference).'</div>';
+ echo '<!doctype html><html lang="'.e(localeCode()).'"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'.e(APP_NAME).' · '.e(tr($page==='register'?'Register Account':'Account assistance')).'</title><link rel="stylesheet" href="assets/bootstrap.min.css"><link rel="stylesheet" href="assets/style.css"><link rel="stylesheet" href="assets/uam-auth.css"><link rel="stylesheet" href="assets/role-workspace.css"></head><body><main class="container py-4"><h1>'.e($page==='register'?tr('Register Account'):APP_NAME).'</h1><div class="alert alert-danger" role="alert">'.e(tr('We could not confirm completion. Check your account before repeating this action.')).'<br>'.e(tr('Diagnostic reference')).': '.e($reference).'</div>';
  if(in_array($page,['register','login','forgot','reset'],true))uamPublicForm($page);
  else echo '<a class="btn btn-primary" href="'.e(url('login')).'">'.e(tr('Sign in')).'</a> <a href="'.e(url('account',['tab'=>'security'])).'">'.e(tr('My Account')).'</a>';
  echo '</main>';uamClientAssets();echo '</body></html>';
 }
 function uamClientAssets(): void {
- $labels=[];foreach(['This password is too long.','Met','Not met','{count} of 4 requirements met.','Show password','Hide password','Processing…','Discard your unsaved changes?','Sign out of this session? Unsaved changes will be discarded.','Complete this required field.','Enter a complete email address, such as name@example.com.','Use 7–20 characters: digits, spaces, +, parentheses or hyphens; include digits.','Meet all four password requirements.','Enter the same new password in both fields.','Enter the six digits from your latest code.','This value is too long. Follow the limit shown below.','Enter a valid text value.','Enter your email address or the exact Staff ID issued to you.','Enter a valid region or leave it blank.','Analytics consent is not collected for under-18 accounts. Leave the optional analytics checkbox unchecked.','Step','of','Not provided','Preferences will not be saved without consent.','Check the highlighted fields and try again.','Choose a valid record from the available results.','Choose at least one valid permission.','Review the information and confirm this operation.','Copied','Copy the selected text manually.','Language changed. Your registration progress is preserved.','Language could not be changed. Your details are still here. Please try again.'] as $label)$labels[$label]=tr($label);
+ $labels=[];foreach(['This password is too long.','Met','Not met','{count} of 4 requirements met.','Show password','Hide password','Processing…','Discard your unsaved changes?','Sign out of this session? Unsaved changes will be discarded.','Complete this required field.','Enter a complete email address, such as name@example.com.','Use 7–20 characters: digits, spaces, +, parentheses or hyphens; include digits.','Meet all four password requirements.','Enter the same new password in both fields.','Enter the six digits from your latest code.','This value is too long. Follow the limit shown below.','Enter a valid text value.','Enter your email address or the exact Staff ID issued to you.','Enter a valid region or leave it blank.','Analytics consent is not collected for under-18 accounts. Leave the optional analytics checkbox unchecked.','Step','of','Not provided','Preferences will not be saved without consent.','Check the highlighted fields and try again.','Choose a valid record from the available results.','Choose at least one valid permission.','Review the information and confirm this operation.','Copied','Copy the selected text manually.','Language changed. Your registration progress is preserved.','Language could not be changed. Your details are still here. Please try again.',UAM_REGISTRATION_DUPLICATE_EMAIL,'We couldn’t check your email. Please try again.'] as $label)$labels[$label]=tr($label);
  echo '<script type="application/json" id="uam-client-labels">'.json_encode($labels,JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT|JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR).'</script><script src="assets/uam-auth.js?v='.e((string)filemtime(dirname(__DIR__).'/assets/uam-auth.js')).'" defer></script>';
 }

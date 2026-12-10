@@ -9,9 +9,35 @@ function uamPasswordChangeForm(array $u): void {
  panel($u['force_password_change']?'Required: change temporary password':'Password & security');
  uamFormOpen('password_change');uamInput('current_password','password',256,'Enter your existing password.');uamInput('new_password','password',200,'Meet all four password requirements.');uamInput('confirm_new_password','password',200,'Enter the same new password in both fields.');uamFormClose('Change password',$cancel);endPanel();
 }
+/** Same normalized, globally unique email identity used by registration and the early check. */
+function uamRegistrationEmailExists(string $email): bool {
+ return (bool)one('SELECT id FROM users WHERE email=?',[ensureEmail($email)]);
+}
+/** Read-only check; do not consume the one-use final registration token. */
+function uamRegistrationEmailCheck(array $input): array {
+ must(!user(),'Sign out before registering.');
+ verifyCsrf();
+ $nonce=$input['uam_form']??null;
+ $item=is_string($nonce)?($_SESSION['uam_forms'][$nonce]??null):null;
+ must($item&&$item['action']==='register'&&$item['expires']>=time(),'Invalid registration form.');
+ loginSourceBudget('registration-email-check-v1');
+ $errors=[];$email=uamScalar($input,'email',255,true,$errors);
+ if(!$errors&&!filter_var($email,FILTER_VALIDATE_EMAIL))$errors['email']='Enter a complete email address, such as name@example.com.';
+ if($errors)throw new UamFormError($errors);
+ return ['available'=>!uamRegistrationEmailExists($email)];
+}
+function uamRegistrationEmailResponse(): never {
+ header('Content-Type: application/json; charset=UTF-8');
+ try{$result=uamRegistrationEmailCheck($_POST);}
+ catch(LoginThrottled $error){http_response_code(429);header('Retry-After: '.$error->seconds);$result=['error'=>true];}
+ catch(DomainException $error){http_response_code(422);$result=['error'=>true];}
+ catch(Throwable $error){http_response_code(503);error_log('[EventSphere] Registration email availability check failed.');$result=['error'=>true];}
+ echo json_encode($result,JSON_THROW_ON_ERROR);exit;
+}
 function uamHandle(): void {
  $action=is_string($_POST['action']??null)?$_POST['action']:'';$page=is_string($_GET['page']??null)?$_GET['page']:'';
  uamCheckEnvelope($page);
+ if($action==='staff_reset')throw new DomainException('Staff password reset is now self-service.');
  if(in_array($action,['password_otp_send','password_otp_verify'],true)||(demoEmailMode()&&($page==='verify'||$action==='verification_resend'))){message('Use My Account to manage your account.');go(user()?'account':'login');}
  if(in_array($action,uamPhaseActions(),true)){
   verifyCsrf();
@@ -64,18 +90,19 @@ function uamHandle(): void {
   go('login');
  }
  if($action==='register'){
-  $name=req('full_name',160);$email=ensureEmail(req('email'));must(!one('SELECT id FROM users WHERE email=?',[$email]),'Registration could not be completed.');$phone=req('phone',20);
+  $name=req('full_name',160);$email=ensureEmail(req('email'));$role=$_POST['account_role'];
+  if(uamRegistrationEmailExists($email))throw new UamFormError(['email'=>UAM_REGISTRATION_DUPLICATE_EMAIL]);$phone=req('phone',20);
   must((bool)preg_match('/^[+0-9()\- ]{7,20}$/',$phone),'Invalid phone number');
   $pw=$_POST['password'];uamPasswordPolicy($pw);
   must(hash_equals($pw,(string)($_POST['confirm']??'')),'Passwords do not match.');
   $research=uamResearchInput($_POST); // Extra fields are optional and consent-based.
-  try{tx(function()use($name,$email,$phone,$pw,$research){
+  try{tx(function()use($name,$email,$phone,$pw,$research,$role){
    q('INSERT INTO users(full_name,email,phone,password_hash) VALUES(?,?,?,?)',[$name,$email,$phone,securityPasswordHash($pw)]);
-   $id=(int)db()->lastInsertId();q("INSERT INTO user_roles(user_id,role) VALUES(?,'customer')",[$id]);roleCodeEnsure($id,'customer');
-   uamSaveResearch($id,$research);
+   $id=(int)db()->lastInsertId();q('INSERT INTO user_roles(user_id,role) VALUES(?,?)',[$id,$role]);roleCodeEnsure($id,$role);
+   if($role==='customer')uamSaveResearch($id,$research);
    if(!demoEmailMode()){$raw=issueAuthToken($id,'verify');authQueueNotice($id,$email,'Verify your '.APP_NAME.' email','Open this verification link within one hour: '.mailLink('verify',$raw));}
    audit('register','users',$id);
-  });}catch(PDOException $error){if((string)$error->getCode()==='23000')throw new UamFormError(['email'=>'Registration could not be completed. Check your details, sign in or use password recovery.']);throw $error;}
+  });}catch(PDOException $error){if((string)$error->getCode()==='23000'&&uamRegistrationEmailExists($email))throw new UamFormError(['email'=>UAM_REGISTRATION_DUPLICATE_EMAIL]);throw $error;}
   message(demoEmailMode()?'Account created. You can sign in now.':'Account created. A verification email has been queued. Sign in, then use Account to request a replacement if needed.');go('login');
  }
  if($action==='login'){
@@ -112,7 +139,7 @@ function uamHandle(): void {
    must(!(bool)scalar("SELECT COUNT(*) FROM auth_tokens WHERE user_id=? AND purpose='verify' AND used_at IS NULL AND expires_at>DATE_ADD(NOW(),INTERVAL 50 MINUTE)",[$u['id']]),'Please wait ten minutes before requesting another verification email.');
    $raw=issueAuthToken((int)$u['id'],'verify');authQueueNotice((int)$u['id'],$account['email'],'Verify your '.APP_NAME.' email','Open this verification link within one hour: '.mailLink('verify',$raw));
    audit('verification_resent','users',(int)$u['id']);
-  });message('Verification email queued. Earlier verification links are no longer valid.');go('account',['tab'=>'security']);
+  });message('Verification email queued. Earlier verification links are no longer valid.');go('account',['tab'=>'email']);
  }
 
 }

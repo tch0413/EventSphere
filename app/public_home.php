@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__.'/venue_booking_policy.php';
+require_once __DIR__.'/event_images.php';
 require_once __DIR__.'/public_sicc_pages.php';
 /** Public homepage only. Never changes lifecycle status, capacity or reservations. */
 function homeCopy(string $label): string {
@@ -60,7 +61,7 @@ function homeEventCard(array $event,int $i,bool $past): void {
  $time=strtotime((string)$event['next_session']);$date=$time?date('d M Y',$time):'TBA';$hour=$time?date('g:i A',$time):'TBA';
  $onSale=!$past&&eventIsOnSale(['event_status'=>$event['status'],'status'=>'scheduled','sales_start'=>$event['sales_start'],'sales_end'=>$event['sales_end'],'start_at'=>$event['next_session']]);
  $label=$past?homeCopy($event['status']==='completed'?'Completed':'Past event'):$event['category_tag'];
- echo '<article class="card event-card sicc-event-card" role="listitem"><div class="event-art art-'.($i%3).'" role="group" aria-label="'.e($title).'"><span class="event-art-geometry" aria-hidden="true"></span><span class="event-category">'.e($label).'</span><span class="event-art-wordmark" aria-hidden="true">SICC</span><span class="sicc-poster-placeholder">'.e(homeCopy('Event poster')).'</span>';
+ echo '<article class="card event-card sicc-event-card" role="listitem"><div class="event-art has-event-image" role="group" aria-label="'.e($title).'">'.eventImageMarkup($event).'<span class="event-category">'.e($label).'</span>';
  if(trim($description)!=='')echo '<details class="sicc-event-info"><summary class="sicc-event-info__toggle"><span class="visually-hidden">'.e(tr('Show event description')).'</span><span aria-hidden="true">i</span></summary><span class="sicc-event-info__description">'.e(mbSafe($description,170)).'</span></details>';
  $params=['event_id'=>$event['id']]+($past?['history'=>1]:[]);
  echo '</div><div class="card-body"><div class="event-date">'.e($date).' <span class="event-date-dot"></span> '.e($hour).' MYT</div><h3 class="event-title">'.e($title).'</h3><div class="event-location"><span aria-hidden="true">⌖</span> '.e($event['venue_name']).'</div></div><div class="event-card-footer"><a class="btn btn-outline-primary" href="'.e(url('event_details',$params)).'">'.e($past?homeCopy('View event info'):tr('View details')).'</a>'.($onSale?' <a class="btn btn-primary" href="'.e(url('booking',['event_id'=>$event['id']])).'">'.e(tr('Book now')).' <span aria-hidden="true">↗</span></a>':'');
@@ -86,5 +87,6 @@ function homeAboutVenue(): void {
 function homeHistoricalDetails(int $id): void {
  $event=homePreviousEvents($id)[0]??null;must((bool)$event,'This event is not currently public.');
  [$title,$description]=eventText($id,$event['title'],$event['description']);
+ echo eventImageMarkup($event,'es-event-detail-image');
  echo '<div class="event-detail-hero"><span class="event-detail-tag">'.e(homeCopy($event['status']==='completed'?'Completed':'Past event')).' · '.e($event['category_tag']).'</span><h2>'.e($title).'</h2><p class="event-detail-lead">'.nl2br(e($description)).'</p><div class="event-detail-summary"><span>⌖ '.e($event['venue_name']).'</span><span>'.e(date('d M Y, g:i A',strtotime($event['next_session']))).' MYT</span></div></div><p class="alert alert-secondary">'.e(homeCopy('This event has ended. Bookings are no longer available.')).'</p><p><a class="btn btn-outline-primary" href="'.e(url('previous_events')).'">← '.e(homeCopy('Previous Events at SICC')).'</a></p>';
 }

@@ -34,12 +34,17 @@ function uamP02PreferenceFields(array $values): void {
 }
 function uamP02Account(): void {
  $u=requireLogin();
- if(($_SESSION['login_portal']??'')!=='organiser'&&!emailActionAllowed($u)){panel('Verify your email');echo '<p>'.e(tr('Check your email. Replacement links expire after one hour; wait ten minutes between requests.')).'</p>';uamFormOpen('verification_resend');uamFormClose('Resend verification email','logout');endPanel();}
  if((int)$u['force_password_change']===1){uamPasswordChangeForm($u);return;}
  $tabs=['profile'=>'Personal details','security'=>'Password & security','email'=>'Change email'];if(in_array('customer',$u['roles'],true))$tabs['preferences']='Optional preferences';if(!in_array('admin',$u['roles'],true))$tabs['privacy']='Close account';
+ if(array_intersect(workspaceAssignedRoles($u),['customer','organiser'])&&!array_intersect(workspaceAssignedRoles($u),['staff','admin']))$tabs['workspaces']='Workspaces';
  $tab=$_GET['tab']??'profile';if(!is_string($tab)||!isset($tabs[$tab]))uamP02Fail('_form','Choose an available account section.');
  echo '<nav class="nav nav-pills gap-2 mb-4 es-account-tabs" aria-label="'.e(tr('Account sections')).'">';foreach($tabs as $key=>$label)echo '<a class="nav-link'.($key===$tab?' active':'').'" href="'.e(url('account',['tab'=>$key])).'"'.($key===$tab?' aria-current="page"':'').'>'.e(tr($label)).'</a>';echo '</nav>';
- if($tab==='security'){uamPasswordChangeForm($u);panel('Multi-Factor Authentication');echo '<p>'.e(tr('Manage your additional sign-in protection.')).'</p><a class="btn btn-outline-primary" href="'.e(url('mfa')).'">'.e(tr('Multi-Factor Authentication')).'</a>';endPanel();return;}
+ if($tab==='workspaces'){
+  panel('Workspaces');$roles=workspaceAssignedRoles($u);$available=array_diff_key(['customer'=>'Customer','organiser'=>'Organiser'],array_flip($roles));
+  foreach(['customer'=>'Customer','organiser'=>'Organiser'] as $role=>$label)if(in_array($role,$roles,true))echo '<p><strong>'.e(tr($label)).'</strong> · '.e(tr('Active')).'</p>';
+  if($available){echo '<p>'.e(tr('Add another workspace using your existing account.')).'</p>';uamFormOpen('workspace_add');uamP02Select('role','Account type',$available);uamInput('current_password','password',256,'Enter your existing password.');uamP02Check('confirmed','I reviewed the selected identity, change and consequences.');uamFormClose('Add workspace','account',['tab'=>'workspaces']);}else echo '<p>'.e(tr('Sign out and sign in again to change workspaces.')).'</p>';endPanel();return;
+ }
+ if($tab==='security'){uamPasswordChangeForm($u);panel('Multi-Factor Authentication');echo '<p>'.e(tr('Manage your additional sign-in protection.')).'</p><a class="btn btn-outline-primary" href="'.e(url('mfa')).'">'.e(tr('Multi-Factor Authentication')).'</a>';endPanel();externalAuthAccountView($u);return;}
  $action=match($tab){'email'=>'email','preferences'=>'research_profile','privacy'=>'delete_self',default=>'profile'};
  $values=$u;
  if($tab==='preferences'){$values=one('SELECT age_band,gender,region,occupation,interests_json,analytics_consent FROM customer_research_profiles WHERE user_id=?',[$u['id']])??[];$values['interests']=json_decode($values['interests_json']??'[]',true)??[];}
@@ -49,7 +54,10 @@ function uamP02Account(): void {
  if($tab==='email'){echo '<p>'.e(tr('Current email')).': <strong>'.e($u['email']).'</strong></p><p>'.e(tr(demoEmailMode()?'Your sign-in email will change immediately.':'The current address stays active until the new address is verified. Earlier change links will be replaced.')).'</p>';uamInput('new_email','email',255,'Enter a complete email address, such as name@example.com.');uamP02Check('confirmed',demoEmailMode()?'Confirm the new email.':'Confirm the new email and verification request.');}
  if($tab==='preferences'){echo '<p>'.e(tr('Preferences are optional. They are saved only with your consent.')).'</p>';uamP02PreferenceFields($GLOBALS['uam_values']);}
  if($tab==='privacy'){echo '<p>'.e(tr('Closure disables access and anonymises your name, email and phone. It is not permanent deletion.')).'</p><p>'.e(tr('Bookings, finance, tickets, audit records and other related information may remain. Pending booking holds must be resolved first.')).'</p>';uamP02Check('confirmed','I understand the closure consequences and want to close my account.');}
- if(!demoSkipRoutinePassword($action))uamInput('current_password','password',256,'Enter your existing password.');uamFormClose($tab==='privacy'?'Close account':($tab==='email'?(demoEmailMode()?'Change email':'Request email change'):'Save changes'),'account');endPanel();unset($GLOBALS['uam_values']);
+ if(!demoSkipRoutinePassword($action))uamInput('current_password','password',256,'Enter your existing password.');uamFormClose($tab==='privacy'?'Close account':($tab==='email'?(demoEmailMode()?'Change email':'Request email change'):'Save changes'),'account');
+ // Keep replacement-link access without the global verification panel.
+ if($tab==='email'&&!emailActionAllowed($u)){echo '<div class="mt-3">';uamFormOpen('verification_resend');echo '<button type="submit" class="btn btn-outline-secondary btn-sm" data-uam-submit>'.e(tr('Resend verification email')).'</button><p class="uam-progress small" aria-live="polite"></p></form></div>';}
+ endPanel();unset($GLOBALS['uam_values']);
 }
 function uamP02PageLinks(string $key,int $page,int $pages,array $params): void {
  echo '<nav class="d-flex flex-wrap gap-3 my-3" aria-label="'.e(tr('Pagination')).'">';
@@ -68,11 +76,10 @@ function uamP02UserResults(string $task='list'): void {
  if($filter['role']!==''){$where[]='EXISTS (SELECT 1 FROM user_roles f WHERE f.user_id=u.id AND f.role=?)';$params[]=$filter['role'];}
  if($filter['status']!==''){$where[]='u.status=?';$params[]=$filter['status'];}
  if($filter['category_id']){$where[]='u.staff_category_id=?';$params[]=$filter['category_id'];}
- if(in_array($task,['roles','assign','reset'],true))$where[]="u.status='active'";
- if($task==='reset'){$where[]="EXISTS (SELECT 1 FROM user_roles f WHERE f.user_id=u.id AND f.role='staff')";$where[]="NOT EXISTS (SELECT 1 FROM user_roles f WHERE f.user_id=u.id AND f.role='admin')";}
+ if(in_array($task,['roles','assign'],true))$where[]="u.status='active'";
  $clause=$where?' WHERE '.implode(' AND ',$where):'';$total=(int)scalar('SELECT COUNT(*) FROM users u'.$clause,$params);$pages=max(1,(int)ceil($total/25));$page=min($filter['user_page'],$pages);$offset=($page-1)*25;
  $users=all('SELECT u.id,u.full_name,u.email,u.staff_id,u.status,u.force_password_change,sc.name staff_category,(SELECT GROUP_CONCAT(r.role ORDER BY r.role) FROM user_roles r WHERE r.user_id=u.id) roles'.($codeReady?" ,(SELECT GROUP_CONCAT(CONCAT(ac.role,':',ac.account_code) ORDER BY ac.role) FROM user_roles ac WHERE ac.user_id=u.id) role_codes":'').' FROM users u LEFT JOIN staff_categories sc ON sc.id=u.staff_category_id'.$clause.' ORDER BY u.id DESC LIMIT 25 OFFSET '.$offset,$params);
- $fixed=($task==='list'&&$scope!=='all')||$task==='assign';$hideRoles=$scope==='organiser'&&in_array($task,['list','assign'],true);$staff=$scope==='staff'&&in_array($task,['list','reset'],true);
+ $fixed=($task==='list'&&$scope!=='all')||$task==='assign';$hideRoles=$scope==='organiser'&&in_array($task,['list','assign'],true);$staff=$scope==='staff'&&in_array($task,['list'],true);
  echo '<form method="get" class="es-account-filter">';uamP02Hidden('page','uam');uamP02Hidden('task',$task);uamP02Hidden('account_type',$scope);
  echo '<div class="es-account-search"><label class="visually-hidden" for="uam-search">'.e(adminAccountLabel('Search by name, email or ID')).'</label><input class="form-control" id="uam-search" name="search" maxlength="80" placeholder="'.e(adminAccountLabel('Search by name, email or ID')).'" value="'.e($filter['search']).'"></div>';
  $options=$task==='assign'?[]:['status'=>[''=>'All statuses','active'=>'Active','inactive'=>'Inactive','anonymized'=>'Anonymized']];
@@ -85,7 +92,7 @@ function uamP02UserResults(string $task='list'): void {
  foreach($users as $u){$initial=function_exists('mb_substr')?mb_substr(trim($u['full_name']),0,1):substr(trim($u['full_name']),0,1);$name='<span class="es-account-name"><span class="es-account-avatar" aria-hidden="true">'.e(strtoupper($initial)).'</span><span>'.e($u['full_name']).'</span></span>';
  $roles='<span class="es-account-role">'.e(implode(', ',array_map(fn($r)=>tr(ucfirst($r)),explode(',',(string)$u['roles'])))).'</span>';
  $status='<span class="es-account-status es-account-status-'.e($u['status']).'">'.e(tr(ucfirst($u['status']))).'</span>';
- $view='<a class="btn btn-sm btn-outline-primary" href="'.e(url('uam',['task'=>$task,'account_type'=>$scope,'selected_user'=>$u['id']])).'">'.e(tr($task==='list'?'View details':($task==='reset'?'Reset password':($task==='assign'?'Select organiser':'Select')))).'</a>';
+ $view='<a class="btn btn-sm btn-outline-primary" href="'.e(url('uam',['task'=>$task,'account_type'=>$scope,'selected_user'=>$u['id']])).'">'.e(tr($task==='list'?'View details':($task==='assign'?'Select organiser':'Select'))).'</a>';
  $email=e($u['email']).($scope==='all'&&!empty($u['staff_id'])?'<br><small>'.e($u['staff_id']).'</small>':'');
  $reference=roleCodeDisplay($u,$scope);$staffReference=roleCodeDisplay($u,'staff');$staffCell=($staffReference===(string)$u['id'])?e($u['staff_id']??'—'):e($staffReference).(!empty($u['staff_id'])&&$staffReference!==$u['staff_id']?'<br><small>'.e(tr('Staff ID')).': '.e($u['staff_id']).'</small>':'');
  $rows[]=$hideRoles?[e($reference),$name,$email,$status,$view]:($staff?[$staffCell,$name,'<span class="es-account-role">'.e($u['staff_category']??'—').'</span>',$email,$status,e(tr(empty($u['force_password_change'])?'No change required':'Change required')),$view]:[e($reference),$name,$email,$roles,$status,$view]);}
@@ -161,7 +168,7 @@ function uamP02Assignments(): void {
  echo '<section class="es-account-table es-organizer-table">';tbl(['Organizer','Assigned event','Action'],$rows);uamP02OrganizerFooter('revoke',$total,$page,$pages,count($records),['search'=>$filter['search']]);echo '</section>';
 }
 function uamP02AdminAction(string $task,int $id): void {
- $u=uamP02Target($id);$action=match($task){'roles'=>'role_add','assign'=>'assign_organiser','revoke'=>'revoke_organiser','reset'=>'staff_reset',default=>'user_status'};
+ $u=uamP02Target($id);$action=match($task){'roles'=>'role_add','assign'=>'assign_organiser','revoke'=>'revoke_organiser',default=>'user_status'};
  $scope=adminAccountScope('uam')??'all';
  if($task==='list'){
   echo '<section class="es-staff-profile" id="uam-user_status-id" tabindex="-1"><h2>'.e($u['full_name']).'</h2><dl><div><dt>'.e(tr('Email')).'</dt><dd>'.e($u['email']).'</dd></div><div><dt>'.e(tr('Phone')).'</dt><dd>'.e($u['phone']).'</dd></div><div><dt>'.e(tr('Staff ID')).'</dt><dd>'.e($u['staff_id']??'—').'</dd></div><div><dt>'.e(tr('Status')).'</dt><dd><span class="es-account-status es-account-status-'.e($u['status']).'">'.e(tr(ucfirst($u['status']))).'</span></dd></div><div><dt>'.e(tr('Roles')).'</dt><dd>'.e(implode(', ',array_map(fn($r)=>tr(ucfirst($r)),$u['roles']))).'</dd></div></dl></section>';
@@ -174,7 +181,7 @@ function uamP02AdminAction(string $task,int $id): void {
    echo '<section class="es-staff-action-panel"><h2>'.e(tr('Action')).'</h2><div class="es-staff-actions">';
    if($u['status']==='active'){
     foreach(($scope==='organiser'?['roles'=>'Assign account roles']:['roles'=>'Assign account roles','assign'=>'Assign event organisers']) as $t=>$label)echo '<a class="btn btn-outline-primary" href="'.e(url('uam',['task'=>$t,'selected_user'=>$id,'account_type'=>$scope])).'">'.e(tr($label)).'</a>';
-    if(in_array('staff',$u['roles'],true)&&!in_array('admin',$u['roles'],true)&&(int)user()['id']!==$id)echo '<a class="btn btn-outline-primary" href="'.e(url('uam',['task'=>'reset','selected_user'=>$id])).'">'.e(tr('Staff password reset')).'</a>';
+
    }
    if($eligible)echo '<a class="btn btn-outline-danger" href="'.e(url('uam',['task'=>'list','account_type'=>$scope,'selected_user'=>$id,'review_status'=>'1'])).'">'.e(tr($u['status']==='active'?'Deactivate account':'Activate account')).'</a>';
    echo '</div></section>';return;
@@ -182,7 +189,7 @@ function uamP02AdminAction(string $task,int $id): void {
   if(!$eligible){echo '<p>'.e(tr('No lifecycle action is available for this account.')).'</p>';return;}
   $in['status']=$u['status']==='active'?'inactive':'active';echo '<p id="uam-user_status-status" tabindex="-1">'.e(tr('Proposed status')).': <strong>'.e(tr(ucfirst($in['status']))).'</strong></p>';echo '<p>'.e(tr('Changing status revokes sessions and outstanding authentication challenges.')).'</p>';
  }
- if(in_array($task,['roles','assign','reset'],true)&&$u['status']!=='active')uamP02Fail('id','Select an active account.');
+ if(in_array($task,['roles','assign'],true)&&$u['status']!=='active')uamP02Fail('id','Select an active account.');
  if($task==='roles'){
   $role=$_GET['selected_role']??'';
   if(!is_string($role)||!in_array($role,['','customer','organiser'],true))uamP02Fail('role','Choose Customer or Organiser.');
@@ -195,14 +202,9 @@ function uamP02AdminAction(string $task,int $id): void {
   if($task==='revoke'&&!one('SELECT user_id FROM event_organisers WHERE event_id=? AND user_id=?',[$eid,$id]))uamP02Fail('id','This organiser assignment no longer exists. Select an existing assignment.');
   echo '<div id="uam-'.e($action).'-event_id" tabindex="-1"><strong>'.e(tr('Event')).': '.e($event['title']).'</strong> · '.e($event['status']).'</div><p>'.e(tr($task==='assign'?'This explicitly grants Organiser role if missing and access to this event.':'Only this event assignment is removed. Published events must keep an organiser.')).'</p>';
  }
- if($task==='reset'){
-  if(!in_array('staff',$u['roles'],true)||in_array('admin',$u['roles'],true)||$id===(int)user()['id'])uamP02Fail('id','Select an active staff account without Administrator access.');
-  echo '<p>'.e(tr('Verify staff identity through the existing authorised procedure before continuing. Reset revokes sessions and requires a new first-login password change.')).'</p>';
- }
- echo '<section class="es-staff-action-panel"><h2>'.e(tr($task==='reset'?'Staff password reset':'Review')).'</h2>';
+ echo '<section class="es-staff-action-panel"><h2>'.e(tr('Review')).'</h2>';
  uamFormOpen($action,false,['review'=>uamP02Fingerprint(uamP02TargetState($action,$in,$u,$event))]);foreach($in as $k=>$v)uamP02Hidden($k,$v);
- if($task==='reset')uamP02Check('identity_checked','I completed the authorised staff identity check.');
- uamP02Check('confirmed','I reviewed the selected identity, change and consequences.');uamFormClose($task==='reset'?'Reset password':'Confirm change','uam',$task==='list'?['task'=>'list','account_type'=>$scope,'selected_user'=>$id]:['task'=>$task,'account_type'=>$scope]);echo '</section>';
+ uamP02Check('confirmed','I reviewed the selected identity, change and consequences.');uamFormClose('Confirm change','uam',$task==='list'?['task'=>'list','account_type'=>$scope,'selected_user'=>$id]:['task'=>$task,'account_type'=>$scope]);echo '</section>';
 }
 function uamP02StaffCreate(): void {
  $cats=all('SELECT * FROM staff_categories WHERE active=1 ORDER BY name,id');$options=[];$context=[];

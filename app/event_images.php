@@ -33,7 +33,7 @@ function eventImageCopy(string $label): string {
   'Image upload failed. Select the image again.'=>['Muat naik imej gagal. Pilih imej semula.','图片上传失败，请重新选择。','圖片上傳失敗，請重新選擇。'],
  ];
  $i=array_search(function_exists('localeCode')?localeCode():'en',['ms','zh-CN','zh-TW'],true);
- return $i!==false&&isset($labels[$label])?$labels[$label][$i]:$label;
+ return $i!==false&&isset($labels[$label])?$labels[$label][$i]:(function_exists('tr')?tr($label):$label);
 }
 function eventImageReady(): bool {
  static $ready=null;

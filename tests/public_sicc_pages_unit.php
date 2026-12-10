@@ -15,7 +15,8 @@ function render(callable $fn):string{ob_start();try{$fn();return (string)ob_get_
 $html=render('homeAboutVenue');check(substr_count($html,'class="sicc-feature-card"')===3,'Three fully clickable photographic cards');
 check(str_contains($html,'Different types of events at SICC')&&str_contains($html,'page=public_venues')&&str_contains($html,'page=previous_events'),'Approved text and destinations');
 check(str_contains($html,'google.com/maps/search/')&&str_contains($html,'target="_blank" rel="noopener noreferrer"')&&str_contains($html,'88400 Kota Kinabalu'),'Address and map link');
-check(str_contains($html,'60,514 m²')&&str_contains($html,'5,000')&&str_contains($html,'2020'),'SICC facts and capacity caveat');
+check(str_contains($html,'60,514 m²')&&str_contains($html,'5,000')&&str_contains($html,'2020'),'SICC facts retained');
+check(!str_contains($html,'Capacity depends on layout and venue approval.')&&!str_contains($html,'KePKAS'),'Homepage source note removed');
 $html=render('siccPublicGallery');check(substr_count($html,'class="sicc-gallery-card"')===10&&!str_contains($html,'sicc-event-track'),'Ten category cards in a grid');
 foreach(siccGalleryItems() as $key=>$label)check(is_file(dirname(__DIR__).'/assets/sicc-gallery/'.$key.'.webp')&&str_contains($html,$label),'Gallery asset: '.$label);
 check(!str_contains($html,'Illustrative event gallery')&&str_contains($html,'Representative images')&&str_contains($html,'https://siccsabah.com/photo-gallery/')&&!str_contains($html,'Book now'),'Gallery is read-only with concise image disclosure');

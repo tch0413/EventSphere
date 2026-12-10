@@ -42,6 +42,10 @@ function cancellationRefundRequests(int $eventId,array $sessionIds,string $reaso
   q("UPDATE tickets SET status='refund_pending' WHERE id=? AND status='valid'",[$ticket['id']]);
  }
 }
+/** Applications belong to the active Organiser role only. */
+function eventApplicantAllowed(array $roles): bool {
+ return in_array('organiser',$roles,true)&&!array_intersect(['admin','staff'],$roles);
+}
 function eventHandle(): void {
  $a=(string)($_POST['action']??'');if(!$a)return;
  if($a==='event_translate'){
@@ -51,7 +55,7 @@ function eventHandle(): void {
   audit('event_translation_approved','event_translations',$id,$loc);message('Approved event translation saved.');go('events',['id'=>$id]);
  }
  if($a==='apply_event'||$a==='edit_application'){
-  $u=requireLogin();must((bool)array_intersect($u['roles'],['customer','organiser'])&&!in_array('admin',$u['roles'],true),'Only customers and organisers can submit event applications.');
+  $u=requireLogin();must(eventApplicantAllowed($u['roles']),'Only organisers can submit event applications.');
   $id=$a==='edit_application'?positive('id'):0;
   try {
    $data=eventApplicationData($_POST);
@@ -85,7 +89,7 @@ function eventHandle(): void {
   message(in_array('organiser',$u['roles'],true)?'Event request submitted. Venue is not reserved until Admin approval.':'Application submitted. Venue is not reserved until Admin approval.');go('events');
  }
  if($a==='withdraw_application'){
-  $u=requireLogin();$id=positive('id');tx(function()use($u,$id){
+  $u=requireLogin();must(eventApplicantAllowed($u['roles']),'Only organisers can submit event applications.');$id=positive('id');tx(function()use($u,$id){
    $app=one('SELECT * FROM event_applications WHERE id=? FOR UPDATE',[$id]);
    must((bool)$app&&(int)$app['applicant_id']===(int)$u['id']&&in_array($app['status'],['pending','revision'],true),'Cannot withdraw this application.');
    q("UPDATE event_applications SET status='withdrawn' WHERE id=?",[$id]);audit('application_delete_withdraw','event_applications',$id);
@@ -267,7 +271,9 @@ function eventRescheduleControls(array $event,array $sessions): void {
  startForm('event_reschedule',['event_id'=>$event['id']]);field('start_at','New start for first session','datetime-local',datetimeInput($active[0]['start_at']));area('reason','Rescheduling reason');echo '<button class="btn btn-primary" type="submit">Review event reschedule</button></form>';endPanel();
 }
 function eventView(): void {
- $u=requireLogin();$admin=isAdmin();$organiser=hasRole('organiser');$id=oeInt($_GET['id']??null);$organiserSplit=!$admin&&$organiser&&roleWorkspaceName($u)==='organiser';$organiserView=$organiserSplit?roleOrganiserEventView():'';
+ $u=requireLogin();$admin=isAdmin();$organiser=hasRole('organiser');
+ if(roleWorkspaceName($u)==='customer'){http_response_code(403);throw new DomainException('Only organisers can submit event applications.');}
+ $id=oeInt($_GET['id']??null);$organiserSplit=!$admin&&$organiser&&roleWorkspaceName($u)==='organiser';$organiserView=$organiserSplit?roleOrganiserEventView():'';
  if(isset($_GET['performance'])){oePerformanceView($id);return;}
  if($id){$e=(!$admin&&$organiser)?oeAssignedEvent($id):one('SELECT e.*,v.name venue_name FROM events e JOIN venues v ON v.id=e.venue_id WHERE e.id=?',[$id]);must((bool)$e && eventAllowed($id),'Not authorised for this event.');
   $sessions=all('SELECT * FROM event_sessions WHERE event_id=? ORDER BY start_at,id',[$id]);
@@ -321,7 +327,7 @@ endPanel();
  tbl($organiser&&!$admin?['Event request','Preferred venue','Proposed start','Status','Actions']:['Proposal','Applicant','Venue','Preferred start','Status','Actions'],$rows);endPanel();}
  if($admin&&adminTaskIs('list')){eventAdminOverview();eventAdminList();}
  if((!$admin&&$organiser)&&adminTaskIs('list')&&(!$organiserSplit||$organiserView==='events')){oeDirectory($u);}
- if(!$admin && !isset($_GET['id']) && ($organiser||hasRole('customer'))&&(!$organiserSplit||$organiserView==='create')){
+ if(!$admin && !isset($_GET['id']) && eventApplicantAllowed($u['roles'])&&(!$organiserSplit||$organiserView==='create')){
    if($organiserSplit)echo '<div class="role-page-actions"><a class="btn btn-outline-primary" href="'.e(url('events',['organiser_view'=>'requests'])).'">← '.e(tr('Event requests')).'</a></div>';
   $editing=isset($_GET['application_id'])?one('SELECT * FROM event_applications WHERE id=? AND applicant_id=?',[(int)$_GET['application_id'],$u['id']]):null;
    if(isset($_GET['application_id']))must((bool)$editing&&in_array($editing['status'],['pending','revision'],true),'This application cannot be edited.');

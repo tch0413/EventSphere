@@ -1,9 +1,9 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__.'/demo_email_policy.php';
-function uamPhase02Actions(): array {return ['profile','email','research_profile','delete_self','workspace_add','staff_create','user_status','role_add','assign_organiser','revoke_organiser','category_staff','category_staff_update'];}
-function uamPhase02Admin(string $action): bool {return !in_array($action,['profile','email','research_profile','delete_self','workspace_add'],true);}
-function uamPhase02Params(string $action): array {return uamPhase02Admin($action)?['task'=>match($action){'staff_create'=>'create','role_add'=>'roles','assign_organiser'=>'assign','revoke_organiser'=>'revoke','category_staff','category_staff_update'=>'permissions',default=>'list'}]:['tab'=>match($action){'email'=>'email','research_profile'=>'preferences','delete_self'=>'privacy','workspace_add'=>'workspaces',default=>'profile'}];}
+function uamPhase02Actions(): array {return ['profile','email','research_profile','delete_self','staff_create','user_status','role_add','assign_organiser','revoke_organiser','category_staff','category_staff_update'];}
+function uamPhase02Admin(string $action): bool {return !in_array($action,['profile','email','research_profile','delete_self'],true);}
+function uamPhase02Params(string $action): array {return uamPhase02Admin($action)?['task'=>match($action){'staff_create'=>'create','role_add'=>'roles','assign_organiser'=>'assign','revoke_organiser'=>'revoke','category_staff','category_staff_update'=>'permissions',default=>'list'}]:['tab'=>match($action){'email'=>'email','research_profile'=>'preferences','delete_self'=>'privacy',default=>'profile'}];}
 function uamPermissions(): array {return ['view'=>'View assigned events','operate'=>'Operate assigned events','booking'=>'Manage assigned-event bookings','checkin'=>'Check tickets during authorised shifts','finance'=>'Perform authorised event finance operations'];}
 function uamP02Fail(string $field,string $message): never {throw new UamFormError([$field=>$message]);}
 function uamP02Id(array $input,string $key,bool $optional=false): ?int {
@@ -20,7 +20,7 @@ function uamP02Permissions(mixed $values): array {
 }
 function uamPhase02Validate(string $action,array $input): array {
  $errors=[];$out=[];
- $fields=match($action){'profile'=>['full_name'=>160,'phone'=>20,'current_password'=>256],'email'=>['new_email'=>255,'current_password'=>256],'research_profile','delete_self','workspace_add'=>['current_password'=>256],'staff_create'=>['full_name'=>160,'email'=>255,'phone'=>20],'category_staff','category_staff_update'=>['name'=>100],default=>[]};
+ $fields=match($action){'profile'=>['full_name'=>160,'phone'=>20,'current_password'=>256],'email'=>['new_email'=>255,'current_password'=>256],'research_profile','delete_self'=>['current_password'=>256],'staff_create'=>['full_name'=>160,'email'=>255,'phone'=>20],'category_staff','category_staff_update'=>['name'=>100],default=>[]};
  if(demoSkipRoutinePassword($action))unset($fields['current_password']);
  foreach($fields as $key=>$max)$out[$key]=uamScalar($input,$key,$max,true,$errors,$key!=='current_password');
  foreach(['email','new_email'] as $key)if(isset($out[$key])&&!isset($errors[$key])){if(!filter_var($out[$key],FILTER_VALIDATE_EMAIL))$errors[$key]='Enter a complete email address, such as name@example.com.';else $out[$key]=strtolower($out[$key]);}
@@ -30,7 +30,7 @@ function uamPhase02Validate(string $action,array $input): array {
  if(in_array($action,['assign_organiser','revoke_organiser'],true))$out['event_id']=uamP02Id($input,'event_id');
  if($action==='staff_create')$out['staff_category_id']=uamP02Id($input,'staff_category_id');
  if($action==='user_status'){if(!is_string($input['status']??null)||!in_array($input['status'],['active','inactive'],true))uamP02Fail('status','Choose an approved account status.');$out['status']=$input['status'];}
- if(in_array($action,['role_add','workspace_add'],true)){if(!is_string($input['role']??null)||!in_array($input['role'],['customer','organiser'],true))uamP02Fail('role','Choose Customer or Organiser.');$out['role']=$input['role'];}
+ if($action==='role_add'){if(!is_string($input['role']??null)||!in_array($input['role'],['customer','organiser'],true))uamP02Fail('role','Choose Customer or Organiser.');$out['role']=$input['role'];}
  if(in_array($action,['category_staff','category_staff_update'],true))$out['permissions']=uamP02Permissions($input['permissions']??null);
  if($action==='research_profile'){
   foreach(['age_band'=>20,'gender'=>24,'occupation'=>24,'region'=>64,'analytics_consent'=>1] as $key=>$max)$out[$key]=uamScalar($input,$key,$max,false,$errors);
@@ -45,7 +45,7 @@ function uamPhase02Validate(string $action,array $input): array {
   if($errors)throw new UamFormError($errors);
  }
  if($action==='category_staff_update'&&($input['review_only']??null)==='1'){$out['review_only']='1';return $out;}
- if(in_array($action,['email','delete_self','workspace_add','staff_create','user_status','role_add','assign_organiser','revoke_organiser','category_staff','category_staff_update'],true)||($action==='research_profile'&&$out['analytics_consent']!== '1')){
+ if(in_array($action,['email','delete_self','staff_create','user_status','role_add','assign_organiser','revoke_organiser','category_staff','category_staff_update'],true)||($action==='research_profile'&&$out['analytics_consent']!== '1')){
   if(($input['confirmed']??null)!=='1')uamP02Fail('confirmed','Review the information and confirm this operation.');$out['confirmed']='1';
  }
  return $out;

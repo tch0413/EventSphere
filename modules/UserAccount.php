@@ -37,6 +37,8 @@ function uamRegistrationEmailResponse(): never {
 function uamHandle(): void {
  $action=is_string($_POST['action']??null)?$_POST['action']:'';$page=is_string($_GET['page']??null)?$_GET['page']:'';
  uamCheckEnvelope($page);
+ // Reject submissions from obsolete account-role forms, including cached pages.
+ if($action==='workspace_add')throw new DomainException('Choose an available account section.');
  if($action==='staff_reset')throw new DomainException('Staff password reset is now self-service.');
  if(in_array($action,['password_otp_send','password_otp_verify'],true)||(demoEmailMode()&&($page==='verify'||$action==='verification_resend'))){message('Use My Account to manage your account.');go(user()?'account':'login');}
  if(in_array($action,uamPhaseActions(),true)){

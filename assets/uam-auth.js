@@ -206,6 +206,7 @@
         const abort=()=>controller.abort();signal.addEventListener('abort',abort,{once:true});
         const timer=window.setTimeout(abort,10000);
         request.promise=(async()=>{
+          const finishLoading=window.esLoading?.begin()||(()=>{});
           try{
             // Read the attribute: the hidden input named action shadows form.action.
             const endpoint=new URL(form.getAttribute('action'),document.baseURI);
@@ -214,7 +215,7 @@
             const data=await response.json();if(typeof data.available!=='boolean')throw new Error('Invalid response');
             return data.available?'':duplicateMessage;
           }catch(error){return unavailableMessage;}
-          finally{request.done=true;window.clearTimeout(timer);signal.removeEventListener('abort',abort);}
+          finally{finishLoading();request.done=true;window.clearTimeout(timer);signal.removeEventListener('abort',abort);}
         })();
       }
       const request=emailRequest,message=await request.promise;
@@ -309,7 +310,7 @@
       if(['reset','password_otp_verify'].includes(action) && !window.confirm(form.querySelector('[data-uam-submit]').textContent+'?')){event.preventDefault();return;}
       submitting=true;
       form.querySelectorAll('button').forEach(button=>{button.disabled=true;});
-      form.setAttribute('aria-busy','true');form.querySelector('.uam-progress').textContent=t('Processing…');
+      form.setAttribute('aria-busy','true');form.querySelector('.uam-progress').textContent='';
     });
     form.querySelector('[data-uam-cancel]')?.addEventListener('click',event=>{if(state.dirty&&!window.confirm(t('Discard your unsaved changes?'))){event.preventDefault();return;}leaving=true;});
   }
@@ -341,13 +342,14 @@
     const form=registration();
     if(!link||!form||event.defaultPrevented||event.button!==0||event.ctrlKey||event.metaKey||event.altKey||event.shiftKey)return;
     const url=new URL(link.href,location.href),lang=url.searchParams.get('lang');
-    if(url.origin!==location.origin||url.pathname!==location.pathname||url.searchParams.get('page')!=='register'||!['en','ms','zh-CN','zh-TW'].includes(lang))return;
+    if(url.origin!==location.origin||url.pathname!==location.pathname||url.searchParams.get('page')!=='register'||!lang||!/^[a-z]{2}(?:-[A-Z]{2})?$/.test(lang))return;
     event.preventDefault();
     if(submitting||languageRequest)return;
     if(document.documentElement.lang===lang)return;
     const controller=new AbortController();languageRequest=controller;
     const selector=document.getElementById('languageSelector');selector?.setAttribute('aria-busy','true');
     const timer=window.setTimeout(()=>controller.abort(),12000);
+    const finishLoading=window.esLoading?.begin()||(()=>{});
     try{
       const response=await fetch(url.href,{method:'GET',credentials:'same-origin',cache:'no-store',redirect:'error',signal:controller.signal,headers:{Accept:'text/html'}});
       if(!response.ok)throw new Error('Language request failed');
@@ -372,7 +374,7 @@
       state.dispose();states.delete(form);
       form.querySelectorAll('[name=password],[name=confirm]').forEach(field=>{field.value='';});
       labels=nextLabels;document.getElementById('uam-client-labels').textContent=JSON.stringify(labels);
-      document.documentElement.lang=lang;document.title=translated.title;
+      document.documentElement.lang=lang;document.documentElement.dir=translated.documentElement.dir||'ltr';document.title=translated.title;
       history.replaceState(history.state,'',url.href);
       initForm(nextForm,previous);
       languageNotice(t('Language changed. Your registration progress is preserved.'));
@@ -381,7 +383,7 @@
     }catch(error){
       if(!submitting&&form.isConnected)languageNotice(t('Language could not be changed. Your details are still here. Please try again.'),true);
     }finally{
-      window.clearTimeout(timer);languageRequest=null;selector?.removeAttribute('aria-busy');
+      finishLoading();window.clearTimeout(timer);languageRequest=null;selector?.removeAttribute('aria-busy');
     }
   },true);
   // Credentials are one-time server-rendered content. Remove them from a cached page on departure.

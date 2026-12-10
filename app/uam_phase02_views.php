@@ -36,15 +36,9 @@ function uamP02Account(): void {
  $u=requireLogin();
  if((int)$u['force_password_change']===1){uamPasswordChangeForm($u);return;}
  $tabs=['profile'=>'Personal details','security'=>'Password & security','email'=>'Change email'];if(in_array('customer',$u['roles'],true))$tabs['preferences']='Optional preferences';if(!in_array('admin',$u['roles'],true))$tabs['privacy']='Close account';
- if(array_intersect(workspaceAssignedRoles($u),['customer','organiser'])&&!array_intersect(workspaceAssignedRoles($u),['staff','admin']))$tabs['workspaces']='Workspaces';
- $tab=$_GET['tab']??'profile';if(!is_string($tab)||!isset($tabs[$tab]))uamP02Fail('_form','Choose an available account section.');
+ $tab=$_GET['tab']??'profile';if($tab==='workspaces')$tab='profile';if(!is_string($tab)||!isset($tabs[$tab]))uamP02Fail('_form','Choose an available account section.');
  echo '<nav class="nav nav-pills gap-2 mb-4 es-account-tabs" aria-label="'.e(tr('Account sections')).'">';foreach($tabs as $key=>$label)echo '<a class="nav-link'.($key===$tab?' active':'').'" href="'.e(url('account',['tab'=>$key])).'"'.($key===$tab?' aria-current="page"':'').'>'.e(tr($label)).'</a>';echo '</nav>';
- if($tab==='workspaces'){
-  panel('Workspaces');$roles=workspaceAssignedRoles($u);$available=array_diff_key(['customer'=>'Customer','organiser'=>'Organiser'],array_flip($roles));
-  foreach(['customer'=>'Customer','organiser'=>'Organiser'] as $role=>$label)if(in_array($role,$roles,true))echo '<p><strong>'.e(tr($label)).'</strong> · '.e(tr('Active')).'</p>';
-  if($available){echo '<p>'.e(tr('Add another workspace using your existing account.')).'</p>';uamFormOpen('workspace_add');uamP02Select('role','Account type',$available);uamInput('current_password','password',256,'Enter your existing password.');uamP02Check('confirmed','I reviewed the selected identity, change and consequences.');uamFormClose('Add workspace','account',['tab'=>'workspaces']);}else echo '<p>'.e(tr('Sign out and sign in again to change workspaces.')).'</p>';endPanel();return;
- }
- if($tab==='security'){uamPasswordChangeForm($u);panel('Multi-Factor Authentication');echo '<p>'.e(tr('Manage your additional sign-in protection.')).'</p><a class="btn btn-outline-primary" href="'.e(url('mfa')).'">'.e(tr('Multi-Factor Authentication')).'</a>';endPanel();externalAuthAccountView($u);return;}
+ if($tab==='security'){uamPasswordChangeForm($u);panel('Multi-Factor Authentication');echo '<p>'.e(tr('Manage your additional sign-in protection.')).'</p><a class="btn btn-outline-primary" href="'.e(url('mfa')).'">'.e(tr('Multi-Factor Authentication')).'</a>';endPanel();return;}
  $action=match($tab){'email'=>'email','preferences'=>'research_profile','privacy'=>'delete_self',default=>'profile'};
  $values=$u;
  if($tab==='preferences'){$values=one('SELECT age_band,gender,region,occupation,interests_json,analytics_consent FROM customer_research_profiles WHERE user_id=?',[$u['id']])??[];$values['interests']=json_decode($values['interests_json']??'[]',true)??[];}

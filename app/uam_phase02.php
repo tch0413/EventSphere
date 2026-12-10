@@ -15,21 +15,9 @@ function uamP02RevokeSessions(int $id): void {q('UPDATE users SET current_sessio
 function uamP02Password(array $u,string $password): void {if(!password_verify($password,$u['password_hash']))uamP02Fail('current_password','The current password is incorrect. Re-enter it and try again.');}
 function uamPhase02Handle(string $action,array $in): void {
  if($action==='staff_reset')throw new DomainException('Staff password reset is now self-service.');
+ if(!in_array($action,uamPhase02Actions(),true))throw new DomainException('Choose an available account section.');
  $actor=uamPhase02Admin($action)?requireRole('admin'):requireLogin();$actorId=(int)$actor['id'];$selfRevoked=false;
  try{
- if($action==='workspace_add'){
-  must(in_array($in['role']??null,['customer','organiser'],true),'Choose Customer or Organiser.');
-  authAccountThrottleCheck($actorId);
-  if(!password_verify($in['current_password'],$actor['password_hash'])){authAccountThrottleFailure($actorId);uamP02Fail('current_password','The current password is incorrect. Re-enter it and try again.');}
-  tx(function()use($actor,$actorId,$in){
-   $u=authLockAccount($actorId,$actor);
-   must(hash_equals((string)$u['current_session_hash'],hash('sha256',(string)($_SESSION['login_key']??''))),'Your sign-in session changed. Sign in again.');
-   $roles=array_column(all('SELECT role FROM user_roles WHERE user_id=?',[$actorId]),'role');
-   must((bool)array_intersect($roles,['customer','organiser'])&&!array_intersect($roles,['staff','admin']),'Choose an available account section.');
-   if(in_array($in['role'],$roles,true))uamP02Fail('role','This workspace is already available.');
-   q('INSERT INTO user_roles(user_id,role) VALUES(?,?)',[$actorId,$in['role']]);roleCodeEnsure($actorId,$in['role']);uamP02RevokeSessions($actorId);audit('self_add_role','users',$actorId,$in['role']);
-  });authAccountThrottleSuccess($actorId);sessionLogout();message('Workspace added. Sign in again to choose your workspace.');go('login');
- }
  if(in_array($action,['profile','email','research_profile','delete_self'],true)){
   $result=tx(function()use($action,$in,$actor,$actorId){
    $u=authLockAccount($actorId,$actor);if(!demoSkipRoutinePassword($action))uamP02Password($u,$in['current_password']);

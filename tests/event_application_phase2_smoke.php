@@ -21,6 +21,7 @@ check(str_contains($html,'name="preferred_venue_id"')&&str_contains($html,'Capac
 ob_start();uamResearchFields([]);$html=ob_get_clean();
 check(str_contains($html,'analytics_consent')&&str_contains($html,'interests[]')&&str_contains($html,'Age range (optional)'),'Registration offers consent-controlled optional background fields');
 $layout=file_get_contents(dirname(__DIR__).'/app/layout.php');
-check(strpos($layout,"['events','Event applications','◈']")<strpos($layout,"'MY EXPERIENCE'"),'Event applications moved into main menu');
+check(!str_contains($layout,"['events','Event applications',"),'Event applications removed from Customer sidebar');
+check(eventApplicantAllowed(['organiser'])&&!eventApplicantAllowed(['customer'])&&!eventApplicantAllowed(['staff'])&&!eventApplicantAllowed(['admin']),'Only Organiser role may submit or withdraw applications');
 check(str_contains($layout,"['events'=>'Event requests'"),'Organiser management navigation identifies Event requests');
 echo "PASS UAM Phase 2 UI smoke checks completed.\n";

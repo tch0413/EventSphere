@@ -3,48 +3,20 @@ declare(strict_types=1);
 require_once dirname(__DIR__).'/config.php';
 require_once __DIR__.'/uam_i18n.php';
 require_once __DIR__.'/uam_phase02_i18n.php';
+require_once __DIR__.'/international_i18n.php';
 function localeCode(): string {
- $supported=['en','ms','zh-CN','zh-TW'];
+ $supported=array_keys(esLocaleNames());
  $choice=$_GET['lang']??null;
  if(is_string($choice) && in_array($choice,$supported,true))$_SESSION['locale']=$choice;
  $locale=$_SESSION['locale']??'en';
  return is_string($locale) && in_array($locale,$supported,true)?$locale:'en';
 }
 function localeName(?string $code=null): string {
- $names=['en'=>'English','ms'=>'Bahasa Melayu','zh-CN'=>'简体中文','zh-TW'=>'繁體中文'];
+ $names=esLocaleNames();
  return $names[$code??localeCode()]??'English';
 }
 function tr(string $label): string {
  $authLabels=[
-  'Or sign in with'=>['ms'=>'Atau log masuk dengan','zh-CN'=>'或使用以下方式登录','zh-TW'=>'或使用以下方式登入'],
-  'New Google users join as Customers. Other sign-in methods require a connected account.'=>['ms'=>'Pengguna Google baharu mendaftar sebagai Pelanggan. Kaedah log masuk lain memerlukan akaun yang disambungkan.','zh-CN'=>'新 Google 用户将注册为顾客。其他登录方式需要先关联账户。','zh-TW'=>'新 Google 使用者將註冊為顧客。其他登入方式需要先連結帳戶。'],
-  'Use a verified Google email or register normally first.'=>['ms'=>'Gunakan e-mel Google yang disahkan atau daftar akaun seperti biasa dahulu.','zh-CN'=>'请使用已验证的 Google 邮箱，或先按普通方式注册。','zh-TW'=>'請使用已驗證的 Google 電郵，或先按一般方式註冊。'],
-  'Connect a provider to sign in without your EventSphere password.'=>['ms'=>'Sambungkan penyedia untuk log masuk tanpa kata laluan EventSphere.','zh-CN'=>'关联服务后可不使用 EventSphere 密码登录。','zh-TW'=>'連結服務後可不使用 EventSphere 密碼登入。'],
-  'If you joined with Google and have no EventSphere password, sign out and use Forgot password to set one before changing security settings.'=>['ms'=>'Jika anda mendaftar melalui Google dan belum mempunyai kata laluan EventSphere, log keluar dan gunakan Lupa kata laluan untuk menetapkannya sebelum menukar tetapan keselamatan.','zh-CN'=>'如果您通过 Google 注册且尚未设置 EventSphere 密码，请退出登录，使用忘记密码设置密码后再更改安全设置。','zh-TW'=>'如果您透過 Google 註冊且尚未設定 EventSphere 密碼，請登出並使用忘記密碼設定密碼後再變更安全設定。'],
-  'Other sign-in methods'=>['ms'=>'Kaedah log masuk lain','zh-CN'=>'其他登录方式','zh-TW'=>'其他登入方式'],
-  'Sign in with'=>['ms'=>'Log masuk dengan','zh-CN'=>'使用以下方式登录：','zh-TW'=>'使用以下方式登入：'],
-  'For connected Customer and Organiser accounts only.'=>['ms'=>'Untuk akaun Pelanggan dan Penganjur yang telah disambungkan sahaja.','zh-CN'=>'仅适用于已关联的顾客及主办方账户。','zh-TW'=>'僅適用於已連結的顧客及主辦方帳戶。'],
-  'Some sign-in methods are not available yet.'=>['ms'=>'Sesetengah kaedah log masuk belum tersedia.','zh-CN'=>'部分登录方式暂不可用。','zh-TW'=>'部分登入方式暫不可用。'],
-  'Connected sign-in methods'=>['ms'=>'Kaedah log masuk yang disambungkan','zh-CN'=>'已关联的登录方式','zh-TW'=>'已連結的登入方式'],
-  'Connect a provider to sign in without your EventSphere password. Your existing login remains available.'=>['ms'=>'Sambungkan penyedia untuk log masuk tanpa kata laluan EventSphere. Kaedah log masuk sedia ada kekal tersedia.','zh-CN'=>'关联服务后可不使用 EventSphere 密码登录。原有登录方式仍可使用。','zh-TW'=>'連結服務後可不使用 EventSphere 密碼登入。原有登入方式仍可使用。'],
-  'Connected'=>['ms'=>'Disambungkan','zh-CN'=>'已关联','zh-TW'=>'已連結'],
-  'Not connected'=>['ms'=>'Belum disambungkan','zh-CN'=>'未关联','zh-TW'=>'未連結'],
-  'Connect'=>['ms'=>'Sambungkan','zh-CN'=>'关联','zh-TW'=>'連結'],
-  'Disconnect'=>['ms'=>'Putuskan sambungan','zh-CN'=>'取消关联','zh-TW'=>'取消連結'],
-  'Not available yet'=>['ms'=>'Belum tersedia','zh-CN'=>'暂不可用','zh-TW'=>'暫不可用'],
-  'External sign-in is unavailable.'=>['ms'=>'Log masuk luaran tidak tersedia.','zh-CN'=>'外部登录暂不可用。','zh-TW'=>'外部登入暫不可用。'],
-  'External sign-in failed. Please try again.'=>['ms'=>'Log masuk luaran gagal. Sila cuba lagi.','zh-CN'=>'外部登录失败，请重试。','zh-TW'=>'外部登入失敗，請重試。'],
-  'Connect this sign-in method in My Account first.'=>['ms'=>'Sambungkan kaedah ini dalam Akaun Saya dahulu.','zh-CN'=>'请先在我的账户中关联此登录方式。','zh-TW'=>'請先在我的帳戶中連結此登入方式。'],
-  'Sign-in method connected.'=>['ms'=>'Kaedah log masuk disambungkan.','zh-CN'=>'登录方式已关联。','zh-TW'=>'登入方式已連結。'],
-  'Sign-in method disconnected.'=>['ms'=>'Sambungan kaedah log masuk diputuskan.','zh-CN'=>'已取消关联登录方式。','zh-TW'=>'已取消連結登入方式。'],
-  'Sign-in cancelled.'=>['ms'=>'Log masuk dibatalkan.','zh-CN'=>'登录已取消。','zh-TW'=>'登入已取消。'],
-  'External sign-in expired.'=>['ms'=>'Log masuk luaran telah tamat tempoh.','zh-CN'=>'外部登录已过期。','zh-TW'=>'外部登入已過期。'],
-  'Disconnect your existing sign-in method first.'=>['ms'=>'Putuskan sambungan kaedah log masuk sedia ada dahulu.','zh-CN'=>'请先取消现有登录方式的关联。','zh-TW'=>'請先取消現有登入方式的連結。'],
-  'External sign-in is for Customer and Organiser accounts.'=>['ms'=>'Log masuk luaran untuk akaun Pelanggan dan Penganjur.','zh-CN'=>'外部登录仅适用于顾客和主办方账户。','zh-TW'=>'外部登入僅適用於顧客和主辦方帳戶。'],
-  'Please wait before trying again.'=>['ms'=>'Sila tunggu sebelum mencuba lagi.','zh-CN'=>'请稍后重试。','zh-TW'=>'請稍後重試。'],
-  'Invalid sign-in request.'=>['ms'=>'Permintaan log masuk tidak sah.','zh-CN'=>'登录请求无效。','zh-TW'=>'登入請求無效。'],
-  'Incorrect current password.'=>['ms'=>'Kata laluan semasa tidak betul.','zh-CN'=>'当前密码不正确。','zh-TW'=>'目前密碼不正確。'],
-  'Sign-in session changed.'=>['ms'=>'Sesi log masuk telah berubah.','zh-CN'=>'登录会话已更改。','zh-TW'=>'登入工作階段已變更。'],
   'Register Account'=>['ms'=>'Daftar Akaun','zh-CN'=>'注册账户','zh-TW'=>'註冊帳戶'],
   'Explore events, book tickets and manage your bookings.'=>['ms'=>'Terokai acara, tempah tiket dan urus tempahan anda.','zh-CN'=>'浏览活动、预订门票并管理您的预订。','zh-TW'=>'瀏覽活動、預訂門票並管理您的預訂。'],
   'Request SICC venues, organise events and manage event submissions.'=>['ms'=>'Mohon tempat acara di SICC, anjurkan acara dan urus permohonan acara.','zh-CN'=>'申请 SICC 场地、组织活动并管理活动申请。','zh-TW'=>'申請 SICC 場地、籌辦活動並管理活動申請。'],
@@ -54,18 +26,11 @@ function tr(string $label): string {
   'Account type'=>['ms'=>'Jenis akaun','zh-CN'=>'账户类型','zh-TW'=>'帳戶類型'],
   'New here?'=>['ms'=>'Baharu di sini?','zh-CN'=>'新用户？','zh-TW'=>'新用戶？'],
   'Already have an account?'=>['ms'=>'Sudah mempunyai akaun?','zh-CN'=>'已有账户？','zh-TW'=>'已有帳戶？'],
-  'Add another workspace in My Account.'=>['ms'=>'Tambah ruang kerja lain dalam Akaun Saya.','zh-CN'=>'在我的账户中添加其他工作台。','zh-TW'=>'在我的帳戶中新增其他工作台。'],
-  'Workspaces'=>['ms'=>'Ruang kerja','zh-CN'=>'工作台','zh-TW'=>'工作台'],
-  'Add workspace'=>['ms'=>'Tambah ruang kerja','zh-CN'=>'添加工作台','zh-TW'=>'新增工作台'],
-  'Add another workspace using your existing account.'=>['ms'=>'Tambah ruang kerja lain menggunakan akaun sedia ada.','zh-CN'=>'使用现有账户添加其他工作台。','zh-TW'=>'使用現有帳戶新增其他工作台。'],
-  'This workspace is already available.'=>['ms'=>'Ruang kerja ini sudah tersedia.','zh-CN'=>'此工作台已可使用。','zh-TW'=>'此工作台已可使用。'],
-  'Workspace added. Sign in again to choose your workspace.'=>['ms'=>'Ruang kerja ditambah. Log masuk semula untuk memilih ruang kerja.','zh-CN'=>'已添加工作台。请重新登录以选择工作台。','zh-TW'=>'已新增工作台。請重新登入以選擇工作台。'],
-  'This email cannot be registered. Sign in to add another workspace or recover your password.'=>['ms'=>'E-mel ini tidak boleh didaftarkan. Log masuk untuk menambah ruang kerja atau memulihkan kata laluan.','zh-CN'=>'此邮箱无法注册。请登录以添加工作台或找回密码。','zh-TW'=>'此電郵無法註冊。請登入以新增工作台或重設密碼。'],
   'Choose your account type and enter your registered email address.'=>['ms'=>'Pilih jenis akaun dan masukkan e-mel berdaftar anda.','zh-CN'=>'选择账户类型并输入已注册的邮箱。','zh-TW'=>'選擇帳戶類型並輸入已註冊的電郵。'],
   'Choose Customer, Organiser or Staff.'=>['ms'=>'Pilih Pelanggan, Penganjur atau Kakitangan.','zh-CN'=>'请选择顾客、主办方或工作人员。','zh-TW'=>'請選擇顧客、主辦方或工作人員。'],
   'Administrator accounts require authorised recovery.'=>['ms'=>'Akaun pentadbir memerlukan pemulihan yang dibenarkan.','zh-CN'=>'管理员账户需要通过授权流程恢复。','zh-TW'=>'管理員帳戶需要透過授權流程復原。'],
   'Staff password reset is now self-service.'=>['ms'=>'Tetapan semula kata laluan kakitangan kini layan diri.','zh-CN'=>'工作人员现可自行重置密码。','zh-TW'=>'工作人員現可自行重設密碼。'],
-  'Optional customer preferences can be set after adding a Customer workspace.'=>['ms'=>'Keutamaan pelanggan boleh ditetapkan selepas menambah ruang kerja Pelanggan.','zh-CN'=>'添加顾客工作台后可设置可选偏好。','zh-TW'=>'新增顧客工作台後可設定選填偏好。'],
+  'Optional event preferences are available to Customer accounts only.'=>['ms'=>'Keutamaan acara pilihan hanya tersedia untuk akaun pelanggan.','zh-CN'=>'仅顾客账户可以设置可选活动偏好。','zh-TW'=>'僅顧客帳戶可以設定選填活動偏好。'],
   'Review your details before creating your account. You can go back to correct them.'=>['ms'=>'Semak butiran sebelum mencipta akaun. Anda boleh kembali untuk membetulkannya.','zh-CN'=>'创建账户前请检查信息。您可以返回修改。','zh-TW'=>'建立帳戶前請檢查資料。您可以返回修改。'],
  ];
  if(isset($authLabels[$label][localeCode()]))return $authLabels[$label][localeCode()];
@@ -121,6 +86,7 @@ function tr(string $label): string {
   'Sign in to your Tickets4You account.'=>'Sign in to your {app} account.',
  ];
  $label=$brandAliases[$label]??$label;
+ if(esIsInternationalLocale(localeCode()))return str_replace('{app}',APP_NAME,esInternationalText($label,localeCode()));
  $brandLabels=[
   '{app} · SICC-only events'=>['en'=>'{app} · SICC-only events','ms'=>'{app} · Acara SICC sahaja','zh-CN'=>'{app} · 仅限 SICC 活动','zh-TW'=>'{app} · 僅限 SICC 活動'],
   'My {app}'=>['en'=>'My {app}','ms'=>'{app} Saya','zh-CN'=>'我的 {app}','zh-TW'=>'我的 {app}'],

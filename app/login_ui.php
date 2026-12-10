@@ -3,7 +3,6 @@
 declare(strict_types=1);
 require_once __DIR__.'/uam_forms.php';
 require_once __DIR__.'/email_recovery.php';
-require_once __DIR__.'/external_auth.php';
 
 function loginPortals(): array {
  return [
@@ -38,5 +37,5 @@ function loginScreensView(string $page,bool $checkSession=true): void {
  echo '<div class="login-split compact-login es-sicc-login"><section class="login-side"><span class="es-sicc-brand-mark" aria-hidden="true"><img src="assets/brand/eventsphere-mark.svg" alt="" width="65" height="48"></span><span class="visually-hidden">SICC · SABAH</span><h2>'.e(APP_NAME).'</h2><p>'.e(tr('SICC Integrated Event Management System')).'</p></section><section class="login-form-card"><div class="compact-login-inner">';
  echo '<a class="login-back" href="'.e(url($eventId?'booking_signin':'home')).'">← '.e(tr($eventId?'Back to booking portal':'Explore events')).'</a><h1>'.e(tr('Welcome')).'</h1><p class="es-sicc-login-subtitle">'.e(tr('Sign in to your account.')).'</p>';
  if($eventId)echo '<p class="small text-muted">'.e(tr('Your selected event will be reopened after sign-in.')).'</p>';
- uamPublicForm('login');externalAuthLoginView();echo '<div class="login-under-form">'.e(tr('New here?')).' <a href="'.e(url('register')).'">'.e(tr('Create an account')).'</a></div></div></section></div>';
+ uamPublicForm('login');echo '<div class="login-under-form">'.e(tr('New here?')).' <a href="'.e(url('register')).'">'.e(tr('Create an account')).'</a></div></div></section></div>';
 }

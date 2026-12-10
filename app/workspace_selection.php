@@ -33,11 +33,11 @@ function workspaceText(string $label): string {
   'Sign out and sign in again to change workspaces.'=>['Log keluar dan log masuk semula untuk menukar ruang kerja.','请退出后重新登录以切换工作台。','請登出後重新登入以切換工作台。'],
  ];
  $i=array_search(localeCode(),['ms','zh-CN','zh-TW'],true);
- return $i!==false&&isset($copy[$label])?$copy[$label][$i]:$label;
+ return $i!==false&&isset($copy[$label])?$copy[$label][$i]:(function_exists('tr')?tr($label):$label);
 }
 function workspaceView(array $u,string $error=''): void {
  $t=fn(string $s):string=>e(workspaceText($s));$booking=pendingBookingEvent()!==null;
- echo '<!doctype html><html lang="'.e(localeCode()).'"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'.$t('Select your workspace').' · '.e(APP_NAME).'</title><link rel="icon" type="image/svg+xml" href="assets/brand/eventsphere-mark.svg"><link rel="stylesheet" href="assets/workspace-selection.css?v='.e((string)filemtime(dirname(__DIR__).'/assets/workspace-selection.css')).'"></head><body class="es-workspace-choice"><main class="ws-card" aria-labelledby="ws-title"><header class="ws-brand"><img src="assets/brand/eventsphere-mark.svg" alt="" width="150" height="70"><div>'.e(APP_NAME).'<span>.</span></div></header><h1 id="ws-title">'.$t('Select your workspace').'</h1><p class="ws-subtitle">'.$t('Your account has access to multiple workspaces.').'</p>';
+ echo '<!doctype html><html lang="'.e(localeCode()).'"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'.$t('Select your workspace').' · '.e(APP_NAME).'</title><link rel="icon" type="image/svg+xml" href="assets/brand/eventsphere-mark.svg"><link rel="stylesheet" href="assets/workspace-selection.css?v='.e((string)filemtime(dirname(__DIR__).'/assets/workspace-selection.css')).'">'.esLoadingStyles().'</head><body class="es-workspace-choice">';esLoadingMarkup();echo '<main class="ws-card" aria-labelledby="ws-title"><header class="ws-brand"><img src="assets/brand/eventsphere-mark.svg" alt="" width="150" height="70"><div>'.e(APP_NAME).'<span>.</span></div></header><h1 id="ws-title">'.$t('Select your workspace').'</h1><p class="ws-subtitle">'.$t('Your account has access to multiple workspaces.').'</p>';
  if($error!=='')echo '<p class="ws-warning" role="alert">'.$t($error).'</p>';
  if($booking)echo '<p class="ws-warning">'.$t('To continue your ticket booking, choose Customer.').'</p>';
  echo '<form method="post" action="'.e(url('workspace')).'">'.csrfInput().'<input type="hidden" name="action" value="workspace_select"><fieldset><legend class="ws-sr">'.$t('Select your workspace').'</legend>';
@@ -46,7 +46,7 @@ function workspaceView(array $u,string $error=''): void {
  }
  echo '</fieldset><button class="ws-continue" type="submit">'.$t('Continue').' <span aria-hidden="true">→</span></button></form><div class="ws-footer"><span>'.$t('Signed in as').' <strong>'.e((string)$u['email']).'</strong></span><form method="post" action="'.e(url('logout')).'">'.csrfInput().'<input type="hidden" name="action" value="logout"><button class="ws-signout" type="submit">'.$t('Sign out').'</button></form></div><p class="ws-note">'.$t('Sign out and sign in again to change workspaces.').'</p><nav class="ws-languages" aria-label="Language">';
  foreach(['en','ms','zh-CN','zh-TW'] as $lang)echo '<a href="'.e(url('workspace',['lang'=>$lang])).'" lang="'.e($lang).'"'.(localeCode()===$lang?' aria-current="true"':'').'>'.e(localeName($lang)).'</a>';
- echo '</nav></main></body></html>';
+ echo '</nav></main><script src="assets/experience.js?v='.e((string)filemtime(dirname(__DIR__).'/assets/experience.js')).'"></script></body></html>';
 }
 /** The booking mutations below include legacy ownership-only handlers; keep them in the customer context. */
 function workspaceRequestAllowed(mixed $selected,string $page,string $method,mixed $action): bool {

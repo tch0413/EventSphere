@@ -36,7 +36,7 @@ function authInvalidateChallenges(int $id): void {
 }
 
 function authClearPendingLogin(): void {
- unset($_SESSION['pending_external_auth'],$_SESSION['pending_uid'],$_SESSION['pending_mfa'],$_SESSION['pending_login_portal'],$_SESSION['pending_auth_fingerprint'],$_SESSION['mfa_challenge'],$_SESSION['challenge_nonce'],$_SESSION['mfa_attempts'],$_SESSION['es_mfa_login_deadline'],$_SESSION['es_email_otp']['mfa_login']);
+ unset($_SESSION['pending_uid'],$_SESSION['pending_mfa'],$_SESSION['pending_login_portal'],$_SESSION['pending_auth_fingerprint'],$_SESSION['mfa_challenge'],$_SESSION['challenge_nonce'],$_SESSION['mfa_attempts'],$_SESSION['es_mfa_login_deadline'],$_SESSION['es_email_otp']['mfa_login']);
 }
 
 function authAccountThrottleCheck(int $id): void { loginThrottleCheck((string)$id,'account'); }

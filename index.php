@@ -52,7 +52,6 @@ try {
  if($page==='register'&&($_SERVER['REQUEST_METHOD']??'GET')==='POST'&&($_POST['action']??'')==='registration_email_check')uamRegistrationEmailResponse();
  authAssertRequestAllowed(user(),(string)($_SERVER['REQUEST_METHOD']??'GET'),$page,(string)($_POST['action']??''));
  workspaceRoute(user(),$page,(string)($_SERVER['REQUEST_METHOD']??'GET'),$_POST['action']??'');
- if($page==='external_auth'){if(defined('ES_EXTERNAL_CALLBACK'))externalAuthCallback();if(($_SERVER['REQUEST_METHOD']??'')==='POST')externalAuthStart();go('login');}
  if(($_SERVER['REQUEST_METHOD']??'GET')==='GET' && in_array($page,['home','event_details','customer_events'],true) && roleWorkspaceName(user())==='organiser')go('dashboard');
  if($_SERVER['REQUEST_METHOD']==='GET' && in_array($page,['home','event_details'],true))unset($_SESSION['booking_return']);
  // Preserve old portal bookmarks, but use one shared form for every role.

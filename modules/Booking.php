@@ -621,7 +621,7 @@ function bookingManagementText(string $text): string {
   'Select a session to load eligible categories.'=>['ms'=>'Pilih sesi untuk memuatkan kategori yang layak.','zh-CN'=>'请选择场次以载入符合条件的类别。','zh-TW'=>'請選擇場次以載入符合條件的類別。'],
  ];
  $locale=localeCode();
- return $copy[$text][$locale]??$text;
+ return $copy[$text][$locale]??tr($text);
 }
 function bookingManagementQuery(array $input,string $prefix=''): array {
  $clean=static function($value,int $max): string{

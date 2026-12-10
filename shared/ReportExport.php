@@ -70,18 +70,40 @@ function esReportBody(string $title,array $cols,array $rows,string $scope,bool $
 }
 function esReportCss(): string {return 'body{font-family:DejaVu Sans,Arial,"Microsoft YaHei","Microsoft JhengHei",sans-serif;color:#20354b;font-size:10pt} .brand{background:#142b45;color:white;padding:12px;font-weight:bold;font-size:17pt}.brand span{color:#dfbd79}h1{color:#142b45;font-size:19pt;margin:14px 0 5px}.meta,.note{color:#526476;font-size:9pt}.summary{background:#f8f1e2;padding:10px;margin:10px 0;font-weight:bold}table{width:100%;border-collapse:collapse;table-layout:fixed}th{background:#142b45;color:white;text-align:left}th,td{border-bottom:1px solid #dce4ec;padding:7px;vertical-align:top;overflow-wrap:anywhere;word-wrap:break-word;white-space:pre-wrap}tr.stripe td{background:#f0f4f8}thead{display:table-header-group}tr{break-inside:avoid;page-break-inside:avoid} @page{size:A4 landscape;margin:12mm} @media print{.report-controls{display:none}body{margin:0}*{print-color-adjust:exact;-webkit-print-color-adjust:exact}} @media screen{body{max-width:1200px;margin:24px auto;padding:20px}.report-controls{margin-bottom:15px}}';}
 function esReportSend(string $name,string $type,string $bytes): never {while(ob_get_level()>0)ob_end_clean();header('Cache-Control: no-store, private');header('X-Content-Type-Options: nosniff');header('Content-Type: '.$type);header('Content-Disposition: attachment; filename="'.preg_replace('/[^a-zA-Z0-9_.-]/','_',$name).'"');header('Content-Length: '.strlen($bytes));echo $bytes;exit;}
+/** Bounded read-only preview using the exact authorised export projection. */
+function esReportCentrePreviewPage(string $title,array $cols,array $rows,string $format,string $scope,bool $summary,array $notes,array $params): never {
+ $count=count($rows);$sample=array_slice($rows,0,50);
+ $back=$params;$back['config_format']=$format;unset($back['report_format'],$back['report_scope']);
+ // Restore report context discarded by the Support/Refund/Policy projection.
+ $_GET=['page'=>'report']+$params+['report_preview'=>'1'];
+ layoutTop('Report preview');
+ echo '<section class="analytics-card es-report-preview-page"><h1>'.e(tr('Report preview')).'</h1><h2>'.e($title).'</h2><p class="es-an-note">'.e(tr('Review the report data before downloading.')).'</p>';
+ echo '<dl class="es-report-preview-facts"><div><dt>'.e(tr('Records')).'</dt><dd>'.number_format($count).'</dd></div><div><dt>'.esReportLabel('File format').'</dt><dd>'.e(strtoupper($format)).'</dd></div><div><dt>'.esReportLabel('Include summary').'</dt><dd>'.esReportLabel($summary?'Yes':'No').'</dd></div></dl>';
+ foreach($notes as $note)echo '<p class="es-an-note">'.esReportHtml($note).'</p>';
+ if($format==='csv'&&$summary)echo '<p class="es-an-note">'.e(tr('CSV contains raw data only; the summary is included in Excel and PDF.')).'</p>';
+ echo '<p class="es-an-note">'.e(strtr(tr('Showing {shown} of {total} records.'),['{shown}'=>(string)count($sample),'{total}'=>number_format($count)])).' '.e(tr('The download includes all matching records. Data is refreshed when you download.')).'</p>';
+ echo '<div class="table-responsive es-report-preview-table"><table class="table"><thead><tr>';
+ foreach($cols as $c)echo '<th scope="col">'.esReportHtml($c[0]).'</th>';
+ echo '</tr></thead><tbody>';
+ foreach($sample as $row){echo '<tr>';foreach($cols as $i=>$c){$v=$row[$i]??null;if(($c[2]??'')==='money'&&is_numeric($v))$v='RM '.number_format((float)$v,2);echo '<td>'.nl2br(esReportHtml($v),false).'</td>';}echo '</tr>';}
+ if(!$sample)echo '<tr><td colspan="'.count($cols).'">'.e(tr('No matching records.')).'</td></tr>';
+ echo '</tbody></table></div><div class="es-report-preview-actions"><a class="btn btn-outline-primary" href="'.e(url('report',$back)).'">'.e(tr('Back')).'</a><a class="btn btn-primary" href="'.e(url('report',$params)).'">'.esReportLabel('Download report').'</a></div></section>';
+ layoutBottom();exit;
+}
 function esReportDeliver(string $slug,string $title,array $cols,array $rows,string $format,string $scope,bool $summary=true,array $notes=[]): never {
- esReportLimit(count($rows));$name='EventSphere_'.$slug.'_'.(new DateTimeImmutable('now',new DateTimeZone('Asia/Kuching')))->format('Y-m-d');
+ esReportLimit(count($rows));
+ if($format==='pdf'&&count($rows)>5000)throw new DomainException('PDF export is limited to 5,000 rows. Narrow the filters or select Excel/CSV for the full report. No records have been downloaded.');
+ if(isset($GLOBALS['esReportCentrePreviewParams']))esReportCentrePreviewPage($title,$cols,$rows,$format,$scope,$summary,$notes,$GLOBALS['esReportCentrePreviewParams']);
+ $name='EventSphere_'.$slug.'_'.(new DateTimeImmutable('now',new DateTimeZone('Asia/Kuching')))->format('Y-m-d');
  if($format==='xlsx')esReportSend($name.'.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',esReportXlsx($title,$cols,$rows,$scope,$summary,$notes));
  if($format==='csv')esReportSend($name.'.csv','text/csv; charset=UTF-8',esReportCsv($cols,$rows));
  if($format!=='pdf')throw new DomainException('Unsupported report format.');
- if(count($rows)>5000)throw new DomainException('PDF export is limited to 5,000 rows. Narrow the filters or select Excel/CSV for the full report. No records have been downloaded.');
  $body=esReportBody($title,$cols,$rows,$scope,$summary,$notes);$css=esReportCss();$autoload=__DIR__.'/report-pdf/vendor/autoload.php';if(is_file($autoload))require_once $autoload;
  if(class_exists('Mpdf\\Mpdf')){
   $pdf=new \Mpdf\Mpdf(['mode'=>'utf-8','format'=>'A4-L','autoScriptToLang'=>true,'autoLangToFont'=>true,'useAdobeCJK'=>true]);$pdf->SetTitle($title);$pdf->SetHTMLFooter('<div style="border-top:1px solid #d5b36b;color:#526476;font-size:9pt">EventSphere · SICC <span style="float:right">Page {PAGENO} of {nbpg}</span></div>');$pdf->WriteHTML($css,\Mpdf\HTMLParserMode::HEADER_CSS);$pdf->WriteHTML($body,\Mpdf\HTMLParserMode::HTML_BODY);esReportSend($name.'.pdf','application/pdf',$pdf->Output('','S'));
  }
  // Honest, dependency-free fallback: HTML preview, not a fake PDF download.
- while(ob_get_level()>0)ob_end_clean();header('Content-Type: text/html; charset=UTF-8');header('Cache-Control: no-store, private');echo '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>'.esReportHtml($title).'</title><style>'.$css.'</style><link rel="stylesheet" href="assets/role-workspace.css"><script src="assets/report-export.js" defer></script></head><body><div class="report-controls"><button type="button" data-report-print>Print / Save as PDF</button> <button type="button" data-report-back>Back</button><p>Direct PDF generation is not installed. Choose Save as PDF in your browser print dialog.</p></div>'.$body.'</body></html>';exit;
+ while(ob_get_level()>0)ob_end_clean();header('Content-Type: text/html; charset=UTF-8');header('Cache-Control: no-store, private');header('X-EventSphere-Printable: 1');echo '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>'.esReportHtml($title).'</title><style>'.$css.'</style><link rel="stylesheet" href="assets/role-workspace.css"><script src="assets/report-export.js" defer></script></head><body><div class="report-controls"><button type="button" data-report-print>Print / Save as PDF</button> <button type="button" data-report-back>Back</button><p>Direct PDF generation is not installed. Choose Save as PDF in your browser print dialog.</p></div>'.$body.'</body></html>';exit;
 }
 function esReportLabel(string $s): string {
  $labels=[

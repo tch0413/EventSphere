@@ -209,6 +209,7 @@ document.querySelectorAll('[data-analytics-zoom]').forEach(root => {
     url.searchParams.set('poll', '1');
     plot.setAttribute('aria-busy', 'true');
     show(root.dataset.loading || 'Loading chart…');
+    const finishLoading=window.esLoading?.begin()||(()=>{});
     try {
       const response = await fetch(url.href, {
         credentials: 'same-origin', cache: 'no-store',
@@ -235,6 +236,7 @@ document.querySelectorAll('[data-analytics-zoom]').forEach(root => {
       if (error.name === 'AbortError') return;
       show(`${root.dataset.error || 'Could not update chart'}: ${error.message}`);
     } finally {
+      finishLoading();
       if (thisRequest === serial) plot.removeAttribute('aria-busy');
     }
   };

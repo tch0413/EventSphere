@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-/** Offline registration/role-add fixture using actual mutation handlers and in-memory data. */
+/** Offline registration and retired self-service role-add fixture using actual mutation handlers and in-memory data. */
 require_once __DIR__.'/../modules/UserAccount.php';
 require_once __DIR__.'/../app/uam_phase2.php';
 require_once __DIR__.'/../app/account_security.php';
@@ -49,7 +49,7 @@ $_POST['csrf']='fixture';$_POST['uam_form']='bad';rejected(fn()=>uamRegistration
 try{submit('register','register',$base+['account_role'=>'customer']);throw new RuntimeException('Expected duplicate');}catch(UamFormError $error){ck(($error->fields['email']??null)===UAM_REGISTRATION_DUPLICATE_EMAIL,'Final duplicate guard returns exact requested message');}
 
 rejected(fn()=>submit('register','register',$base+['account_role'=>'customer']),'Duplicate Customer rejected','email');
-rejected(fn()=>submit('register','register',$base+['account_role'=>'organiser']),'Duplicate identity requires authenticated role addition','email');
+rejected(fn()=>submit('register','register',$base+['account_role'=>'organiser']),'Duplicate email rejected across public account types','email');
 rejected(fn()=>submit('register','register',array_replace($base,['email'=>'admin@example.test','account_role'=>'admin'])),'Privileged public registration rejected','account_role');
 redirected(fn()=>submit('register','register',array_replace($base,['email'=>'organiser@example.test','account_role'=>'organiser'])),'login');
 ck(count($accounts)===2&&$accounts[2]['roles']===['organiser'],'New organiser registration works');
@@ -57,12 +57,13 @@ signInFixture(1);
 rejected(fn()=>submit('email','account',['new_email'=>'ORGANISER@example.test','current_password'=>'FixturePassword42!','confirmed'=>'1']),'Change email rejects another registered identity, ignoring case','new_email');
 ck($accounts[1]['email']==='example@example.test','Rejected change preserves existing email');
 $add=['role'=>'organiser','current_password'=>'FixturePassword42!','confirmed'=>'1'];
-rejected(fn()=>submit('workspace_add','account',array_replace($add,['current_password'=>'wrong'])),'Role addition requires current password','current_password');
-rejected(fn()=>submit('workspace_add','account',array_replace($add,['role'=>'admin'])),'Self-grant of privileged role rejected','role');
-redirected(fn()=>submit('workspace_add','account',$add),'login');
-ck(count($accounts)===2&&$accounts[1]['roles']===['customer','organiser']&&$accounts[1]['current_session_hash']===null&&user()===null,'Role addition retains user ID, revokes session, requires login');
-signInFixture(1);rejected(fn()=>submit('workspace_add','account',$add),'Duplicate role rejected','role');
-signInFixture(2);redirected(fn()=>submit('workspace_add','account',array_replace($add,['role'=>'customer'])),'login');
-ck($accounts[2]['roles']===['organiser','customer'],'Organiser can add Customer workspace');
-$accounts[2]['roles']=['staff'];signInFixture(2);rejected(fn()=>submit('workspace_add','account',array_replace($add,['role'=>'customer'])),'Staff cannot self-grant a public role');
+ck(!in_array('workspace_add',uamPhaseActions(),true)&&!in_array('workspace_add',uamPhase02Actions(),true),'Self-service workspace action removed from allowed actions');
+$before=$accounts;
+rejected(fn()=>submit('workspace_add','account',$add),'Customer cannot add Organiser through stale form');
+rejected(fn()=>uamPhase02Handle('workspace_add',$add),'Direct handler rejects retired action');
+signInFixture(2);$before[2]['current_session_hash']=$accounts[2]['current_session_hash'];
+rejected(fn()=>submit('workspace_add','account',array_replace($add,['role'=>'customer'])),'Organiser cannot add Customer through stale form');
+rejected(fn()=>submit('workspace_add','account',array_replace($add,['role'=>'admin'])),'Privileged self-grant remains denied');
+ck($accounts===$before,'Retired actions leave identities, roles and sessions unchanged');
+ck(in_array('role_add',uamPhase02Actions(),true)&&uamPhase02Admin('role_add'),'Authorised administrator role grants retained');
 ck(count($accounts)===2,'No duplicated user records');

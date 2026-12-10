@@ -1,5 +1,12 @@
 <?php
 declare(strict_types=1);
+/** Shared loading UI; uses only local brand assets and translated status text. */
+function esLoadingStyles(): string {
+ return '<link rel="stylesheet" href="assets/global-loading.css?v='.e((string)filemtime(dirname(__DIR__).'/assets/global-loading.css')).'">';
+}
+function esLoadingMarkup(): void {
+ echo '<div class="es-loader es-global-loading" data-es-loader data-download-ready="'.e(tr('Your file is ready. Check your downloads.')).'" data-download-error="'.e(tr('Could not generate the file. Please try again.')).'" data-download-cancelled="'.e(tr('Download cancelled.')).'" role="status" aria-live="polite" aria-atomic="true" hidden><div class="es-loading-content"><span class="es-loader-rings" aria-hidden="true"><img src="assets/brand/eventsphere-mark-dark.svg" alt=""></span><strong aria-hidden="true">'.e(APP_NAME).'<span>.</span></strong><span class="es-loading-label">'.e(esUiText('Loading')).'…</span></div></div>';
+}
 /** Presentation-only helpers; no database access or permissions. */
 function esUiText(string $label): string {
  static $copy=[
@@ -21,7 +28,7 @@ function esUiText(string $label): string {
  'Next session'=>['ms'=>'Sesi seterusnya','zh-CN'=>'下一场次','zh-TW'=>'下一場次'],
  'View all'=>['ms'=>'Lihat semua','zh-CN'=>'查看全部','zh-TW'=>'查看全部'],
  ];
- return $copy[$label][localeCode()]??$label;
+ return $copy[$label][localeCode()]??(function_exists('tr')?tr($label):$label);
 }
 function esUiIcon(string $name): string {
  $paths=[

@@ -129,19 +129,3 @@
 .es-register-role-title{font-size:1rem;line-height:1.4;color:#173650}
 .es-register-role-description{font-size:.85rem;line-height:1.5;color:#455465;overflow-wrap:anywhere}
 @media(max-width:575px){[data-uam-form="register"] .es-register-role{grid-template-columns:1fr}.es-register-role label{min-height:0}}
-
-/* External sign-in: separate forms retain CSRF and the existing password form. */
-.es-external-login{margin:18px 0 14px;color:#263d57}
-.es-external-divider{display:flex;align-items:center;gap:14px;margin:0 0 14px;font-size:.9rem;font-weight:600;text-align:center}
-.es-external-divider:before,.es-external-divider:after{content:'';height:1px;background:#aab3be;flex:1}
-.es-external-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
-.es-external-grid form{margin:0;min-width:0}
-.es-external-button{display:flex;width:100%;justify-content:center;align-items:center;gap:8px;padding:10px 6px;min-height:46px;border:1px solid #bfc6cf;background:#fff;border-radius:10px;color:#14263b;font-weight:650;font-size:.9rem}
-.es-external-button svg,.es-external-provider-title svg{flex-shrink:0}
-.es-external-button:hover:not(:disabled){border-color:#b38b39;background:#fff9e9}
-.es-external-button:disabled{opacity:.65;cursor:not-allowed}
-.es-external-note{margin:7px 0 0;font-size:.75rem;text-align:center}
-.es-external-link-form{border-top:1px solid #d9dce1;padding:16px 0;display:grid;gap:8px;max-width:520px}
-.es-external-provider-title{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-.es-external-link-form button{justify-self:start}
-@media(max-width:440px){.es-external-grid{grid-template-columns:1fr}.es-external-button{min-height:44px}}

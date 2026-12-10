@@ -53,7 +53,7 @@ function csrf(): string {return (string)($_SESSION['csrf']??=token());}
 function csrfInput(): string {return '<input type="hidden" name="csrf" value="'.e(csrf()).'">';}
 function verifyCsrf(): void { if(!hash_equals(csrf(),(string)($_POST['csrf']??'')))throw new DomainException('Invalid form token, refresh the page.'); }
 function url(string $page, array $params=[]): string {return '?'.http_build_query(array_merge(['page'=>$page],$params));}
-function go(string $page='dashboard', array $params=[]): never {header('Location: '.(defined('ES_EXTERNAL_CALLBACK')?'index.php':'').url($page,$params),true,303); exit;}
+function go(string $page='dashboard', array $params=[]): never {header('Location: '.url($page,$params),true,303); exit;}
 function message(string $value,string $type='success'): void {$_SESSION['flash']=['message'=>$value,'type'=>$type];}
 function audit(string $action,string $entity,int $id=0,string $detail=''): void {
  q('INSERT INTO audit_logs(actor_id,action,entity,entity_id,details) VALUES(?,?,?,?,?)',

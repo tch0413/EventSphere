@@ -4,6 +4,7 @@ require_once __DIR__.'/demo_email_policy.php';
 require_once __DIR__ . '/login_security.php';
 require_once __DIR__ . '/security_hardening.php';
 require_once __DIR__ . '/account_security.php';
+require_once __DIR__ . '/workspace_selection.php';
 function sessionInit(): void {
  if(session_status()!==PHP_SESSION_NONE)return;
  ini_set('session.use_strict_mode','1');ini_set('session.use_only_cookies','1');
@@ -29,7 +30,8 @@ function user(): ?array {
  if(empty($_SESSION['uid']))return null;
  $u=one('SELECT * FROM users WHERE id=?',[(int)$_SESSION['uid']]);
  if(!$u||$u['status']!=='active'||!hash_equals((string)($u['current_session_hash']??''),hash('sha256',(string)($_SESSION['login_key']??'')))){sessionLogout();return null;}
- $u['roles']=array_column(all('SELECT role FROM user_roles WHERE user_id=?',[$u['id']]),'role');
+ $u['assigned_roles']=array_column(all('SELECT role FROM user_roles WHERE user_id=?',[$u['id']]),'role');
+ $u['roles']=workspaceEffectiveRoles($u['assigned_roles'],$_SESSION['es_workspace_role']??null);
  return $u;
 }
 function requireLogin(): array { $u=user();if(!$u)throw new DomainException('Please log in first.');
@@ -149,6 +151,7 @@ function loginUnified(string $login,string $password): void {
 function afterUnifiedLogin(): never {
  $u=user();$eventId=pendingBookingEvent();
  if($u && (int)$u['force_password_change']===1){go('account',['tab'=>'security']);}
+ if($u && workspaceChoiceNeeded($u))go('workspace');
  if($u && $eventId && in_array('customer',$u['roles'],true) && ($_SESSION['login_portal']??'')==='customer'){
   unset($_SESSION['booking_return']);go('booking',['event_id'=>$eventId]);
  }

@@ -38,7 +38,7 @@ function customerPortalView(string $page): void {
             echo '<div class="customer-stats"><a class="customer-stat" href="'.e(url('customer_bookings')).'"><span>'.esUiIcon('calendar').' '.e(tr('Upcoming bookings')).'</span><strong>'.e($upcoming).'</strong><small>'.e(tr('View bookings')).' ↗</small></a>';
             echo '<a class="customer-stat" href="'.e(url('customer_tickets')).'"><span>'.esUiIcon('ticket').' '.e(tr('Valid tickets')).'</span><strong>'.e($tickets).'</strong><small>'.e(tr('View my tickets')).' ↗</small></a>';
             echo '<a class="customer-stat" href="'.e(url('customer_favorites')).'"><span>'.esUiIcon('heart').' '.e(tr('Saved events')).'</span><strong>'.e($favourites).'</strong><small>'.e(tr('View saved events')).' ↗</small></a><a class="customer-stat" href="'.e(url('customer_rewards')).'"><span>'.esUiIcon('gift').' '.e(tr('Rewards')).'</span><strong>'.e($points).'</strong><small>'.e(tr('View rewards')).' ↗</small></a></div>';
-            echo '<div class="role-customer-overview"><section class="card role-panel"><h2>'.e(tr('Upcoming bookings')).'</h2><p>'.e(tr($upcoming?'View your confirmed bookings.':'No upcoming bookings yet')).'</p><a class="btn btn-outline-primary" href="'.e(url($upcoming?'customer_bookings':'customer_events')).'">'.e(tr($upcoming?'View bookings':'Explore events')).'</a></section><section class="role-reward-preview"><span>'.e(tr('Rewards')).'</span><strong>'.e($points).'</strong><a class="btn btn-light" href="'.e(url('customer_rewards')).'">'.e(tr('View rewards')).' →</a></section></div>';
+            echo '<div class="role-customer-overview"><section class="card role-panel"><h2>'.e(tr('Upcoming bookings')).'</h2><p>'.e(tr($upcoming?'View your confirmed bookings.':'No upcoming bookings yet')).'</p><a class="btn btn-outline-primary" href="'.e(url($upcoming?'customer_bookings':'customer_events')).'">'.e(tr($upcoming?'View bookings':'Explore events')).'</a></section></div>';
             customerEventsView(true, $u); break;
         case 'customer_events': customerEventsView(false, $u); break;
         case 'customer_bookings': customerBookingsView($u); break;
@@ -151,27 +151,100 @@ function customerFavoritesView(array $u): void {
 function customerRewardsView(array $u): void {
     $expiryReady=rewardsSchemaReady();
     $balance=rewardsBalance((int)$u['id']);
+    $program=one('SELECT id,title,points_per_myr,redeem_myr_per_point FROM reward_programs WHERE active=1 ORDER BY id LIMIT 1');
+    $tab=is_string($_GET['rewards_tab']??null)?$_GET['rewards_tab']:'overview';
+    if(!in_array($tab,['overview','earn','redeem','history'],true))$tab='overview';
     $ledger=$expiryReady
-        ?all('SELECT points_delta,entry_type,created_at,expires_at FROM reward_ledger WHERE user_id=? ORDER BY id DESC LIMIT 80',[$u['id']])
-        :all('SELECT points_delta,entry_type,created_at FROM reward_ledger WHERE user_id=? ORDER BY id DESC LIMIT 80',[$u['id']]);
-    echo '<section class="customer-section-heading"><div><div class="customer-section-kicker">'.e(tr('REWARDS & BENEFITS')).'</div><h2>'.e(tr('Customer Rewards')).'</h2><p>'.e(tr('Earn and redeem available points through eligible bookings.')).'</p></div></section>';
-    echo '<div class="customer-points-banner"><div><span>'.e(tr('Your points balance')).'</span><strong>'.e(number_format($balance)).'</strong><p>'.e(tr('Choose points as your discount during checkout. Redemption is limited to 10% of eligible ticket subtotal.')).'</p></div><span class="customer-points-decoration" aria-hidden="true">✧</span></div>';
-    if(!$expiryReady)echo '<p class="alert alert-info" role="status">'.e(tr('Points expiry tracking and expiry-aware history are unavailable pending approval of the loyalty schema proposal. Your current balance and redemption remain available.')).'</p>';
-    if(!$ledger){customerEmpty('No rewards activity yet','Explore eligible SICC events and start earning rewards after checkout.','customer_events','Browse events');return;}
-    panel('Points activity');
-    if($expiryReady)tbl(['Points change','Activity','Date','Expiry'],array_map(static function(array $l):array{
-        $activity=match($l['entry_type']){'earn'=>tr('Points earned'),'redeem'=>tr('Points redeemed'),'redeem_restore'=>tr('Points restored after refund'),'refund_reversal'=>tr('Refund points reversal'),default=>tr(ucwords(str_replace('_',' ',$l['entry_type'])))};
-        $expires=empty($l['expires_at'])?tr('Never'):((rewardsExpiryExpired((string)$l['expires_at'])?tr('Expired'):tr('Expires')).' '.e($l['expires_at']));
-        $delta=(int)$l['points_delta'];$change='<span class="customer-points-change '.($delta>=0?'is-positive':'is-negative').'">'.($delta>0?'+':'').e(number_format($delta)).'</span>';
-        return [$change,'<span class="badge text-bg-light">'.e($activity).'</span>',e($l['created_at']),$expires];
-    },$ledger));
-    else tbl(['Points change','Activity','Date'],array_map(static function(array $l):array{
-        $activities=['earn'=>'Points earned','redeem'=>'Points redeemed','redeem_restore'=>'Points restored after refund','refund_reversal'=>'Refund points reversal'];
-        $type=$activities[$l['entry_type']]??ucwords(str_replace('_',' ',$l['entry_type']));
-        $delta=(int)$l['points_delta'];$change='<span class="customer-points-change '.($delta>=0?'is-positive':'is-negative').'">'.($delta>0?'+':'').e(number_format($delta)).'</span>';
-        return [$change,'<span class="badge text-bg-light">'.e(tr($type)).'</span>',e($l['created_at'])];
-    },$ledger));
-    endPanel();
+        ?all('SELECT points_delta,entry_type,created_at,expires_at,order_id FROM reward_ledger WHERE user_id=? ORDER BY id DESC LIMIT 80',[$u['id']])
+        :all('SELECT points_delta,entry_type,created_at,order_id FROM reward_ledger WHERE user_id=? ORDER BY id DESC LIMIT 80',[$u['id']]);
+    $expiryPoints=0;$nextExpiry=null;
+    if($expiryReady){
+        $timezone=new DateTimeZone(defined('APP_TZ')?APP_TZ:'UTC');
+        $now=new DateTimeImmutable('now',$timezone);$cutoff=$now->modify('+30 days');
+        foreach(rewardsAvailableLots((int)$u['id']) as $lot){
+            if(empty($lot['expires_at']))continue;
+            $expires=new DateTimeImmutable((string)$lot['expires_at'],$timezone);
+            if($expires<=$cutoff){
+                $expiryPoints+=(int)$lot['available_points'];
+                if($nextExpiry===null||$expires<$nextExpiry)$nextExpiry=$expires;
+            }
+        }
+    }
+    echo '<div class="customer-rewards">';
+    echo '<header class="customer-rewards-hero"><div><p class="customer-rewards-kicker">'.e(tr('REWARDS & BENEFITS')).'</p><h1>'.e(tr('Rewards')).'</h1><p>'.e(tr('Track your points, vouchers and loyalty benefits in one place.')).'</p></div></header>';
+    echo '<section class="customer-rewards-summary" aria-label="'.e(tr('Rewards summary')).'">';
+    customerRewardsSummaryCard(tr('Available points'),number_format($balance),tr($balance>0?'Redeemable points available now':'No redeemable points yet.'));
+    customerRewardsSummaryCard(tr('Current tier'),tr('Not available'),tr('Loyalty tiers are not configured.'));
+    customerRewardsSummaryCard(tr('Available vouchers'),tr('Not available'),tr('A customer voucher wallet is not supported.'));
+    customerRewardsSummaryCard(tr('Points expiring soon'),$expiryReady?number_format($expiryPoints):tr('Unavailable'),$expiryReady?($nextExpiry?tr('Next expiry').' '.customerRewardsFormatDate($nextExpiry->format('Y-m-d H:i:s')):tr('No points expire in the next 30 days')):tr('Expiry tracking is not available.'));
+    echo '</section>';
+    if(!$expiryReady)echo '<p class="alert alert-info customer-rewards-notice" role="status">'.e(tr('Points expiry tracking and expiry-aware history are unavailable pending approval of the loyalty schema proposal. Your current balance and redemption remain available.')).'</p>';
+    echo '<nav class="customer-rewards-tabs" aria-label="'.e(tr('Rewards navigation')).'">';
+    foreach(['overview'=>'Overview','earn'=>'Earn Points','redeem'=>'Redeem Rewards','history'=>'History'] as $key=>$label){
+        $active=$tab===$key;
+        echo '<a class="customer-rewards-tab'.($active?' is-active':'').'"'.($active?' aria-current="page"':'').' href="'.e(url('customer_rewards',['rewards_tab'=>$key])).'">'.e(tr($label)).'</a>';
+    }
+    echo '</nav>';
+    if($tab==='overview'){
+        echo '<section class="customer-rewards-section"><div class="customer-rewards-section-heading"><div><h2>'.e(tr('Loyalty tier progress')).'</h2><p>'.e(tr('Tier progression and tier benefits are not configured for this rewards programme.')).'</p></div></div><div class="customer-rewards-empty" role="status">'.e(tr('No loyalty tiers are configured.')).'</div></section>';
+        echo '<section class="customer-rewards-section"><div class="customer-rewards-section-heading"><div><h2>'.e(tr('Available rewards')).'</h2><p>'.e(tr('Use loyalty points as a discount during eligible ticket checkout.')).'</p></div><a class="btn btn-outline-primary" href="'.e(url('customer_events')).'">'.e(tr('Browse events')).'</a></div><div class="customer-rewards-empty" role="status">'.e(tr('A standalone rewards catalogue is not available. Points can be redeemed during checkout.')).'</div></section>';
+        echo '<section class="customer-rewards-section"><div class="customer-rewards-section-heading"><div><h2>'.e(tr('My vouchers')).'</h2><p>'.e(tr('Promotional codes are applied during booking; they are not stored as customer vouchers.')).'</p></div></div><div class="customer-rewards-empty" role="status">'.e(tr('No customer voucher wallet is available.')).'</div></section>';
+        echo '<section class="customer-rewards-section"><div class="customer-rewards-section-heading"><div><h2>'.e(tr('Recent points activity')).'</h2><p>'.e(tr('Your latest recorded loyalty transactions.')).'</p></div><a class="customer-rewards-text-link" href="'.e(url('customer_rewards',['rewards_tab'=>'history'])).'">'.e(tr('View history')).' →</a></div>';
+        customerRewardsActivity($ledger,$expiryReady,5);
+        echo '</section>';
+    }elseif($tab==='earn'){
+        echo '<section class="customer-rewards-section"><div class="customer-rewards-section-heading"><div><h2>'.e(tr('How to earn points')).'</h2><p>'.e(tr('Points are awarded according to the active loyalty programme.')).'</p></div></div>';
+        if($program){
+            echo '<article class="customer-rewards-method"><span class="customer-rewards-method-icon" aria-hidden="true">✦</span><div><h3>'.e(tr('Eligible paid ticket bookings')).'</h3><p>'.e(tr('Points are calculated from the amount actually paid after the selected booking discount, and recorded after successful payment.')).'</p><strong>'.e(number_format((float)$program['points_per_myr'],2)).' '.e(tr('points per MYR paid')).'</strong></div></article>';
+            echo '<p class="customer-rewards-footnote">'.e(tr('Promotions and bundle offers follow their existing booking rules; they do not create separate points awards. Only one eligible discount applies to a booking.')).'</p>';
+        }else echo '<div class="customer-rewards-empty" role="status">'.e(tr('Points earning is not currently configured.')).'</div>';
+        echo '</section>';
+    }elseif($tab==='redeem'){
+        echo '<section class="customer-rewards-section"><div class="customer-rewards-section-heading"><div><h2>'.e(tr('Redeem rewards')).'</h2><p>'.e(tr('Loyalty points are redeemed through the existing booking checkout.')).'</p></div></div>';
+        if($program){
+            echo '<div class="customer-rewards-redemption"><div><span>'.e(tr('Available points')).'</span><strong>'.e(number_format($balance)).'</strong></div><p>'.e(tr('Configured redemption rate')).': <strong>'.e(number_format((float)$program['redeem_myr_per_point'],4)).' '.e(tr('MYR discount per point')).'</strong></p><p>'.e(tr('The discount cannot exceed 10% of the eligible ticket subtotal. Points are deducted only after successful payment.')).'</p><a class="btn btn-primary" href="'.e(url('customer_events')).'">'.e(tr('Choose an event to book')).'</a></div>';
+        }else echo '<div class="customer-rewards-empty" role="status">'.e(tr('Points redemption is not currently configured.')).'</div>';
+        echo '<div class="customer-rewards-empty customer-rewards-empty--secondary" role="status">'.e(tr('There is no standalone rewards catalogue or customer voucher wallet.')).'</div></section>';
+    }else{
+        echo '<section class="customer-rewards-section"><div class="customer-rewards-section-heading"><div><h2>'.e(tr('Points activity')).'</h2><p>'.e(tr('Recorded points earned, redeemed and adjusted after refunds.')).'</p></div></div>';
+        customerRewardsActivity($ledger,$expiryReady);
+        echo '</section>';
+    }
+    echo '</div>';
+}
+function customerRewardsSummaryCard(string $label,string $value,string $detail): void {
+    echo '<article class="customer-rewards-summary-card"><span>'.e($label).'</span><strong>'.e($value).'</strong><small>'.e($detail).'</small></article>';
+}
+function customerRewardsFormatDate(string $value): string {
+    $date=new DateTimeImmutable($value,new DateTimeZone(defined('APP_TZ')?APP_TZ:'UTC'));
+    return $date->format('d M Y');
+}
+function customerRewardsActivity(array $ledger,bool $expiryReady,int $limit=0): void {
+    $rows=$limit>0?array_slice($ledger,0,$limit):$ledger;
+    if(!$rows){
+        echo '<div class="customer-rewards-empty" role="status">'.e(tr('No rewards activity yet. Complete an eligible paid booking to start earning points.')).'</div>';
+        return;
+    }
+    echo '<div class="customer-rewards-table-wrap"><table class="customer-rewards-table"><thead><tr><th>'.e(tr('Transaction description')).'</th><th>'.e(tr('Date')).'</th><th>'.e(tr('Points')).'</th><th>'.e(tr('Transaction status')).'</th>'.($expiryReady?'<th>'.e(tr('Expiry')).'</th>':'').'</tr></thead><tbody>';
+    foreach($rows as $entry){
+        $type=(string)$entry['entry_type'];$delta=(int)$entry['points_delta'];
+        $description=match($type){
+            'earn'=>tr('Points earned'),
+            'redeem'=>tr('Points redeemed'),
+            'redeem_restore'=>tr('Points restored after refund'),
+            'refund_reversal'=>tr('Refund points reversal'),
+            default=>tr(ucwords(str_replace('_',' ',$type)))
+        };
+        if(!empty($entry['order_id']))$description.=' · '.tr('Booking').' #'.(int)$entry['order_id'];
+        $class=$delta>0?'is-positive':'is-negative';$points=($delta>0?'+':'').number_format($delta);
+        echo '<tr><td>'.e($description).'</td><td>'.e(customerRewardsFormatDate((string)$entry['created_at'])).'</td><td><strong class="customer-rewards-points '.$class.'">'.e($points).'</strong></td><td><span class="customer-rewards-recorded">'.e(tr('Recorded')).'</span></td>';
+        if($expiryReady){
+            $expiry=empty($entry['expires_at'])?tr('Never'):((rewardsExpiryExpired((string)$entry['expires_at'])?tr('Expired'):tr('Expires')).' '.customerRewardsFormatDate((string)$entry['expires_at']));
+            echo '<td>'.e($expiry).'</td>';
+        }
+        echo '</tr>';
+    }
+    echo '</tbody></table></div>';
 }
 function customerEmpty(string $heading,string $description,string $page,string $action): void {
     echo '<div class="customer-empty-state"><div class="customer-empty-icon" aria-hidden="true">✧</div><h3>'.e(tr($heading)).'</h3><p>'.e(tr($description)).'</p><a class="btn btn-primary" href="'.e(url($page)).'">'.e(tr($action)).'</a></div>';

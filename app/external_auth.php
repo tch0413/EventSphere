@@ -81,7 +81,7 @@ function externalAuthTakeState(mixed $state,?int $now=null): array {
 function externalAuthURL(array $p,array $flow): string {
  $params=['client_id'=>$p['client_id'],'redirect_uri'=>$p['redirect_uri'],'response_type'=>'code','response_mode'=>'query','state'=>$flow['state'],'nonce'=>$flow['nonce']];
  // Apple code-only + no requested personal-data scope permits a top-level GET callback (Lax session cookie).
- if($p['pkce']){$params['scope']='openid';$params['code_challenge']=externalAuthB64(hash('sha256',$flow['verifier'],true));$params['code_challenge_method']='S256';}
+ if($p['pkce']){$params['scope']=$flow['provider']==='google'&&($flow['mode']??'login')==='login'?'openid email profile':'openid';$params['code_challenge']=externalAuthB64(hash('sha256',$flow['verifier'],true));$params['code_challenge_method']='S256';}
  if($flow['provider']!=='apple')$params['prompt']='select_account';
  if($flow['provider']==='google')unset($params['response_mode']);
  return $p['auth'].'?'.http_build_query($params,'','&',PHP_QUERY_RFC3986);
@@ -106,6 +106,41 @@ function externalAuthStart(): never {
   $_SESSION['external_auth_flow']=$flow;header('Location: '.externalAuthURL($p,$flow),true,303);exit;
  }catch(Throwable $error){unset($_SESSION['external_auth_flow']);message($error instanceof LoginThrottled?'Please wait before trying again.':($error instanceof DomainException?$error->getMessage():'External sign-in is unavailable.'),'warning');go($u?'account':'login',$u?['tab'=>'security']:[]);}
 }
+/** Called only after externalAuthVerify succeeds for a Google login callback. */
+function externalAuthGoogleProfile(array $claims): array {
+ $email=$claims['email']??null;
+ must(is_string($email)&&strlen($email)<=255&&filter_var($email,FILTER_VALIDATE_EMAIL)!==false&&($claims['email_verified']??null)===true,'Use a verified Google email or register normally first.');
+ $email=strtolower($email);$domain=substr(strrchr($email,'@'),1);$hd=$claims['hd']??null;
+ // Google is authoritative for Gmail and hosted Workspace email. A verified
+ // third-party address alone is not sufficient for our email recovery system.
+ must($domain==='gmail.com'||(is_string($hd)&&$hd!==''&&strtolower($hd)===$domain),'Use a verified Google email or register normally first.');
+ $name=$claims['name']??'';
+ if(!is_string($name)||strlen($name)>640||!preg_match('//u',$name)||preg_match('/[\x00-\x1f\x7f<>]/',$name))$name='';
+ $name=trim($name);
+ if($name===''||strlen($name)>160)$name='Google user';
+ return ['email'=>$email,'name'=>$name];
+}
+function externalAuthFindIdentity(string $provider,string $identity): ?array {
+ return one('SELECT u.* FROM users u JOIN external_login_identities x ON x.user_id=u.id WHERE x.provider=? AND x.identity_hash=?',[$provider,$identity]);
+}
+/** A new identity, Customer role, account code and link are created atomically.
+ * Never grant access to an existing account based on its email address. */
+function externalAuthGoogleRegister(string $identity,array $claims): array {
+ $profile=externalAuthGoogleProfile($claims);
+ // A high-entropy, discarded password satisfies the existing NOT NULL schema.
+ // Users can set their own password through the existing email OTP recovery.
+ $hash=securityPasswordHash(bin2hex(random_bytes(32)));
+ return tx(function()use($identity,$profile,$hash){
+  $linked=externalAuthFindIdentity('google',$identity);if($linked)return $linked;
+  must(!one('SELECT id FROM users WHERE email=?',[$profile['email']]),'Connect this sign-in method in My Account first.');
+  q("INSERT INTO users(full_name,email,phone,password_hash,verified_at) VALUES(?,?,'',?,NOW())",[$profile['name'],$profile['email'],$hash]);
+  $id=(int)db()->lastInsertId();
+  q("INSERT INTO user_roles(user_id,role) VALUES(?,'customer')",[$id]);roleCodeEnsure($id,'customer');
+  q("INSERT INTO external_login_identities(user_id,provider,identity_hash) VALUES(?,'google',?)",[$id,$identity]);
+  audit('external_register','users',$id,'google');
+  $row=one('SELECT * FROM users WHERE id=?',[$id]);must((bool)$row,'External sign-in is unavailable.');return $row;
+ });
+}
 /** Checked again under the account lock at passwordless login completion, including MFA completion. */
 function externalAuthAssertPending(int $id,array $pending): void {
  must(externalAuthPublicRoles(externalAuthRoles($id))&&is_string($pending['provider']??null)&&is_string($pending['identity']??null)&& (bool)scalar('SELECT COUNT(*) FROM external_login_identities WHERE user_id=? AND provider=? AND identity_hash=?',[$id,$pending['provider'],$pending['identity']]),'External sign-in is no longer available.');
@@ -119,7 +154,7 @@ function externalAuthCallback(): never {
   if($u)must((int)$u['id']===$flow['uid']&&hash_equals($flow['fingerprint'],authCredentialFingerprint($u))&&hash_equals($flow['session'],hash('sha256',(string)$_SESSION['login_key'])),'Sign-in session changed.');
   $fields=['grant_type'=>'authorization_code','code'=>$code,'client_id'=>$p['client_id'],'client_secret'=>$p['client_secret'],'redirect_uri'=>$p['redirect_uri']];if($p['pkce'])$fields['code_verifier']=$flow['verifier'];
   $tokens=externalAuthHttp($p['token'],$fields);must(is_string($tokens['id_token']??null),'Invalid provider response.');
-  $claims=externalAuthVerify($tokens['id_token'],$p,$flow['nonce'],externalAuthHttp($p['jwks']));$identity=externalAuthIdentity($p,$claims);unset($tokens,$claims);
+  $claims=externalAuthVerify($tokens['id_token'],$p,$flow['nonce'],externalAuthHttp($p['jwks']));$identity=externalAuthIdentity($p,$claims);unset($tokens);
   if($u){
    tx(function()use($u,$provider,$identity){$id=(int)$u['id'];$locked=authLockAccount($id,$u);must(externalAuthPublicRoles(externalAuthRoles($id))&&empty($locked['force_password_change'])&&hash_equals((string)$locked['current_session_hash'],hash('sha256',(string)$_SESSION['login_key'])),'Sign-in session changed.');
     $existing=one('SELECT identity_hash FROM external_login_identities WHERE user_id=? AND provider=? FOR UPDATE',[$id,$provider]);
@@ -127,7 +162,9 @@ function externalAuthCallback(): never {
     q('INSERT INTO external_login_identities(user_id,provider,identity_hash) VALUES(?,?,?)',[$id,$provider,$identity]);audit('external_link','users',$id,$provider);
    });message('Sign-in method connected.');go('account',['tab'=>'security']);
   }
-  $row=one('SELECT u.* FROM users u JOIN external_login_identities x ON x.user_id=u.id WHERE x.provider=? AND x.identity_hash=?',[$provider,$identity]);
+  $row=externalAuthFindIdentity($provider,$identity);
+  if(!$row&&$provider==='google')$row=externalAuthGoogleRegister($identity,$claims);
+  unset($claims);
   must((bool)$row&&$row['status']==='active','Connect this sign-in method in My Account first.');$id=(int)$row['id'];$roles=externalAuthRoles($id);must(externalAuthPublicRoles($roles),'External sign-in is for Customer and Organiser accounts.');
   $role=unifiedLoginRole($roles,false,pendingBookingEvent()!==null);must($role!==null,'External sign-in is unavailable.');authAccountThrottleCheck($id);authClearPendingLogin();
   $_SESSION['pending_external_auth']=['provider'=>$provider,'identity'=>$identity];
@@ -137,7 +174,7 @@ function externalAuthCallback(): never {
   completeLogin($row);$_SESSION['login_portal']=$role;message('Login successful.');afterUnifiedLogin();
  }catch(Throwable $error){
   if(!$flow||($flow['mode']??null)!=='link')authClearPendingLogin();
-  $msg=$error instanceof DomainException&&in_array($error->getMessage(),['Connect this sign-in method in My Account first.','Sign-in cancelled.','Disconnect your existing sign-in method first.','External sign-in expired.'],true)?$error->getMessage():'External sign-in failed. Please try again.';
+  $msg=$error instanceof DomainException&&in_array($error->getMessage(),['Connect this sign-in method in My Account first.','Use a verified Google email or register normally first.','Sign-in cancelled.','Disconnect your existing sign-in method first.','External sign-in expired.'],true)?$error->getMessage():'External sign-in failed. Please try again.';
   message($msg,'warning');$link=($flow['mode']??null)==='link'&&user();go($link?'account':'login',$link?['tab'=>'security']:[]);
  }
 }
@@ -155,11 +192,12 @@ function externalAuthLoginView(): void {
  foreach(externalAuthProviders() as $key=>$p){$enabled=$ready&&externalAuthConfig($key)!==null;$disabled=$disabled||!$enabled;
   echo '<form method="post" action="'.e(url('external_auth')).'">'.csrfInput().'<input type="hidden" name="action" value="external_login"><input type="hidden" name="provider" value="'.e($key).'"><button type="submit" class="es-external-button" aria-label="'.e(tr('Sign in with').' '.$p['name']).'"'.($enabled?'':' disabled').'>'.externalAuthIcon($key).'<span>'.e($p['name']).'</span></button></form>';
  }
- echo '</div><p class="es-external-note">'.e(tr('For connected Customer and Organiser accounts only.')).'</p>';if($disabled)echo '<p class="es-external-note">'.e(tr('Some sign-in methods are not available yet.')).'</p>';echo '</section>';
+ echo '</div><p class="es-external-note">'.e(tr('New Google users join as Customers. Other sign-in methods require a connected account.')).'</p>';if($disabled)echo '<p class="es-external-note">'.e(tr('Some sign-in methods are not available yet.')).'</p>';echo '</section>';
 }
 function externalAuthAccountView(array $u): void {
  if(!externalAuthPublicRoles(workspaceAssignedRoles($u)))return;
- panel('Connected sign-in methods');echo '<p>'.e(tr('Connect a provider to sign in without your EventSphere password. Your existing login remains available.')).'</p>';
+ panel('Connected sign-in methods');echo '<p>'.e(tr('Connect a provider to sign in without your EventSphere password.')).'</p>';
+ echo '<p class="text-muted small">'.e(tr('If you joined with Google and have no EventSphere password, sign out and use Forgot password to set one before changing security settings.')).'</p>';
  if(!externalAuthReady()){echo '<p>'.e(tr('Some sign-in methods are not available yet.')).'</p>';endPanel();return;}
  $linked=array_column(all('SELECT provider FROM external_login_identities WHERE user_id=?',[$u['id']]),'provider');
  foreach(externalAuthProviders() as $key=>$p){$connected=in_array($key,$linked,true);$enabled=$connected||(externalAuthConfig($key)!==null&&function_exists('curl_init')&&function_exists('openssl_verify'));

@@ -17,6 +17,10 @@ function localeName(?string $code=null): string {
 function tr(string $label): string {
  $authLabels=[
   'Or sign in with'=>['ms'=>'Atau log masuk dengan','zh-CN'=>'或使用以下方式登录','zh-TW'=>'或使用以下方式登入'],
+  'New Google users join as Customers. Other sign-in methods require a connected account.'=>['ms'=>'Pengguna Google baharu mendaftar sebagai Pelanggan. Kaedah log masuk lain memerlukan akaun yang disambungkan.','zh-CN'=>'新 Google 用户将注册为顾客。其他登录方式需要先关联账户。','zh-TW'=>'新 Google 使用者將註冊為顧客。其他登入方式需要先連結帳戶。'],
+  'Use a verified Google email or register normally first.'=>['ms'=>'Gunakan e-mel Google yang disahkan atau daftar akaun seperti biasa dahulu.','zh-CN'=>'请使用已验证的 Google 邮箱，或先按普通方式注册。','zh-TW'=>'請使用已驗證的 Google 電郵，或先按一般方式註冊。'],
+  'Connect a provider to sign in without your EventSphere password.'=>['ms'=>'Sambungkan penyedia untuk log masuk tanpa kata laluan EventSphere.','zh-CN'=>'关联服务后可不使用 EventSphere 密码登录。','zh-TW'=>'連結服務後可不使用 EventSphere 密碼登入。'],
+  'If you joined with Google and have no EventSphere password, sign out and use Forgot password to set one before changing security settings.'=>['ms'=>'Jika anda mendaftar melalui Google dan belum mempunyai kata laluan EventSphere, log keluar dan gunakan Lupa kata laluan untuk menetapkannya sebelum menukar tetapan keselamatan.','zh-CN'=>'如果您通过 Google 注册且尚未设置 EventSphere 密码，请退出登录，使用忘记密码设置密码后再更改安全设置。','zh-TW'=>'如果您透過 Google 註冊且尚未設定 EventSphere 密碼，請登出並使用忘記密碼設定密碼後再變更安全設定。'],
   'Other sign-in methods'=>['ms'=>'Kaedah log masuk lain','zh-CN'=>'其他登录方式','zh-TW'=>'其他登入方式'],
   'Sign in with'=>['ms'=>'Log masuk dengan','zh-CN'=>'使用以下方式登录：','zh-TW'=>'使用以下方式登入：'],
   'For connected Customer and Organiser accounts only.'=>['ms'=>'Untuk akaun Pelanggan dan Penganjur yang telah disambungkan sahaja.','zh-CN'=>'仅适用于已关联的顾客及主办方账户。','zh-TW'=>'僅適用於已連結的顧客及主辦方帳戶。'],

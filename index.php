@@ -91,6 +91,7 @@ try {
  if($page==='ticket_pdf'||($page==='report'&&isset($_GET['pdf'])))exportHandle($page);
  $pages=[
   'home'=>'Upcoming SICC Events','floor'=>'SICC Floor Directory','register'=>'Register',
+  'previous_events'=>'Previous Events at SICC','public_venues'=>'Venue Directory','about_us'=>'About us','contact_us'=>'Contact us','refund_policy_info'=>'Refund Policy',
   'login'=>'Sign in','booking_signin'=>'Sign in to book','login_customer'=>'Customer sign in','login_organiser'=>'Organiser sign in',
   'login_staff'=>'Staff sign in','login_admin'=>'Administrator sign in','forgot'=>'Forgot password','reset'=>'Password recovery',
   'account'=>'My Account','logout'=>'Sign out','uam'=>'User Account Management','venue'=>'Venue Management',
@@ -110,6 +111,9 @@ try {
  layoutTop($page==='dashboard' && customerWorkspaceActive(user(),'dashboard') ? 'Upcoming SICC Events' : ($page==='dashboard' && isAdmin() ? 'Administrator Dashboard' : $pages[$page]));
  switch($page){
   case 'home': publicEventsView();break;
+  case 'previous_events': require_once __DIR__.'/app/public_sicc_pages.php';siccPublicGallery();break;
+  case 'public_venues': require_once __DIR__.'/app/public_sicc_pages.php';siccPublicVenues();break;
+  case 'about_us':case 'contact_us':case 'refund_policy_info': require_once __DIR__.'/app/public_sicc_pages.php';siccPublicInfo($page);break;
   case 'event_details':eventDetailsView();break;
   case 'floor': floorDirectoryView();break;
   case 'booking_signin':case 'register':case 'login':case 'login_customer':case 'login_organiser':case 'login_staff':case 'login_admin':

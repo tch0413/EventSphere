@@ -19,7 +19,7 @@ function venueDisplayLevel(int|string $level): string {
  return match((string)$level){'2'=>'1','3'=>'2','4'=>'3',default=>(string)$level};
 }
 function venueFloorLabel(int|string $level): string {
- return in_array((string)$level,['B1','B2'],true)?$level.' – '.venueText('Car park'):venueText('Level').' '.venueDisplayLevel($level);
+ return in_array((string)$level,['B1','B2'],true)?(string)$level:venueText('Level').' '.venueDisplayLevel($level);
 }
 function venueDirectoryEligible(array $v): bool {
  // Structural eligibility, independent of current status and temporary availability.
@@ -134,7 +134,12 @@ function venueImage(string $name,int $level):void {
  echo '<figcaption>'.e(venueText('Reference image only; not a verified floor plan or current room condition.')).'</figcaption></figure>';
 }
 function venueFloorDetail(string $key):void {
- $parts=explode(':',$key,2);if(count($parts)!==2||!ctype_digit($parts[0])||!siccRoomAtFloor($parts[1],(int)$parts[0])){http_response_code(404);venueNotice('This venue was not found. Return to the directory and choose another record.','floor');return;}
+ $parts=explode(':',$key,2);
+ $facility=count($parts)===2?siccGuideFacility($parts[1],$parts[0]):null;
+ if($facility){
+  echo '<section class="ven-detail"><a href="'.e(venueUrl('floor',['level'=>$facility['level']])).'">'.e(venueText('Back to floor directory')).'</a><h2>'.e($facility['name']).'</h2><p>'.e(venueFloorLabel($facility['level'])).' · SICC</p><figure class="ven-image"><img src="'.e($facility['image']).'" alt="'.e($facility['name']).'" loading="lazy" decoding="async" width="1280" height="720"><figcaption>'.e(venueText('Reference image only; not a verified floor plan or current room condition.')).'</figcaption></figure><p>'.e(venueText($facility['description'])).'</p><p>'.e(venueText($facility['uses'])).'</p></section>';return;
+ }
+ if(count($parts)!==2||!ctype_digit($parts[0])||!siccRoomAtFloor($parts[1],(int)$parts[0])){http_response_code(404);venueNotice('This venue was not found. Return to the directory and choose another record.','floor');return;}
  $record=siccVenueRecord($parts[1],(int)$parts[0]);echo '<section class="ven-detail"><a href="'.e(venueUrl('floor',['level'=>$record['level']])).'">'.e(venueText('Back to floor directory')).'</a><h2>'.e($record['name']).'</h2><p>'.e(venueFloorLabel($record['level'])).' · SICC</p>';venueImage($record['name'],$record['level']);
  echo '<h3>'.e(venueText('Estimated planning capacity')).'</h3><p>'.e(venuePlanningLabel($record['estimate'])).'</p><p>'.e(venueText('Planning estimates are not certified or approved attendance limits. Final venue capacity, seating configuration and availability must be confirmed by SICC before booking.')).'</p><h3>'.e(venueText('About this venue')).'</h3><p>'.e(venueText($record['description'])).'</p><h3>'.e(venueText('Suggested uses')).'</h3><p>'.e(venueText($record['uses'])).'</p></section>';
 }

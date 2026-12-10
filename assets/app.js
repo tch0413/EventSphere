@@ -85,11 +85,14 @@ if(venueModal&&venueDataset){
   const room=key?roomDetails[key]:null;
   if(!room)return;
   byId('venueModalName').textContent=room.name;
-  byId('venueModalLevel').textContent=`${room.level_label || 'Level'} ${room.display_level ?? room.level} · Sabah International Convention Centre`;
+  const floorLabel=room.floor_label || `${room.level_label || 'Level'} ${room.display_level ?? room.level}`;
+  byId('venueModalLevel').textContent=`${floorLabel} · Sabah International Convention Centre`;
   byId('venueModalCategory').textContent=room.category;
   byId('venueModalDescription').textContent=room.description;
   byId('venueModalUses').textContent=room.uses;
-  byId('venueModalLocation').textContent=`${room.level_label || 'Level'} ${room.display_level ?? room.level}, SICC`;
+  byId('venueModalLocation').textContent=`${floorLabel}, SICC`;
+  byId('venueModalCapacityFact').hidden=Boolean(room.facility);
+  byId('venueModalCaveat').hidden=Boolean(room.facility);
   byId('venueModalCapacity').textContent=room.capacity_label || (Array.isArray(room.estimate)
     ? `Approx. ${room.estimate[0].toLocaleString()}–${room.estimate[1].toLocaleString()} people`
     : 'Not estimated (outdoor)');

@@ -176,9 +176,9 @@ function eventHandle(): void {
 }
 function publicEventsView(): void {
  require_once dirname(__DIR__).'/app/public_home.php';
- $upcoming=homeUpcomingEvents();$previous=homePreviousEvents();
- echo '<section class="sicc-home-hero" aria-labelledby="sicc-home-heading"><div class="sicc-home-hero__image" role="img" aria-label="Sabah International Convention Centre"></div><div class="sicc-home-hero__copy"><p class="sicc-home-hero__eyebrow">'.e(homeCopy('Sabah International Convention Centre')).'</p><h1 id="sicc-home-heading">'.e(homeCopy('Discover Events')).' <span>'.e(homeCopy('at SICC')).'</span></h1><p class="sicc-home-hero__description">'.e(homeCopy('Your one-stop platform to explore, book tickets, and manage events at the Sabah International Convention Centre.')).'</p><div class="sicc-hero-actions"><a class="btn sicc-home-hero__button" href="#upcoming-events">'.e(homeCopy('View Events')).' <span aria-hidden="true">→</span></a><a class="btn sicc-hero-venue" href="#about-sicc">'.e(homeCopy('Explore venue')).' <span aria-hidden="true">→</span></a></div></div></section><div class="sicc-home-content">';
- homeEventSection($upcoming,false);homeEventSection($previous,true);homeAboutVenue();echo '</div>';
+ $upcoming=homeUpcomingEvents();
+ echo '<section class="sicc-home-hero" aria-labelledby="sicc-home-heading"><div class="sicc-home-hero__image" role="img" aria-label="Sabah International Convention Centre"></div><div class="sicc-home-hero__copy"><p class="sicc-home-hero__eyebrow">'.e(homeCopy('Sabah International Convention Centre')).'</p><h1 id="sicc-home-heading">'.e(homeCopy('Discover Events')).' <span>'.e(homeCopy('at SICC')).'</span></h1><p class="sicc-home-hero__description">'.e(homeCopy('Your one-stop platform to explore, book tickets, and manage events at the Sabah International Convention Centre.')).'</p><div class="sicc-hero-actions"><a class="btn sicc-home-hero__button" href="#upcoming-events">'.e(homeCopy('View Events')).'</a><a class="btn sicc-hero-venue" href="#about-sicc">'.e(siccPublicText('Explore SICC')).'</a></div></div></section><div class="sicc-home-content">';
+ homeEventSection($upcoming,false);homeAboutVenue();echo '</div>';
 }
 function eventStatusControl(array $event): string {
  $status=(string)$event['status'];$options=eventStatusTransitions()[$status]??[];$label=ucfirst(str_replace('_',' ',$status));

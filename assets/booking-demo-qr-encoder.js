@@ -1264,7 +1264,7 @@ module.exports = QRCode;
   drawQr(canvas,text);
  };
  window.eventSphereDrawAdmissionQr = (canvas, text) => {
-  if (!/^T4Y:[1-9][0-9]*:[a-f0-9]{32}:[a-f0-9]{28}$/.test(text)) throw new Error('Invalid admission QR payload.');
+  if (!/^(?:T4Y:[1-9][0-9]*:[a-f0-9]{32}:[a-f0-9]{28}|ESB:[1-9][0-9]*:[a-f0-9]{64})$/.test(text)) throw new Error('Invalid admission QR payload.');
   drawQr(canvas,text);
  };
 })();

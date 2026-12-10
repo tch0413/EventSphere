@@ -9,6 +9,8 @@ function canvasFixture(){
 }
 function verifyQR(draw,text,label){const canvas=canvasFixture();draw(canvas,text);const decoded=jsQR(canvas.pixels,canvas.width,canvas.height);assert.equal(decoded?.data,text);console.log('PASS '+label);}
 const admission='T4Y:12345:'+ 'a'.repeat(32)+':'+ 'b'.repeat(28);
+const booking='ESB:14:'+ 'd'.repeat(64);
+verifyQR(window.eventSphereDrawAdmissionQr,booking,'Booking QR round-trips through staff jsQR decoder');
 const demo='EVENTSPHERE-DEMO-NONPAYABLE:'+ 'c'.repeat(32);
 verifyQR(window.eventSphereDrawAdmissionQr,admission,'Local admission encoder round-trips through staff jsQR decoder');
 verifyQR(window.eventSphereDrawDemoQr,demo,'Local payment demonstration QR remains unchanged');

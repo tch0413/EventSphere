@@ -39,6 +39,7 @@ function all(string $sql,array $params=[]): array {
  if(str_contains($sql,'SELECT o.id,o.booking_ref'))return [[
   'id'=>14,'booking_ref'=>'T4Y-0001','status'=>'paid','grand_total'=>'30.00','start_at'=>'2026-12-16 10:00:00','title'=>'Demo Sabah Technology Showcase (fictional)'
  ]];
+ if(str_contains($sql,'SELECT DISTINCT o.id AS order_id'))return [['order_id'=>14]];
  if(str_contains($sql,'SELECT t.*,c.name AS category_name'))return [ticketFixture(1),ticketFixture(2)];
  if(str_contains($sql,'SELECT points_delta'))return [['points_delta'=>55,'entry_type'=>'earn','created_at'=>'2026-11-23 10:00:00']];
  return [];
@@ -58,12 +59,12 @@ check(str_contains($html,'Book now') && str_contains($html,'View details') && st
 check(str_contains($html,'page=event_category_image&amp;id=7'),'Event category visual rendered without changing ticket categories');
 $queries=[];ob_start();customerPortalView('customer_tickets');$tickets=ob_get_clean();
 check(str_contains($tickets,'TK-TEST-01')&&str_contains($tickets,'TK-TEST-02'),'Ticket wallet renders two separate ticket records');
-check(substr_count($tickets,'data-admission-qr=')===4&&str_contains($tickets,e(ticketPayload(ticketFixture(1))))&&str_contains($tickets,e(ticketPayload(ticketFixture(2)))),'Two signed admission QRs, including expanded views, use distinct ticket records');
-check(str_contains($tickets,'Manual admission code')&&str_contains($tickets,'data-ticket-copy=')&&str_contains($tickets,'document=admission&amp;ticket_id=1'),'Manual code and printable admission ticket are available');
+check(substr_count($tickets,'data-admission-qr=')===1&&str_contains($tickets,e(bookingAdmissionPayload(14,'T4Y-0001')))&&!str_contains($tickets,e(ticketPayload(ticketFixture(1)))),'One signed booking QR, no individual QR payload');
+check(str_contains($tickets,'<details class="es-booking-ticket-details" data-booking-tickets>')&&str_contains($tickets,'document=admission&amp;order_id=14'),'Booking QR is collapsed by default and printable by order');
 check(substr_count($tickets,'RCP-88')===1&&str_contains($tickets,'RM 30.00')&&str_contains($tickets,'document=receipt'),'One original payment receipt per booking');
 check(customerTicketReceipt($testUser,99)===null,'Receipt is restricted to the purchaser and successful payment');
-foreach([['status'=>'refunded'],['status'=>'refund_pending'],['status'=>'void'],['checked_in_at'=>'2026-12-10 10:00:00'],['event_status'=>'cancelled'],['session_status'=>'postponed'],['end_at'=>'2000-01-01 00:00:00']] as $change){$t=array_replace(ticketFixture(1),$change);ob_start();customerTicketCard($t,$testUser,true);$invalid=ob_get_clean();check(!str_contains($invalid,'data-admission-qr=')&&str_contains($invalid,'Admission is unavailable'),'Unavailable ticket does not render an admission QR: '.json_encode($change));}
-check(count(array_filter($queries,fn($r)=>str_contains($r[0],'o.user_id=?')&&str_contains($r[0],'LOWER(t.holder_email)=LOWER(?)')&&$r[1]===[17,'alex@example.test',0]))===1,'Ticket list enforces purchaser and current holder scopes');
+foreach([['status'=>'refunded'],['status'=>'refund_pending'],['status'=>'void'],['checked_in_at'=>'2026-12-10 10:00:00'],['event_status'=>'cancelled'],['session_status'=>'postponed'],['end_at'=>'2000-01-01 00:00:00']] as $change){$t=array_replace(ticketFixture(1),$change);ob_start();customerBookingTicketCard([$t],$testUser,true);$invalid=ob_get_clean();check(!str_contains($invalid,'data-admission-qr=')&&str_contains($invalid,'Admission is unavailable'),'Unavailable ticket does not render an admission QR: '.json_encode($change));}
+check(count(array_filter($queries,fn($r)=>str_contains($r[0],'o.user_id=?')&&str_contains($r[0],'LOWER(t.holder_email)=LOWER(?)')&&$r[1]===[17,'alex@example.test',14,0]))===1,'Ticket list enforces purchaser and current holder scopes');
 $queries=[];ob_start();customerPortalView('customer_bookings');$bookings=ob_get_clean();
 check(str_contains($bookings,'T4Y-0001') && count(array_filter($queries,fn($r)=>str_contains($r[0],'o.user_id=?')&&$r[1]===[17]))===1,'Booking history is restricted to current customer');
 $_GET=['booking_search'=>'T4Y-0001','booking_status'=>'paid'];$queries=[];ob_start();customerPortalView('customer_bookings');$filtered=ob_get_clean();

@@ -23,9 +23,10 @@ function exportHandle(string $page): void {
   if($document!==null){must(is_string($document)&&in_array($document,['receipt','admission'],true),'Invalid ticket document.');customerTicketExport($document);}
   $u=requireLogin();$id=(int)($_GET['order_id']??0);
   $o=one('SELECT * FROM booking_orders WHERE id=?',[$id]);must((bool)$o&&((int)$o['user_id']===(int)$u['id']||isAdmin())&&$o['status']==='paid','Ticket export not permitted.');
+  if(!isAdmin()){$_GET['order_id']=$id;customerTicketExport('admission');}
   $tickets=all('SELECT t.* FROM tickets t JOIN booking_items bi ON bi.id=t.booking_item_id WHERE bi.order_id=?'.(isAdmin()?'':' AND LOWER(t.holder_email)=LOWER(?)').' ORDER BY t.id',isAdmin()?[$id]:[$id,$u['email']]);
-  $rows=[];foreach($tickets as $t)$rows[]=[$t['ticket_code'],$t['status'],$t['status']==='valid'&&empty($t['checked_in_at'])?ticketPayload($t):'—'];
-  esReportDeliver('Tickets_'.$o['booking_ref'],'Booking and ticket summary',[['Ticket reference',24],['Status',18],['Signed QR payload',85]],$rows,'pdf','Selected paid booking',true,['Booking: '.$o['booking_ref'].' · Paid: '.money($o['grand_total']),'Private ticket reference: keep this document secure. This summary does not replace live ticket validation.']);
+  $rows=[];foreach($tickets as $t)$rows[]=[$t['ticket_code'],$t['status']];
+  esReportDeliver('Tickets_'.$o['booking_ref'],'Booking and ticket summary',[['Ticket reference',34],['Status',24]],$rows,'pdf','Selected paid booking',true,['Booking: '.$o['booking_ref'].' · Paid: '.money($o['grand_total']),'Private ticket reference: keep this document secure. This summary does not replace live ticket validation.']);
  }
  if($page==='report'&&esReportRequested()&&isset($_GET['organiser_performance']))oePerformanceExport(oeInt($_GET['event_id']??null));
  if($page==='report'&&esReportRequested()&&isset($_GET['report_kind']))esReportCentreDownload();

@@ -1222,8 +1222,8 @@ function bookingView(): void {
   if(adminTaskIs('order_tickets')){if(adminTaskEnabled())panel('Issued tickets');if($o['status']==='paid'){
    echo '<p>Paid: '.e($o['paid_at']).'. <a href="'.e(url('ticket_pdf',['order_id'=>$id])).'">Download ticket summary (PDF)</a></p>';
    $ts=all('SELECT t.*,c.name category_name FROM tickets t JOIN booking_items bi ON bi.id=t.booking_item_id JOIN ticket_categories c ON c.id=bi.category_id WHERE bi.order_id=? ORDER BY t.id',[$id]);
-   echo '<script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script><div class="row g-3">';foreach($ts as $t){$payload=ticketPayload($t);
-    echo '<div class="col-lg-6"><div class="card"><div class="card-body"><h3 class="h6">'.e($t['ticket_code']).' · '.e($t['category_name']).'</h3><p>Status: '.b($t['status']).' · '.e($t['holder_email']).'</p><p>Paid ticket: '.money($t['paid_amount']).' + fee '.money($t['fee_paid']).'</p><div class="qrbox" data-qr="'.e($payload).'"></div><div class="code-token small">'.e($payload).'</div><p class="small text-muted">QR is validated against current live status; copied screenshots may be invalid or already used.</p>';
+   echo '<div class="row g-3">';foreach($ts as $t){
+    echo '<div class="col-lg-6"><div class="card"><div class="card-body"><h3 class="h6">'.e($t['ticket_code']).' · '.e($t['category_name']).'</h3><p>Status: '.b($t['status']).' · '.e($t['holder_email']).'</p><p>Paid ticket: '.money($t['paid_amount']).' + fee '.money($t['fee_paid']).'</p>';
     if(($owner||!adminTaskEnabled())&&$t['status']==='valid'&&!$t['checked_in_at']){echo '<a href="'.e(url('support',['ticket_id'=>$t['id']])).'">Request refund</a> · ';startForm('transfer_request',['ticket_id'=>$t['id']]);field('recipient_email','Formal transfer recipient email','email');endForm('Invite transfer');}
     echo '</div></div></div>';
    }echo '</div>';

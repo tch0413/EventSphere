@@ -6,6 +6,7 @@ function eventDetailsView(): void {
     $raw = $_GET['event_id'] ?? null;
     $eid = filter_var($raw, FILTER_VALIDATE_INT);
     must($eid !== false && $eid !== null && (int)$eid > 0, 'Select an event to view its details.');
+    if(($_GET['history']??null)==='1'){require_once dirname(__DIR__).'/app/public_home.php';homeHistoricalDetails((int)$eid);return;}
     $event = one("SELECT e.*,v.name AS venue_name,v.level_no AS venue_level,v.facilities AS venue_facilities
                   FROM events e JOIN venues v ON v.id=e.venue_id
                   WHERE e.id=? AND e.status='published'

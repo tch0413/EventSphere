@@ -15,6 +15,10 @@ function roleWorkspaceText(string $label): string {
  'Organiser workspace'=>['Ruang kerja penganjur','主办方工作台','主辦方工作台'],
  'Staff workspace'=>['Ruang kerja kakitangan','员工工作台','員工工作台'],
  'Organiser'=>['Penganjur','主办方','主辦方'], 'Staff'=>['Kakitangan','员工','員工'],
+ 'Directory'=>['Direktori','目录','目錄'],
+ 'Operations'=>['Operasi','运营管理','營運管理'],
+ 'Venue Directory'=>['Direktori tempat','场地目录','場地目錄'],
+ 'Floor Directory'=>['Direktori tingkat','楼层目录','樓層目錄'],
  'More tools'=>['Alat tambahan','更多工具','更多工具'],
  'Event performance'=>['Prestasi acara','活动表现','活動表現'],
  'My events'=>['Acara saya','我的活动','我的活動'],
@@ -52,25 +56,33 @@ function roleOrganiserEventView(): string {
 function roleOperationsLinks(array $u,string $role): array {
  $links=[['dashboard','Dashboard','grid',[]]];
  if($role==='organiser'){
-  array_push($links,['events','My events','calendar',['organiser_view'=>'events']],['events','Event requests','document',['organiser_view'=>'requests']],['venue','Venue directory','map-pin',[]],['session','Event sessions','clock',[]],['category','Ticket categories','ticket',[]],['rewards','Promotional campaigns','gift',[]],['schedule','Staff shifts','users',[]]);
+  array_push($links,['events','My events','calendar',['organiser_view'=>'events']],['events','Event requests','document',['organiser_view'=>'requests']],['venue','Venue Directory','map-pin',[]],['floor','Floor Directory','layers',[]],['session','Event sessions','clock',[]],['category','Ticket categories','ticket',[]],['rewards','Promotional campaigns','gift',[]],['schedule','Staff shifts','users',[]]);
  }else{
   array_push($links,['staff_tasks','My tasks','check',[]],['schedule','My shifts','calendar',[]]);
   if(in_array('checkin',staffPermissions($u),true))$links[]=['checkin','Admission control','ticket',[]];
   if(function_exists('eventCategoryAccess')&&eventCategoryAccess($u))$links[]=['event_category','Event categories','grid',[]];
  }
- $links[]=['support','Support','message',[]];$links[]=['home','Explore events','calendar',[]];$links[]=['floor','Floor directory','map-pin',[]];
+ $links[]=['support','Support','message',[]];if($role!=='organiser'){$links[]=['home','Explore events','calendar',[]];$links[]=['floor','Floor directory','map-pin',[]];}
  return $links;
 }
 function roleOperationsSidebar(string $page,array $u,string $role): void {
  $label=$role==='organiser'?'Organiser workspace':'Staff workspace';
- echo '<div class="customer-mobile-menu"><button class="btn btn-outline-primary" type="button" data-bs-toggle="collapse" data-bs-target="#operationsSidebar" aria-controls="operationsSidebar" aria-expanded="false">☰ '.e(roleWorkspaceText($label)).'</button></div><aside class="customer-sidebar collapse role-operations-sidebar" id="operationsSidebar" aria-label="'.e(roleWorkspaceText($label)).'"><div class="customer-side-logo"><span class="customer-side-emblem" aria-hidden="true">'.esUiIcon($role==='organiser'?'calendar':'check').'</span><span>'.e(APP_NAME).'<small>'.e(roleWorkspaceText($label)).'</small></span></div>';
- $secondary=['session','category','rewards','schedule','home','floor'];$tools=[];
+ echo '<div class="customer-mobile-menu"><button class="btn btn-outline-primary" type="button" data-bs-toggle="collapse" data-bs-target="#operationsSidebar" aria-controls="operationsSidebar" aria-expanded="false">☰ '.e(roleWorkspaceText($label)).'</button></div><aside class="customer-sidebar collapse role-operations-sidebar" id="operationsSidebar" aria-label="'.e(roleWorkspaceText($label)).'"><div class="customer-side-logo"><span class="customer-side-emblem" aria-hidden="true"><img src="assets/brand/eventsphere-mark.svg" alt="" width="38" height="38"></span><span>'.e(APP_NAME).'<small>'.e(roleWorkspaceText($label)).'</small></span></div>';
  $link=function(array $entry)use($page):void{[$route,$text,$icon,$params]=$entry;$active=$route===$page;
   if($active&&$route==='events')$active=($params['organiser_view']===(isset($_GET['id'])?'events':(roleOrganiserEventView()==='events'?'events':'requests')));
   echo '<a class="customer-side-link'.($active?' active':'').'" href="'.e(url($route,$params)).'"'.($active?' aria-current="page"':'').'>'.esUiIcon($icon).'<span>'.e(roleWorkspaceText($text)).'</span></a>';
  };
- foreach(roleOperationsLinks($u,$role) as $entry){if($role==='organiser'&&in_array($entry[0],$secondary,true))$tools[]=$entry;else $link($entry);}
- if($tools){echo '<details class="role-sidebar-tools"'.(in_array($page,$secondary,true)?' open':'').'><summary>'.esUiIcon('grid').'<span>'.e(roleWorkspaceText('More tools')).'</span></summary>';foreach($tools as $entry)$link($entry);echo '</details>';}
+ $entries=roleOperationsLinks($u,$role);
+ if($role==='organiser'){
+  $groups=['Directory'=>['venue','floor'],'Operations'=>['session','category','rewards','schedule']];
+  foreach($entries as $entry)if(in_array($entry[0],['dashboard','events'],true))$link($entry);
+  foreach($groups as $heading=>$routes){
+   echo '<div class="role-sidebar-section" role="group" aria-label="'.e(roleWorkspaceText($heading)).'"><div class="role-sidebar-heading">'.e(roleWorkspaceText($heading)).'</div>';
+   foreach($entries as $entry)if(in_array($entry[0],$routes,true))$link($entry);
+   echo '</div>';
+  }
+  foreach($entries as $entry)if($entry[0]==='support')$link($entry);
+ }else foreach($entries as $entry)$link($entry);
  echo '</aside>';
 }
 function roleDashboardHero(array $u,string $role,string $desc,array $actions): void {

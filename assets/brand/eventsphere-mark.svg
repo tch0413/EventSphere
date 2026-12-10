@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 112" role="img" aria-label="EventSphere architectural arcs and sphere">
+ <defs><linearGradient id="gold" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#9d6a0d"/><stop offset=".52" stop-color="#ebc55d"/><stop offset="1" stop-color="#b58017"/></linearGradient><radialGradient id="orb" cx="35%" cy="28%" r="78%"><stop stop-color="#fff2b4"/><stop offset=".45" stop-color="#e8bb46"/><stop offset="1" stop-color="#ac730c"/></radialGradient></defs>
+ <path d="M147 38 C169 -3 218 6 227 47 C233 71 222 91 211 103" fill="none" stroke="url(#gold)" stroke-width="3.2"/>
+ <path d="M29 81 Q93 42 188 28 L222 55 L188 44 Q103 44 29 81Z" fill="url(#gold)"/>
+ <path d="M17 94 Q102 53 163 51 L163 61 Q94 61 17 94Z" fill="url(#gold)"/>
+ <path d="M163 51 L190 48 L217 60 L217 68 L190 56 L163 61Z" fill="#e5b84e"/>
+ <path d="M163 56V69 M188 41V79 M201 49V87 M213 57V95" stroke="url(#gold)" stroke-width="4.6"/>
+ <path d="M7 105 Q110 54 162 69 Q187 75 213 104 Q119 76 7 105Z" fill="#0B2340"/>
+ <circle cx="227" cy="48" r="7.4" fill="url(#orb)"/>
+</svg>

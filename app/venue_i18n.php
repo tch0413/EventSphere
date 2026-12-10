@@ -4,6 +4,10 @@ require_once __DIR__.'/venue_content_i18n.php';
 function venueTranslation(string $label,string $locale):?string {
  static $dictionary=null;
  if($dictionary===null){$dictionary=[];$rows=<<<'TEXT'
+Car park|Tempat letak kereta|停车场|停車場
+B2, B1, Levels 1, 2, 3 and 5|B2, B1, Aras 1, 2, 3 dan 5|B2、B1、1、2、3 和 5 层|B2、B1、1、2、3 和 5 樓
+Parking level for building visitors. Directory only; not requestable for events.|Aras letak kereta untuk pelawat. Untuk direktori sahaja; tidak boleh ditempah untuk acara.|访客停车层，仅供导航，不可申请举办活动。|訪客停車樓層，僅供導航，不可申請舉辦活動。
+Browse requestable venue types and check their availability.|Lihat jenis tempat yang boleh dipohon dan semak ketersediaannya.|浏览可申请的场地类型并查看可用性。|瀏覽可申請的場地類型並查看可用性。
 Operational venue directory|Direktori tempat operasi|运营场地目录|營運場地目錄
 Please log in first.|Sila log masuk dahulu.|请先登录。|請先登入。
 You do not have permission for this page.|Anda tidak mempunyai kebenaran untuk halaman ini.|您无权访问此页面。|您無權存取此頁面。
@@ -32,6 +36,7 @@ Venue information could not be loaded. Try again or contact the administrator.|M
 Image unavailable. Use the venue details or contact SICC.|Imej tidak tersedia. Rujuk butiran tempat atau hubungi SICC.|图片不可用。请参阅场地详情或联系 SICC。|圖片無法顯示。請參閱場地詳情或聯絡 SICC。
 Reference image only; not a verified floor plan or current room condition.|Imej rujukan sahaja; bukan pelan aras yang disahkan atau keadaan bilik semasa.|图片仅供参考，并非经核实的平面图或当前房间状况。|圖片僅供參考，並非經核實的平面圖或目前房間狀況。
 Venue details|Butiran tempat|场地详情|場地詳情
+More details|Maklumat lanjut|更多详情|更多詳情
 Close venue details|Tutup butiran tempat|关闭场地详情|關閉場地詳情
 About this venue|Mengenai tempat ini|关于此场地|關於此場地
 Estimated guest capacity|Anggaran kapasiti tetamu|预计宾客容量|預估賓客容量

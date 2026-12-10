@@ -59,3 +59,13 @@
 .ven-directory #venue-results{scroll-margin-top:84px;margin-block:1rem}
 .ven-directory #venue-results h2{font-size:1.3rem;font-weight:800;margin:0 0 .35rem}
 .ven-directory #venue-results .ven-result-count{margin:0}
+
+/* Public floor directory: navigable sections and a consistent full-width CTA. */
+.room-tile--modal .room-detail-link{display:flex;align-items:center;justify-content:center;min-height:44px;margin:8px 15px 15px;padding:.65rem 1rem;border-radius:9px;background:#173047;border-color:#173047;color:#fff;font-weight:700;text-decoration:none;text-align:center;align-self:stretch}
+.room-tile--modal .room-detail-link:hover{background:#244661;border-color:#244661;color:#fff}
+.room-tile--modal .room-detail-link:focus-visible{outline:3px solid #9a6c17;outline-offset:2px}
+.floor-collections,.floor-section{scroll-margin-top:110px}
+.floor-level-empty{grid-column:1/-1;padding:1rem;margin:0;background:#fff;border:1px dashed #dce4ec;border-radius:10px;color:#526273}
+@media(prefers-reduced-motion:no-preference){html:has(.floor-collections){scroll-behavior:smooth}}
+
+.floor-parking-info{background:#fff;border:1px solid #e0e5ea;border-radius:14px;padding:20px;color:#173047}.floor-parking-info p{margin:6px 0 0;color:#526273}

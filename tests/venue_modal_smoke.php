@@ -44,3 +44,29 @@ testVenue(str_contains($html,'id="venueDirectoryData"'),'Modal venue records are
 testVenue(!str_contains($html,'<script type="application/json" id="venueDirectoryData">{</script>'),'Venue dataset is nonempty');
 $js=file_get_contents(dirname(__DIR__).'/assets/app.js');
 testVenue(str_contains($js,'show.bs.modal') && str_contains($js,"document.createElement('img')"),'Modal populates image and information without new page');
+
+// The floor tabs are fragment links; all levels remain available on one page.
+testVenue(substr_count($html,'class="btn btn-primary room-detail-link"')===40,'All venue details links are styled as full buttons');
+testVenue(substr_count($html,'>More details <span class="visually-hidden">')===40,'All forty floor directory buttons display More details');
+testVenue(venueTranslation('More details','ms')==='Maklumat lanjut' && venueTranslation('More details','zh-CN')==='更多详情' && venueTranslation('More details','zh-TW')==='更多詳情','More details is translated for all supported non-English locales');
+foreach([2,3,4,5] as $level){
+ testVenue(str_contains($html,'href="#floor-level-'.$level.'"')&&str_contains($html,'id="floor-level-'.$level.'"'),'Level '.$level.' has a same-page link and destination');
+}
+$_GET=['level'=>'4'];ob_start();floorDirectoryView();$selectedHtml=(string)ob_get_clean();
+testVenue(substr_count($selectedHtml,'data-room-name=')===40&&str_contains($selectedHtml,'data-initial-floor="4"'),'Level parameter is a jump target and keeps all venues on page');
+$_GET=['search'=>'Mabul','level'=>'2'];ob_start();floorDirectoryView();$searchHtml=(string)ob_get_clean();
+testVenue(substr_count($searchHtml,'data-room-name=')===1&&str_contains($searchHtml,'data-room-name="mabul"')&&substr_count($searchHtml,'class="floor-level-empty"')===3,'Search still filters venue cards and retains level destinations');
+$_GET=[];
+testVenue(str_contains($js,"window.addEventListener('hashchange',syncFloor)")&&str_contains($js,'window.location.hash=hash'),'Active tab and level select follow same-document navigation');
+
+$_GET=[];
+testVenue(venueFloorLabel(2)==='Level 1'&&venueFloorLabel(3)==='Level 2'&&venueFloorLabel(4)==='Level 3'&&venueFloorLabel(5)==='Level 5','Displayed floor aliases preserve underlying room keys');
+foreach(['B1','B2'] as $basement){
+ testVenue(str_contains($html,'href="#floor-level-'.$basement.'"')&&str_contains($html,'id="floor-level-'.$basement.'"')&&str_contains($html,$basement.' – Car park'),'Basement navigation and parking section '.$basement);
+ testVenue(venueQuery(['level'=>$basement],true)['level']===$basement,'Basement accepted by floor filter '.$basement);
+}
+testVenue(!str_contains($html,'>Level 4<'),'No visible Level 4 option or heading');
+
+$_GET=['search'=>'Car park'];ob_start();floorDirectoryView();$parkingHtml=(string)ob_get_clean();
+testVenue(substr_count($parkingHtml,'Parking level for building visitors.')===2&&str_contains($parkingHtml,'Matching spaces: 2')&&!str_contains($parkingHtml,'data-room-name='),'Parking search returns two informational entries, no bookable rooms');
+$_GET=[];

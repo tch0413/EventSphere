@@ -10,6 +10,8 @@ $bookingOrder=[];
 $bookingItems=[];
 $bookingSession=['id'=>51,'event_id'=>5,'venue_id'=>2,'label'=>'Morning session','session_venue'=>'Kinabatangan I','session_level'=>2,'start_at'=>'2027-02-01 10:00:00','end_at'=>'2027-02-01 12:00:00','status'=>'scheduled','capacity'=>80];
 $bookingSessionInfo=['id'=>51,'event_id'=>5,'event_status'=>'published','status'=>'scheduled','start_at'=>'2027-02-01 10:00:00','sales_start'=>'2026-01-01 00:00:00','sales_end'=>'2027-01-31 23:59:59','max_per_order'=>4,'hold_minutes'=>10,'fee_per_ticket'=>'2.00','category_tag'=>'Community'];
+$bookingRewardProgram=null;
+$bookingRewardBalance=0;
 
 function user():?array{return $GLOBALS['customerBookingUser'];}
 function isAdmin():bool{return false;}
@@ -26,12 +28,12 @@ function eventIsOnSale(array $session):bool{return true;}
 function sessionBookingInfo(int $sessionId):?array{return $GLOBALS['bookingSessionInfo'];}
 function inventory(int $sessionId,?int $categoryId=null):array{return ['available'=>$categoryId===42?6:($categoryId===43?9:30),'issued'=>0,'held'=>0,'capacity'=>80];}
 function one(string $sql,array $params=[]):?array{
- global $privateBookingEvent,$bookingEventQuery,$bookingOrder,$bookingViewMode;
+ global $privateBookingEvent,$bookingEventQuery,$bookingOrder,$bookingViewMode,$bookingRewardProgram;
  if(str_contains($sql,'FROM events e JOIN venues v')){$bookingEventQuery=$sql;return $privateBookingEvent?null:['id'=>5,'title'=>'Community arts night','description'=>'A family event','venue_id'=>2,'venue_name'=>'Kinabatangan I','max_per_order'=>4,'hold_minutes'=>10,'fee_per_ticket'=>'2.00','visible_before_sales'=>1,'sales_start'=>'2026-01-01 00:00:00'];}
  if(str_contains($sql,'FROM venues WHERE id=?'))return ['id'=>2,'name'=>'Kinabatangan I','code'=>'KIN-I','status'=>'active','capacity'=>100,'parent_id'=>null];
  if(str_contains($sql,'SELECT s.venue_id,e.venue_id assigned_venue_id'))return ['venue_id'=>2,'assigned_venue_id'=>2];
  if(str_contains($sql,'FROM booking_orders o JOIN event_sessions'))return $bookingViewMode==='checkout'?$bookingOrder:null;
- if(str_contains($sql,'FROM reward_programs'))return null;
+ if(str_contains($sql,'FROM reward_programs'))return $bookingRewardProgram;
  return null;
 }
 function all(string $sql,array $params=[]):array{
@@ -44,7 +46,7 @@ function all(string $sql,array $params=[]):array{
  if(str_contains($sql,'FROM booking_items bi JOIN ticket_categories'))return $bookingItems;
  return [];
 }
-function scalar(string $sql,array $params=[]):int{return 0;}
+function scalar(string $sql,array $params=[]):int{if(str_contains($sql,'reward_ledger')&&str_contains($sql,'SUM(points_delta)'))return $GLOBALS['bookingRewardBalance'];return 0;}
 function panel(string $title):void{echo '<section><h2>'.e($title).'</h2>';}
 function endPanel():void{echo '</section>';}
 function tbl(array $headers,array $rows):void{echo '<table><thead><tr>';foreach($headers as $header)echo '<th>'.e($header).'</th>';echo '</tr></thead><tbody>';foreach($rows as $row){echo '<tr>';foreach($row as $cell)echo '<td>'.$cell.'</td>';echo '</tr>';}echo '</tbody></table>';}
@@ -78,12 +80,22 @@ catch(DomainException){if(ob_get_level()>0)ob_end_clean();bookingSmokeCheck(true
 $privateBookingEvent=false;
 
 $bookingViewMode='checkout';
+$bookingRewardProgram=['redeem_myr_per_point'=>'0.0100'];
+$bookingRewardBalance=400;
 $bookingOrder=['id'=>31,'user_id'=>9,'session_id'=>51,'event_id'=>5,'booking_ref'=>'T4Y-OFFLINE','status'=>'pending','subtotal'=>'18.00','discount_total'=>'0.00','fee_total'=>'2.00','grand_total'=>'20.00','discount_source'=>null,'discount_ref'=>null,'hold_expires_at'=>date('Y-m-d H:i:s',time()+600),'event_title'=>'Community arts night','session_label'=>'Morning session','start_at'=>'2027-02-01 10:00:00','end_at'=>'2027-02-01 12:00:00','venue_name'=>'Kinabatangan I','category_tag'=>'Community'];
 $bookingItems=[['id'=>71,'category_id'=>42,'qty'=>1,'unit_price'=>'18.00','unit_fee'=>'2.00','category_name'=>'Standard','category_type'=>'paid']];
 $_GET=['page'=>'booking','order_id'=>'31'];
 ob_start();bookingView();$checkout=(string)ob_get_clean();
 bookingSmokeCheck(str_contains($checkout,'Review &amp; pay')&&str_contains($checkout,'Morning session')&&str_contains($checkout,'Kinabatangan I'),'Checkout summarizes event, session, venue and current progress');
 bookingSmokeCheck(str_contains($checkout,'Subtotal')&&str_contains($checkout,'Discount')&&str_contains($checkout,'Fees')&&str_contains($checkout,'Total payable'),'Checkout exposes a readable price and discount breakdown');
+bookingSmokeCheck(str_contains($checkout,'Eligible offers')&&str_contains($checkout,'Best eligible discount')&&str_contains($checkout,'Available points')&&str_contains($checkout,'Redemption rate')&&str_contains($checkout,'0.01 MYR per point')&&str_contains($checkout,'Maximum redeemable points'),'Discount choices show configured loyalty details with concise rate formatting');
+bookingSmokeCheck(str_contains($checkout,'type="range"')&&str_contains($checkout,'name="redeem_points"')&&str_contains($checkout,'Use maximum points')&&str_contains($checkout,'Savings preview')&&str_contains($checkout,'Remaining points')&&str_contains($checkout,'checkout-discounts.js'),'Points controls synchronize with an informational savings preview');
+bookingSmokeCheck(str_contains($checkout,'data-points-controls hidden')&&str_contains($checkout,'data-code-controls hidden')&&str_contains($checkout,'data-points-number disabled')&&!str_contains($checkout,'name="discount_total"'),'Only the selected discount input is enabled and preview amounts are never submitted');
+bookingSmokeCheck(str_contains($checkout,'Promo or creator code')&&str_contains($checkout,'Apply discount')&&!str_contains($checkout,'<select class="form-select" id="f_discount_choice"'),'Checkout uses selectable discount cards and a distinct apply action');
+$bookingOrder['discount_source']='points';$bookingOrder['discount_ref']=50;$bookingOrder['discount_total']='1.00';$bookingOrder['grand_total']='19.00';
+ob_start();bookingView();$appliedCheckout=(string)ob_get_clean();
+bookingSmokeCheck(str_contains($appliedCheckout,'Remove discount')&&str_contains($appliedCheckout,'Currently selected'),'An applied reward discount can be clearly removed');
+$bookingOrder['discount_source']=null;$bookingOrder['discount_ref']=null;$bookingOrder['discount_total']='0.00';$bookingOrder['grand_total']='20.00';
 bookingSmokeCheck(str_contains($checkout,'Choose your payment method')&&str_contains($checkout,'Pay RM 20.00'),'Paid booking offers the existing payment selection flow');
 
 $bookingOrder['status']='paid';

@@ -6,7 +6,7 @@ $priorPayment=['order_id'=>12,'status'=>'success'];
 $writes=0;
 $lastMessage='';
 function must(bool $ok,string $message='Invalid'):void{if(!$ok)throw new DomainException($message);}
-function requireVerified():array{return ['id'=>7,'roles'=>['customer']];}
+function requireLogin():array{return ['id'=>7,'roles'=>['customer'],'verified_at'=>null];}
 function positive(string $field,int $max=1000000):int{return 12;}
 function req(string $field,int $max=255):string{return 'attempt-12';}
 function tx(callable $work):mixed{return $work();}

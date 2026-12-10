@@ -1,0 +1,16 @@
+'use strict';
+// Offline DOM contract for the actual booking-selection script (Node.js).
+const assert = require('node:assert/strict');
+function quantity(max, disabled=false) { return {valueAsNumber:0, max:String(max), disabled, validity:{valid:true}}; }
+const a=quantity(4), b=quantity(4), sold=quantity(0,true);
+const button={disabled:false};
+const bundle={value:'0',selectedOptions:[{dataset:{ticketCount:'0'}}]};
+const listeners={};
+const form={querySelector:s=>s.startsWith('button')?button:bundle,querySelectorAll:()=>[a,b,sold],addEventListener:(name,fn)=>{listeners[name]=fn;}};
+const status={closest:()=>form,dataset:{limit:'4',empty:'empty',invalid:'invalid',over:'over',ready:'ready'},textContent:''};
+global.document={querySelectorAll:()=>[status]};
+require('../assets/booking-selection.js');
+function check(label,state){assert.equal(status.textContent,state,label);assert.equal(button.disabled,state!=='ready',label);console.log('PASS '+label);}
+function set(input,n){input.valueAsNumber=n;listeners.input();}
+function select(id,count){bundle.value=id;bundle.selectedOptions=[{dataset:{ticketCount:String(count)}}];listeners.change();}
+check('Initial zero disables reserve','empty');set(a,-1);check('Negative disabled','invalid');set(a,1.5);check('Fraction disabled','invalid');set(a,NaN);check('Blank disabled','invalid');set(a,1);check('One ticket enables reserve','ready');set(a,4);check('Maximum enabled','ready');set(b,1);check('Combined limit enforced','over');set(a,0);set(b,0);check('All zero disabled','empty');let prevented=false;listeners.submit({preventDefault:()=>{prevented=true;}});assert.ok(prevented);select('1',2);check('Valid bundle works with zero manual quantities','ready');assert.ok(a.disabled&&b.disabled&&sold.disabled);select('2',5);check('Oversized bundle disabled','over');select('0',0);check('Manual fields restored','empty');assert.ok(!a.disabled&&!b.disabled&&sold.disabled);

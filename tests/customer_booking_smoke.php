@@ -2,13 +2,13 @@
 declare(strict_types=1);
 if(PHP_SAPI!=='cli')exit('CLI only');
 
-$customerBookingUser=['id'=>9,'full_name'=>'Test Customer','email'=>'customer@example.test','roles'=>['customer'],'verified_at'=>'2026-01-01 00:00:00','force_password_change'=>0];
+$customerBookingUser=['id'=>9,'full_name'=>'Test Customer','email'=>'customer@example.test','roles'=>['customer'],'verified_at'=>null,'force_password_change'=>0];
 $bookingViewMode='event';
 $privateBookingEvent=false;
 $bookingEventQuery='';
 $bookingOrder=[];
 $bookingItems=[];
-$bookingSession=['id'=>51,'event_id'=>5,'venue_id'=>2,'label'=>'Morning session','start_at'=>'2027-02-01 10:00:00','end_at'=>'2027-02-01 12:00:00','status'=>'scheduled','capacity'=>80];
+$bookingSession=['id'=>51,'event_id'=>5,'venue_id'=>2,'label'=>'Morning session','session_venue'=>'Kinabatangan I','session_level'=>2,'start_at'=>'2027-02-01 10:00:00','end_at'=>'2027-02-01 12:00:00','status'=>'scheduled','capacity'=>80];
 $bookingSessionInfo=['id'=>51,'event_id'=>5,'event_status'=>'published','status'=>'scheduled','start_at'=>'2027-02-01 10:00:00','sales_start'=>'2026-01-01 00:00:00','sales_end'=>'2027-01-31 23:59:59','max_per_order'=>4,'hold_minutes'=>10,'fee_per_ticket'=>'2.00','category_tag'=>'Community'];
 
 function user():?array{return $GLOBALS['customerBookingUser'];}
@@ -68,6 +68,8 @@ bookingSmokeCheck(str_contains($eventView,'Community arts night')&&str_contains(
 bookingSmokeCheck(str_contains($eventView,'Tickets available')&&str_contains($eventView,'6')&&str_contains($eventView,'RM 18.00')&&str_contains($eventView,'RM 2.00'),'Ticket availability and paid ticket pricing/fees are readable');
 bookingSmokeCheck(str_contains($eventView,'Free admission')&&str_contains($eventView,'name="qty[42]"')&&str_contains($eventView,'name="qty[43]"')&&str_contains($eventView,'max="4"'),'Free and paid admission share accessible quantity controls and per-order limit');
 bookingSmokeCheck(str_contains($eventView,'aria-label="Booking progress"')&&str_contains($eventView,'Reserve selected tickets'),'Booking selection has progress and submits through the existing reservation action');
+bookingSmokeCheck(str_contains($eventView,'data-booking-selection')&&str_contains($eventView,'data-limit="4"')&&str_contains($eventView,'booking-selection.js')&&str_contains($eventView,'Select at least one ticket or a valid bundle.'),'Reservation form has scoped quantity validation and inline feedback');
+bookingSmokeCheck(!str_contains($eventView,'Verify your email to reserve.')&&str_contains($eventView,'Reserve selected tickets'),'Unverified customer can reserve without an account verification prompt');
 bookingSmokeCheck(str_contains($bookingEventQuery,'visible_before_sales=1 OR e.sales_start<=NOW()'),'Direct booking links respect pre-sale event visibility');
 
 $privateBookingEvent=true;

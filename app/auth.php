@@ -150,7 +150,6 @@ function afterUnifiedLogin(): never {
  $u=user();$eventId=pendingBookingEvent();
  if($u && (int)$u['force_password_change']===1){go('account',['tab'=>'security']);}
  if($u && $eventId && in_array('customer',$u['roles'],true) && ($_SESSION['login_portal']??'')==='customer'){
-  if(!emailActionAllowed($u)){message('Verify your email before booking tickets.','warning');go('account');}
   unset($_SESSION['booking_return']);go('booking',['event_id'=>$eventId]);
  }
  unset($_SESSION['booking_return']);

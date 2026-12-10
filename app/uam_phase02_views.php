@@ -34,7 +34,7 @@ function uamP02PreferenceFields(array $values): void {
 }
 function uamP02Account(): void {
  $u=requireLogin();
- if(!emailActionAllowed($u)){panel('Verify your email');echo '<p>'.e(tr('Check your email. Replacement links expire after one hour; wait ten minutes between requests.')).'</p>';uamFormOpen('verification_resend');uamFormClose('Resend verification email','logout');endPanel();}
+ if(($_SESSION['login_portal']??'')!=='organiser'&&!emailActionAllowed($u)){panel('Verify your email');echo '<p>'.e(tr('Check your email. Replacement links expire after one hour; wait ten minutes between requests.')).'</p>';uamFormOpen('verification_resend');uamFormClose('Resend verification email','logout');endPanel();}
  if((int)$u['force_password_change']===1){uamPasswordChangeForm($u);return;}
  $tabs=['profile'=>'Personal details','security'=>'Password & security','email'=>'Change email'];if(in_array('customer',$u['roles'],true))$tabs['preferences']='Optional preferences';if(!in_array('admin',$u['roles'],true))$tabs['privacy']='Close account';
  $tab=$_GET['tab']??'profile';if(!is_string($tab)||!isset($tabs[$tab]))uamP02Fail('_form','Choose an available account section.');

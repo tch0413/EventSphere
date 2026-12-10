@@ -19,19 +19,20 @@ function countNavigationLink(string $html,string $page): int {
  return substr_count($html,'href="?page='.$page.'"');
 }
 $expectedSidebar=['dashboard','customer_events','customer_bookings','customer_tickets','events','floor','customer_favorites','customer_rewards','customer_recommendations','support'];
-$expectedAccount=['account','notifications','mfa','logout'];
+$expectedAccount=['account','logout'];
 $sidebarKeys=[];foreach(customerSidebarSections() as $entries)foreach($entries as $entry)$sidebarKeys[]=$entry[0];
 $accountKeys=array_column(customerAccountLinks(),0);
 navAssert($sidebarKeys===$expectedSidebar,'Sidebar contains the ten intended customer destinations');
-navAssert($accountKeys===$expectedAccount,'Profile dropdown contains the four intended personal destinations');
-navAssert(count(array_unique(array_merge($sidebarKeys,$accountKeys)))===14,'Sidebar and profile dropdown have no overlapping destinations');
+navAssert($accountKeys===$expectedAccount,'Profile dropdown contains the two intended personal destinations');
+navAssert(count(array_unique(array_merge($sidebarKeys,$accountKeys)))===12,'Sidebar and profile dropdown have no overlapping destinations');
 foreach(['dashboard','events','account','floor'] as $page){
  $_GET=['page'=>$page];
  ob_start();layoutTop('Customer test');layoutBottom();$html=(string)ob_get_clean();
  navAssert(substr_count($html,'class="site-header"')===1 && substr_count($html,'id="userMenu"')===1,'Exactly one site header and profile menu on '.$page);
  navAssert(!str_contains($html,'class="dropdown-item" href="?page=floor"'),'Floor directory is absent from account menu on '.$page);
+ navAssert(str_contains($html,'data-es-tooltip="Notifications"')&&!str_contains($html,'href="?page=mfa"'),'Notification bell only; MFA moved to security tab on '.$page);
  navAssert(str_contains($html,'data-hover-account-menu'),'Existing hover/click account dropdown retained on '.$page);
- foreach(array_merge($expectedSidebar,$expectedAccount) as $key){
+ foreach(array_merge($expectedSidebar,$expectedAccount,['notifications']) as $key){
   if($key==='logout')navAssert(substr_count($html,'name="action" value="logout"')===1&&!str_contains($html,'href="?page=logout"'),'Exactly one POST logout action on '.$page);
   else navAssert(countNavigationLink($html,$key)===1,'Exactly one navigation link to '.$key.' on '.$page);
  }
@@ -41,7 +42,7 @@ foreach(['dashboard','events','account','floor'] as $page){
 foreach(['en','ms','zh-CN','zh-TW'] as $locale){
  $_SESSION['locale']=$locale;$_GET=['page'=>'dashboard'];
  ob_start();layoutTop('Customer test');layoutBottom();$translated=(string)ob_get_clean();
- $label=e(tr('My profile'));
+ $label=e(tr('My Account'));
  navAssert(str_contains($translated,'>'.$label.'</a>'),'Account menu translated for '.$locale);
  navAssert(countNavigationLink($translated,'floor')===1,'Floor directory link remains unique for '.$locale);
 }

@@ -1,0 +1,17 @@
+const assert=require('node:assert/strict');
+const {checklist}=require('../assets/account-ui.js');
+const name=checklist('Test User',160);assert(name.required&&name.plain&&name.length);
+assert(!checklist('  ',160).required);assert(!checklist('<script>',160).plain);assert(!checklist('汉'.repeat(54),160).length);assert(checklist('汉'.repeat(53),160).length);
+let phone=checklist('+60 123-4567',20);assert(phone['phone-length']&&phone['phone-format']&&phone['phone-digit']);
+assert(!checklist('123',20)['phone-length']);assert(!checklist('01234abc',20)['phone-format']);assert(!checklist('-------',20)['phone-digit']);
+assert(checklist('person@example.test',255)['email-format']);assert(!checklist('person@',255)['email-format']);
+assert(checklist('',64)['region-format']);assert(checklist('Kota Kinabalu',64)['region-format']);assert(!checklist('Region<script>',64)['region-format']);
+console.log('PASS checklist input, multilingual byte limits, phone, email and optional region cases');
+assert(checklist('A',160)['required-length']);
+assert(!checklist('',160)['required-length']);
+assert(!checklist('汉'.repeat(54),160)['required-length']);
+assert(checklist('ExampleTest1!',200,'ExampleTest1!')['password-match']);
+assert(!checklist('ExampleTest1!',200,'ExampleTest2!')['password-match']);
+assert(checklist('123456',6)['otp-format']);assert(!checklist('12345',6)['otp-format']);
+const sample=checklist('ExampleTest1!',200);for(const key of ['password-length','password-special','password-number','password-uppercase','password-max'])assert(sample[key]);
+console.log('PASS specific name limits, confirmation matching and OTP/password rules');

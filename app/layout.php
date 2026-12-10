@@ -35,15 +35,14 @@ function customerSidebarSections(): array {
 /** Personal destinations are exposed once, in the customer account menu. */
 function customerAccountLinks(): array {
  return [
-  ['account','My profile'],
-  ['notifications','Notifications'],['mfa','Security settings'],['logout','Sign out']
+  ['account','My Account'],['logout','Sign out']
  ];
 }
 function customerSidebar(string $page,array $u): void {
  $name=trim((string)$u['full_name']);$initial=function_exists('mb_substr')?mb_substr($name,0,1):substr($name,0,1);
  echo '<div class="customer-mobile-menu"><button class="btn btn-outline-primary" type="button" data-bs-toggle="collapse" data-bs-target="#customerSidebar" aria-controls="customerSidebar" aria-expanded="false">☰ '.e(tr('Customer menu')).'</button></div>';
- echo '<aside class="customer-sidebar collapse" id="customerSidebar" aria-label="'.e(tr('Customer navigation')).'"><div class="customer-side-logo"><span class="customer-side-emblem" aria-hidden="true"><img src="assets/brand/eventsphere-mark.svg" alt="" width="38" height="38"></span><span>'.e(tr('My {app}')).'<small>'.e(tr('CUSTOMER SPACE')).'</small></span></div>';
- foreach(customerSidebarSections() as $group=>$links){echo '<div class="customer-nav-group"><span class="customer-group-title">'.e(tr($group)).'</span>';
+ echo '<aside class="customer-sidebar collapse" id="customerSidebar" aria-label="'.e(tr('Customer navigation')).'"><div class="customer-side-logo"><span class="customer-side-emblem" aria-hidden="true"><img src="assets/brand/eventsphere-mark.svg" alt="" width="38" height="38"></span><span>'.e(APP_NAME).'<small>'.e(roleWorkspaceText('Customer workspace')).'</small></span></div>';
+ foreach(customerSidebarSections() as $group=>$links){echo '<div class="customer-nav-group"><span class="customer-group-title">'.e(roleWorkspaceText(match($group){'MAIN MENU'=>'Main menu','MY EXPERIENCE'=>'My experience','ACCOUNT & HELP'=>'Account & help',default=>$group})).'</span>';
   foreach($links as [$key,$label,$icon]){
    $active=$page===$key || (in_array($page,['booking','event_details'],true)&&$key==='customer_events') || ($page==='home'&&$key==='customer_events');
    echo '<a class="customer-side-link'.($active?' active':'').'" href="'.e(url($key)).'"'.($active?' aria-current="page"':'').'><span class="customer-nav-symbol" aria-hidden="true">'.esUiIcon($icon).'</span><span>'.e(tr($label)).'</span>'.($active?'<span class="customer-active-marker" aria-hidden="true"></span>':'').'</a>';
@@ -77,6 +76,8 @@ function adminSidebar(string $page): void {
  echo '<aside class="customer-sidebar collapse admin-sidebar" id="adminSidebar" aria-label="'.e(tr('Administrator navigation')).'"><div class="customer-side-logo"><span class="customer-side-emblem" aria-hidden="true"><img src="assets/brand/eventsphere-mark.svg" alt="" width="38" height="38"></span><span>'.e(APP_NAME).'<small>'.e(tr('Administrator')).' · '.e(tr('Workspace')).'</small></span></div>';
  echo '<div class="es-nav-search" data-nav-search hidden><label for="es-nav-query" class="visually-hidden">'.e(esUiText('Find a section')).'</label><input id="es-nav-query" type="search" class="form-control" placeholder="'.e(esUiText('Find a section')).'" autocomplete="off"><p class="es-nav-empty" role="status" hidden>'.e(esUiText('No matching sections')).'</p></div>';
  foreach($sections as $group=>$links){
+  $heading=match($group){'Overview'=>'Main menu','Events'=>'Management','Customer care'=>'Services',default=>null};
+  if($heading!==null)echo '<div class="role-sidebar-heading admin-sidebar-heading">'.e(roleWorkspaceText($heading)).'</div>';
   // Venue management remains on its existing routes; only its sidebar entry is consolidated.
   if($group==='Venue directory'){
    [$route,$task,$label]=$links[0];$active=$page===$route;
@@ -136,7 +137,7 @@ function layoutTop(string $title,?array $resolvedUser=null,bool $userResolved=fa
  if(in_array($page,['venue','floor'],true))echo '<link href="assets/venue-directory.css?v='.e((string)filemtime(dirname(__DIR__).'/assets/venue-directory.css')).'" rel="stylesheet">';
  $cssPath = dirname(__DIR__) . '/assets/style.css';
  $cssVersion = is_file($cssPath) ? (string)filemtime($cssPath) : '1';
- echo '<link href="assets/bootstrap.min.css" rel="stylesheet"><link href="assets/style.css?v='.e($cssVersion).'" rel="stylesheet">'.($page==='event_category'?'<link href="assets/event-category.css" rel="stylesheet">':'');if($adminShell||$bookingManagementUi)echo '<link href="assets/admin-workspace.css?v='.e((string)filemtime(dirname(__DIR__).'/assets/admin-workspace.css')).'" rel="stylesheet">';echo '<link rel="stylesheet" href="assets/uam-auth.css?v='.e((string)filemtime(dirname(__DIR__).'/assets/uam-auth.css')).'"><link rel="stylesheet" href="assets/experience.css?v='.e((string)filemtime(dirname(__DIR__).'/assets/experience.css')).'"><link rel="stylesheet" href="assets/glass-ui.css?v='.e((string)filemtime(dirname(__DIR__).'/assets/glass-ui.css')).'"><link rel="stylesheet" href="assets/role-workspace.css?v='.e((string)filemtime(dirname(__DIR__).'/assets/role-workspace.css')).'">'.($adminShell&&in_array($page,['dashboard','analytics','report'],true)?'<link rel="stylesheet" href="assets/analytics-overview.css?v='.e((string)filemtime(dirname(__DIR__).'/assets/analytics-overview.css')).'"><script defer src="assets/analytics-overview.js?v='.e((string)filemtime(dirname(__DIR__).'/assets/analytics-overview.js')).'"></script>':'').($globalBackgroundEnabled?'<link rel="stylesheet" href="assets/global-background.css?v='.e((string)filemtime(dirname(__DIR__).'/assets/global-background.css')).'">':'').'</head><body class="'.(!$u&&(in_array($page,['login','forgot','reset'],true)||$mfaChallenge)?'compact-login-page es-glass-login':('es-experience'.($adminShell?' es-admin'.(adminAccountScope($page)!==null?' es-admin-accounts':''):'').($bookingManagementUi?' es-booking-management':'').($mfaChallenge?' es-glass-mfa':'').($glassPortal?' es-glass-portal':'').($u?' es-role-'.e($workspaceRole):'').($operationsShell?' es-operations-workspace':'').(!$u&&in_array($page,['home','event_details','floor'],true)?' es-glass-public':''))).($globalBackgroundEnabled?' es-global-background-enabled':'').'">';
+ echo '<link href="assets/bootstrap.min.css" rel="stylesheet"><link href="assets/style.css?v='.e($cssVersion).'" rel="stylesheet">'.($page==='event_category'?'<link href="assets/event-category.css" rel="stylesheet">':'');if($adminShell||$bookingManagementUi)echo '<link href="assets/admin-workspace.css?v='.e((string)filemtime(dirname(__DIR__).'/assets/admin-workspace.css')).'" rel="stylesheet">';echo '<link rel="stylesheet" href="assets/uam-auth.css?v='.e((string)filemtime(dirname(__DIR__).'/assets/uam-auth.css')).'"><link rel="stylesheet" href="assets/experience.css?v='.e((string)filemtime(dirname(__DIR__).'/assets/experience.css')).'"><link rel="stylesheet" href="assets/glass-ui.css?v='.e((string)filemtime(dirname(__DIR__).'/assets/glass-ui.css')).'"><link rel="stylesheet" href="assets/role-workspace.css?v='.e((string)filemtime(dirname(__DIR__).'/assets/role-workspace.css')).'">'.($adminShell&&in_array($page,['dashboard','analytics','report'],true)?'<link rel="stylesheet" href="assets/analytics-overview.css?v='.e((string)filemtime(dirname(__DIR__).'/assets/analytics-overview.css')).'"><script defer src="assets/analytics-overview.js?v='.e((string)filemtime(dirname(__DIR__).'/assets/analytics-overview.js')).'"></script>':'').($globalBackgroundEnabled?'<link rel="stylesheet" href="assets/global-background.css?v='.e((string)filemtime(dirname(__DIR__).'/assets/global-background.css')).'">':'').'<link rel="stylesheet" href="assets/account-ui.css?v='.e((string)filemtime(dirname(__DIR__).'/assets/account-ui.css')).'"></head><body class="'.(!$u&&(in_array($page,['login','forgot','reset'],true)||$mfaChallenge)?'compact-login-page es-glass-login':('es-experience'.($adminShell?' es-admin'.(adminAccountScope($page)!==null?' es-admin-accounts':''):'').($bookingManagementUi?' es-booking-management':'').($mfaChallenge?' es-glass-mfa':'').($glassPortal?' es-glass-portal':'').($u?' es-role-'.e($workspaceRole):'').($operationsShell?' es-operations-workspace':'').(!$u&&in_array($page,['home','event_details','floor'],true)?' es-glass-public':''))).($globalBackgroundEnabled?' es-global-background-enabled':'').'">';
  if($globalBackgroundEnabled)renderGlobalBackground();
  echo '<a class="skip-link" href="#main-content">Skip to main content</a>';
  echo '<div class="es-loader" data-es-loader role="status" hidden><span class="es-loader-rings" aria-hidden="true"><img src="assets/brand/eventsphere-mark-dark.svg" alt=""></span><span>'.e(esUiText('Loading')).'</span></div>';
@@ -153,22 +154,16 @@ function layoutTop(string $title,?array $resolvedUser=null,bool $userResolved=fa
   echo '<li><a class="dropdown-item language-option'.($locale===$code?' active':'').'" href="?'.e(http_build_query($params)).'" lang="'.e($code).'"'.($locale===$code?' aria-current="true"':'').'>'.e(localeName($code)).($locale===$code?' <span aria-hidden="true">✓</span>':'').'</a></li>';
  }
  echo '</ul></div>';
- if($adminShell||$operationsShell)echo '<a class="es-notice-link" href="'.e(url('notifications')).'" aria-label="'.e(tr('Notifications')).'">'.esUiIcon('bell').'</a>';
+ if($u)echo '<a class="es-notice-link" href="'.e(url('notifications')).'" aria-label="'.e(tr('Notifications')).'" data-es-tooltip="'.e(tr('Notifications')).'">'.esUiIcon('bell').'</a>';
  if($u){$name=trim((string)$u['full_name']);$initial=function_exists('mb_substr')?mb_substr($name,0,1):substr($name,0,1);
-  echo '<div class="dropdown user-menu" data-hover-account-menu><button class="user-trigger dropdown-toggle" type="button" id="userMenu" data-bs-toggle="dropdown" aria-expanded="false"><span class="user-avatar">'.e(strtoupper($initial)).'</span><span class="user-name d-none d-lg-inline">'.e(mbSafe($name,20)).'<small class="role-profile-label">'.e($role).'</small></span></button><ul class="dropdown-menu dropdown-menu-end" aria-labelledby="userMenu"><li class="dropdown-header">'.e($name).'<span class="d-block small text-muted">'.e($role).'</span></li>';
-  if($customerShell){
-   foreach(customerAccountLinks() as [$key,$label]){
-    if($key==='logout')echo '<li><hr class="dropdown-divider"></li>';
-    echo '<li>'.topNavLink($key,$label,$page,'dropdown-item').'</li>';
-   }
-  }else{
-   echo '<li>'.topNavLink('account','My profile & security',$page,'dropdown-item').'</li>';
-   if(in_array('customer',$u['roles'],true)){foreach(['customer_bookings'=>'My bookings','customer_tickets'=>'My tickets','customer_favorites'=>'Saved events','customer_rewards'=>'Rewards','customer_recommendations'=>'Recommendations'] as $route=>$label)echo '<li>'.topNavLink($route,$label,$page,'dropdown-item').'</li>';if($workspaceRole!=='organiser')echo '<li>'.topNavLink('events','Event applications',$page,'dropdown-item').'</li>'; }
-   echo '<li>'.topNavLink('notifications','Notifications',$page,'dropdown-item').'</li><li>'.topNavLink('mfa','Security settings',$page,'dropdown-item').'</li><li><hr class="dropdown-divider"></li><li>'.topNavLink('logout','Sign out',$page,'dropdown-item').'</li>';
+  echo '<div class="dropdown user-menu" data-hover-account-menu><button class="user-trigger dropdown-toggle" type="button" id="userMenu" aria-label="'.e(tr('My Account')).'" data-es-tooltip="'.e(tr('My Account')).'" data-bs-toggle="dropdown" aria-expanded="false"><span class="user-avatar">'.e(strtoupper($initial)).'</span><span class="user-name d-none d-lg-inline">'.e(mbSafe($name,20)).'<small class="role-profile-label">'.e($role).'</small></span></button><ul class="dropdown-menu dropdown-menu-end" aria-labelledby="userMenu"><li class="dropdown-header">'.e($name).'<span class="d-block small text-muted">'.e($role).'</span></li>';
+  foreach(customerAccountLinks() as [$key,$label]){
+   if($key==='logout')echo '<li><hr class="dropdown-divider"></li>';
+   echo '<li>'.topNavLink($key,$label,$page==='mfa'?'account':$page,'dropdown-item').'</li>';
   }
   echo '</ul></div>';
  }else echo '<a class="btn btn-brand-outline d-none d-sm-inline-flex" href="'.e(url('login')).'">'.e(tr('Sign in')).'</a>';
- if(!$customerShell&&!$operationsShell)echo '<button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNavigation" aria-controls="mainNavigation" aria-expanded="false" aria-label="Toggle navigation"><span class="navbar-toggler-icon"></span></button>';
+ if(!$customerShell&&!$operationsShell)echo '<button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNavigation" aria-controls="mainNavigation" aria-expanded="false" aria-label="'.e(tr('Toggle navigation')).'"><span class="navbar-toggler-icon"></span></button>';
  echo '</div>';
  echo '<div class="collapse navbar-collapse order-xl-2"'.($operationsShell?' hidden':'').' id="mainNavigation"><div class="navbar-nav ms-xl-auto align-items-xl-center gap-xl-2">';
  // Customer workspace destinations already have one home in the sidebar or account menu.
@@ -181,7 +176,7 @@ function layoutTop(string $title,?array $resolvedUser=null,bool $userResolved=fa
   if($u){
    if(!$customerShell){
     echo topNavLink('dashboard','Dashboard',$page);
-    $spaceLinks=['booking'=>'Bookings','support'=>'Support','notifications'=>'Notices','rewards'=>'Rewards','account'=>'Account'];
+    $spaceLinks=['booking'=>'Bookings','support'=>'Support','rewards'=>'Rewards'];
     if(hasRole('organiser'))unset($spaceLinks['rewards']);
     echo navDropdown('My space',$spaceLinks,$page,'spaceNavigation');
    }
@@ -224,6 +219,7 @@ function layoutBottom(?array $resolvedUser=null,bool $userResolved=false): void 
  if(in_array($page,['support','policy'],true))echo '<script src="assets/care-dashboard.js?v='.e((string)filemtime(dirname(__DIR__).'/assets/care-dashboard.js')).'" defer></script>';
  if($page==='checkin')echo '<script src="assets/jsqr.min.js?v='.e((string)filemtime(dirname(__DIR__).'/assets/jsqr.min.js')).'" defer></script><script src="assets/admission-control.js?v='.e((string)filemtime(dirname(__DIR__).'/assets/admission-control.js')).'" defer></script>';
  uamClientAssets();
+ echo '<script defer src="assets/account-ui.js?v='.e((string)filemtime(dirname(__DIR__).'/assets/account-ui.js')).'"></script>';
  if($page==='customer_bookings')echo '<script src="assets/booking-history.js?v='.e((string)filemtime(dirname(__DIR__).'/assets/booking-history.js')).'" defer></script>';
  if((adminWorkspaceActive($u,$page)||roleOperationsWorkspace($u,$page)==='organiser')&&in_array($page,['booking','category'],true))echo '<script defer src="assets/ticket-operations.js?v='.e((string)filemtime(dirname(__DIR__).'/assets/ticket-operations.js')).'"></script>';
  echo '<script src="assets/bootstrap.bundle.min.js"></script><script src="assets/app.js?v='.e((string)(is_file(dirname(__DIR__).'/assets/app.js')?filemtime(dirname(__DIR__).'/assets/app.js'):'1')).'"></script><script src="assets/experience.js?v='.e((string)filemtime(dirname(__DIR__).'/assets/experience.js')).'"></script></body></html>';

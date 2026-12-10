@@ -9,6 +9,7 @@
   search.hidden=false;
   input.addEventListener('input',()=>{
    const query=input.value.trim().toLocaleLowerCase();let count=0;
+   sidebar.querySelectorAll('.admin-sidebar-heading').forEach(heading=>{heading.hidden=!!query;});
    if(query&&!filtering){groups.forEach(group=>original.set(group,group.open));filtering=true;}
    groups.forEach(group=>{
     const groupMatches=group.querySelector('summary').textContent.toLocaleLowerCase().includes(query);

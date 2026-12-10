@@ -499,5 +499,5 @@ HTML;
  foreach(['Choose date and time','Date','Time','Clear','Cancel','Confirm selection','Location','Configured capacity','Facilities','Typical uses','Close details'] as $label){
   $html=str_replace('>'.$label.'<','>'.e(tr($label)).'<',$html);
  }
- echo $html;
+ echo str_replace('aria-label="Close"','aria-label="'.e(tr('Close')).'"',$html);
 }

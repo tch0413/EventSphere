@@ -14,6 +14,6 @@ function uamPasswordChangeForm(array $u):void{echo 'Password form';}
 $_GET=['tab'=>'security'];
 foreach(['organiser','customer'] as $role){
  $_SESSION=['login_portal'=>$role];ob_start();uamP02Account();$html=ob_get_clean();
- if(str_contains($html,'Verify your email')!==($role==='customer')||!str_contains($html,'Password form'))throw new RuntimeException('Unexpected account panel for '.$role);
+ if(str_contains($html,'Verify your email')!==($role==='customer')||!str_contains($html,'Password form')||!str_contains($html,'?page=mfa'))throw new RuntimeException('Unexpected account panel for '.$role);
  echo "PASS $role account panel scope; password form retained.\n";
 }

@@ -38,8 +38,8 @@ function uamP02Account(): void {
  if((int)$u['force_password_change']===1){uamPasswordChangeForm($u);return;}
  $tabs=['profile'=>'Personal details','security'=>'Password & security','email'=>'Change email'];if(in_array('customer',$u['roles'],true))$tabs['preferences']='Optional preferences';if(!in_array('admin',$u['roles'],true))$tabs['privacy']='Close account';
  $tab=$_GET['tab']??'profile';if(!is_string($tab)||!isset($tabs[$tab]))uamP02Fail('_form','Choose an available account section.');
- echo '<nav class="nav nav-pills gap-2 mb-4" aria-label="'.e(tr('Account sections')).'">';foreach($tabs as $key=>$label)echo '<a class="nav-link'.($key===$tab?' active':'').'" href="'.e(url('account',['tab'=>$key])).'"'.($key===$tab?' aria-current="page"':'').'>'.e(tr($label)).'</a>';echo '</nav>';
- if($tab==='security'){uamPasswordChangeForm($u);return;}
+ echo '<nav class="nav nav-pills gap-2 mb-4 es-account-tabs" aria-label="'.e(tr('Account sections')).'">';foreach($tabs as $key=>$label)echo '<a class="nav-link'.($key===$tab?' active':'').'" href="'.e(url('account',['tab'=>$key])).'"'.($key===$tab?' aria-current="page"':'').'>'.e(tr($label)).'</a>';echo '</nav>';
+ if($tab==='security'){uamPasswordChangeForm($u);panel('Multi-Factor Authentication');echo '<p>'.e(tr('Manage your additional sign-in protection.')).'</p><a class="btn btn-outline-primary" href="'.e(url('mfa')).'">'.e(tr('Multi-Factor Authentication')).'</a>';endPanel();return;}
  $action=match($tab){'email'=>'email','preferences'=>'research_profile','privacy'=>'delete_self',default=>'profile'};
  $values=$u;
  if($tab==='preferences'){$values=one('SELECT age_band,gender,region,occupation,interests_json,analytics_consent FROM customer_research_profiles WHERE user_id=?',[$u['id']])??[];$values['interests']=json_decode($values['interests_json']??'[]',true)??[];}

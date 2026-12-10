@@ -157,6 +157,8 @@ function promoByCode(string $code,int $eventId,int $subtotal,?int $userId=null,?
  $d=$p['type']==='percentage'?(int)round($subtotal*(float)$p['value']/100,0,PHP_ROUND_HALF_UP):cents($p['value']);
  return [$p,min($subtotal,$d)];
 }
+/** A reservation selection error can be shown on the original booking page. */
+class BookingSelectionException extends DomainException {}
 /** Validate category quantities without accepting malformed or duplicate IDs. */
 function bookingQuantities(mixed $input): array {
  must(is_array($input),'Invalid ticket quantities.');
@@ -195,7 +197,7 @@ function bookingRevision(array $items,array $requested,array $available,int $ses
 /** Reservation holds and account closure serialize on the same user row. */
 function bookingLockPurchaser(int $id): void {
  $current=one('SELECT * FROM users WHERE id=? FOR UPDATE',[$id]);
- must($current&&$current['status']==='active'&&emailActionAllowed($current)&&!(int)$current['force_password_change'],'Your account is no longer eligible to reserve tickets. Sign in again or contact support.');
+ must($current&&$current['status']==='active'&&!(int)$current['force_password_change'],'Your account is no longer eligible to reserve tickets. Sign in again or contact support.');
  $key=$_SESSION['login_key']??null;
  must((int)($_SESSION['uid']??0)===$id&&is_string($key)&&$key!==''&&hash_equals((string)($current['current_session_hash']??''),hash('sha256',$key)),'Your sign-in session changed. Sign in again before reserving tickets.');
  must((bool)one("SELECT user_id FROM user_roles WHERE user_id=? AND role='customer' FOR UPDATE",[$id]),'Customer role required. Sign in with an eligible account.');
@@ -237,19 +239,24 @@ function bookingHandle(): void {
   });message('Complimentary entitlement issued without payment and counted against capacity.');go('booking',['task'=>'complimentary','event_id'=>$eventId]);
  }
  if($a==='reserve'){
-  $u=requireVerified();must(in_array('customer',$u['roles'],true),'Customer role required.');
+  $u=requireLogin();must(in_array('customer',$u['roles'],true),'Customer role required.');
   $sessionId=positive('session_id');
-  tx(function()use($u,$sessionId){
+  $returnEventId=0;
+  try{tx(function()use($u,$sessionId,&$returnEventId){
    $s=one('SELECT * FROM event_sessions WHERE id=? FOR UPDATE',[$sessionId]);must((bool)$s,'Unknown session.');
    bookingLockPurchaser((int)$u['id']);
    must(venueSessionBookingAllowed($sessionId),venueBookingMessage());
    $info=sessionBookingInfo($sessionId);must($info && eventIsOnSale($info),'Sales are not open for this published session.');
-   $quantities=array_filter(bookingQuantities($_POST['qty']??[]));
+   $returnEventId=(int)$info['event_id'];
+   try{$quantities=array_filter(bookingQuantities($_POST['qty']??[]));}
+   catch(DomainException $e){throw new BookingSelectionException('Enter valid non-negative whole ticket quantities.',0,$e);}
    $bundleId=isset($_POST['bundle_id'])?nonnegative('bundle_id'):0;$promoCode=optional('promo_code',100);$points=isset($_POST['redeem_points'])?nonnegative('redeem_points'):0;
    must($points>=0,'Negative points not permitted.');
    must(($bundleId?1:0)+($promoCode!==''?1:0)+($points>0?1:0)<=1,'Only one discount type (bundle, promo or points) may apply.');
    $bundle=null;if($bundleId){$bundle=one('SELECT * FROM bundle_offers WHERE id=? AND session_id=? AND active=1',[$bundleId,$sessionId]);must((bool)$bundle,'Bundle unavailable.');$quantities=[];foreach(all('SELECT category_id,qty FROM bundle_components WHERE bundle_id=?',[$bundleId]) as $component)$quantities[(int)$component['category_id']]=(int)$component['qty'];}
-   $totalQty=array_sum($quantities);must($totalQty>=1&&$totalQty<=(int)$info['max_per_order'],'Quantity must be 1–'.$info['max_per_order'].' across all categories and bundle components.');
+   $totalQty=array_sum($quantities);
+   if($totalQty<1)throw new BookingSelectionException('Select at least one ticket or a valid bundle.');
+   if($totalQty>(int)$info['max_per_order'])throw new BookingSelectionException('The selected quantity exceeds the booking limit.');
    ksort($quantities);$cats=[];$subtotal=0;$paidSubtotal=0;$paidQuantity=0;$fee=0;
    foreach($quantities as $id=>$qty){
     $c=one("SELECT * FROM ticket_categories WHERE id=? AND session_id=? AND status='active' FOR UPDATE",[$id,$sessionId]);
@@ -281,10 +288,14 @@ function bookingHandle(): void {
     q('INSERT INTO booking_items(order_id,category_id,qty,unit_price,unit_fee,policy_id) VALUES(?,?,?,?,?,?)',[$orderId,$id,$qty,$c['price'],$c['type']==='paid'?$info['fee_per_ticket']:'0.00',$policy['id']??null]);}
    audit('booking_reserve','booking_orders',$orderId,'session='.$sessionId.',units='.$totalQty);
    $_SESSION['reserved_order']=$orderId;
-  });message('Tickets reserved for checkout. Payment attempt must finish before the original hold expires.');go('booking',['order_id'=>(int)$_SESSION['reserved_order']]);
+  });}catch(BookingSelectionException $e){
+   if(!$returnEventId)throw $e;
+   message($e->getMessage(),'warning');go('booking',['event_id'=>$returnEventId]);
+  }
+  message('Tickets reserved for checkout. Payment attempt must finish before the original hold expires.');go('booking',['order_id'=>(int)$_SESSION['reserved_order']]);
  }
  if($a==='select_booking_discount'){
-  $u=requireVerified();$id=positive('order_id');
+  $u=requireLogin();$id=positive('order_id');
   $lookup=one('SELECT session_id FROM booking_orders WHERE id=? AND user_id=?',[$id,$u['id']]);must((bool)$lookup,'Booking access denied.');
   tx(function()use($u,$id,$lookup){
    one('SELECT id FROM event_sessions WHERE id=? FOR UPDATE',[$lookup['session_id']]);
@@ -324,7 +335,7 @@ function bookingHandle(): void {
   message('Discount selection updated. Eligibility and savings will be checked again before payment.');go('booking',['order_id'=>$id]);
  }
  if($a==='update_booking'){
-  $u=requireVerified();$id=positive('order_id');$requested=bookingQuantities($_POST['qty']??[]);
+  $u=requireLogin();$id=positive('order_id');$requested=bookingQuantities($_POST['qty']??[]);
   $lookup=one('SELECT session_id FROM booking_orders WHERE id=? AND user_id=?',[$id,$u['id']]);
   must((bool)$lookup,'Booking access denied.');
   tx(function()use($u,$id,$requested,$lookup){
@@ -355,7 +366,7 @@ function bookingHandle(): void {
   });message('Booking updated. The original checkout deadline is unchanged.');go('booking',['order_id'=>$id]);
  }
  if($a==='pay'){
-  $u=requireVerified();$orderId=positive('order_id');$key=req('attempt_key',100);
+  $u=requireLogin();$orderId=positive('order_id');$key=req('attempt_key',100);
   $orderInfo=one('SELECT session_id FROM booking_orders WHERE id=? AND user_id=?',[$orderId,$u['id']]);must((bool)$orderInfo,'Unknown booking.');
   $notice=tx(function()use($u,$orderId,$key,$orderInfo){
    one('SELECT id FROM event_sessions WHERE id=? FOR UPDATE',[$orderInfo['session_id']]);
@@ -955,7 +966,7 @@ function bookingView(): void {
    $cats=all("SELECT * FROM ticket_categories WHERE session_id=? AND status='active' AND type!='complimentary' ORDER BY price ASC,id",[$s['id']]);
    $availableByCategory=[];foreach($cats as $category)$availableByCategory[(int)$category['id']]=(int)inventory((int)$s['id'],(int)$category['id'])['available'];
    $hasAvailableCategory=(bool)array_filter($availableByCategory,static fn(int $available):bool=>$available>0);
-   $info=sessionBookingInfo((int)$s['id']);$open=$info&&venueSessionBookingAllowed((int)$s['id'])&&eventIsOnSale($info);$canReserve=$u&&emailActionAllowed($u)&&!(int)$u['force_password_change']&&in_array('customer',$u['roles'],true)&&$open&&$sessionAvailable>0&&$hasAvailableCategory;
+   $info=sessionBookingInfo((int)$s['id']);$open=$info&&venueSessionBookingAllowed((int)$s['id'])&&eventIsOnSale($info);$canReserve=$u&&!(int)$u['force_password_change']&&in_array('customer',$u['roles'],true)&&$open&&$sessionAvailable>0&&$hasAvailableCategory;
    $start=strtotime((string)$s['start_at']);$end=strtotime((string)$s['end_at']);
    echo '<article class="customer-booking-session"><header class="customer-booking-session__head"><div><p class="customer-booking-eyebrow">'.e(tr('Session')).'</p><h3>'.e($s['label']).'</h3><p>'.e(date('D, d M Y',$start)).' · '.e(date('g:i A',$start)).'–'.e(date('g:i A',$end)).' MYT</p><p class="customer-booking-session__venue">'.e(tr('Venue')).': '.e($s['session_venue']).' · '.e(tr('Level')).' '.e($s['session_level']).'</p></div><div class="customer-booking-availability"><span>'.e(tr('Tickets available')).'</span><strong>'.e($sessionAvailable).'</strong><small>'.e(tr('of')).' '.e($s['capacity']).' '.e(tr('allocated')).'</small></div></header>';
    if(!$open)echo '<p class="alert alert-info">'.e(tr('Ticket sales are currently closed.')).'</p>';
@@ -992,13 +1003,17 @@ function bookingView(): void {
      }
     }
     $legacyFilter=bundleOfferSchemaReady()?' AND discount_percent IS NULL':'';
-    $bundles=all('SELECT id,name,price FROM bundle_offers WHERE session_id=? AND active=1'.$legacyFilter,[$s['id']]);
-    choices('bundle_id',tr('Optional bundle offer'),['0'=>tr('None (use category quantities)')]+array_column(array_map(fn($b)=>['id'=>$b['id'],'label'=>$b['name'].' · '.money($b['price'])],$bundles),'label','id'));
+    $bundles=all('SELECT id,name,price,(SELECT COALESCE(SUM(bc.qty),0) FROM bundle_components bc WHERE bc.bundle_id=bundle_offers.id) AS ticket_count FROM bundle_offers WHERE session_id=? AND active=1'.$legacyFilter,[$s['id']]);
+    $bundleField='booking-bundle-'.(int)$s['id'];
+    echo '<div class="mb-3"><label class="form-label" for="'.$bundleField.'">'.e(tr('Optional bundle offer')).'</label><select class="form-select" id="'.$bundleField.'" name="bundle_id"><option value="0" data-ticket-count="0">'.e(tr('None (use category quantities)')).'</option>';
+    foreach($bundles as $bundle)echo '<option value="'.(int)$bundle['id'].'" data-ticket-count="'.(int)$bundle['ticket_count'].'">'.e($bundle['name'].' · '.money($bundle['price'])).'</option>';
+    echo '</select></div>';
+    echo '<p class="small text-muted" data-booking-selection role="status" aria-live="polite" data-limit="'.min((int)$info['max_per_order'],$sessionAvailable).'" data-empty="'.e(tr('Select at least one ticket or a valid bundle.')).'" data-invalid="'.e(tr('Enter valid non-negative whole ticket quantities.')).'" data-over="'.e(tr('The selected quantity exceeds the booking limit.')).'" data-ready="'.e(tr('Ready to reserve.')).'">'.e(tr('Select at least one ticket or a valid bundle.')).'</p>';
     endForm(tr('Reserve selected tickets'));
-   }elseif($u&&$open&&in_array('customer',$u['roles'],true)&&!emailActionAllowed($u))echo '<a href="'.e(url('account')).'">'.e(tr('Verify your email to reserve.')).'</a>';
-   elseif($u&&$open&&!in_array('customer',$u['roles'],true))echo '<p>'.e(tr('Only customer accounts can book tickets.')).'</p>';
+   }elseif($u&&$open&&!in_array('customer',$u['roles'],true))echo '<p>'.e(tr('Only customer accounts can book tickets.')).'</p>';
   }
   if(!$ss)echo '<p class="alert alert-info">'.e(tr('No upcoming sessions are available for this event.')).'</p>';
+  echo '<script defer src="assets/booking-selection.js?v=1"></script>';
   echo '<p><a class="btn btn-outline-primary" href="'.e(url(user()?'customer_events':'home')).'">← '.e(tr('Back to events')).'</a></p>';
   return;
  }

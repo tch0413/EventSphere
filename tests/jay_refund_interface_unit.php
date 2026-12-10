@@ -4,6 +4,7 @@ declare(strict_types=1);
 date_default_timezone_set('Asia/Kuala_Lumpur');
 require_once dirname(__DIR__).'/app/domain.php';
 require_once dirname(__DIR__).'/features/RefundPolicy.php';
+require_once dirname(__DIR__).'/modules/BookingPayment.php';
 function must(bool $yes,string $message='Not permitted'):void{if(!$yes)throw new DomainException($message);}
 function e(mixed $v):string{return htmlspecialchars((string)$v,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8');}
 function mbSafe(string $v,int $n):string{return substr($v,0,$n);}
@@ -26,6 +27,7 @@ function scalar(string $sql,array $args=[]):mixed{
  return false;
 }
 function one(string $sql,array $args=[]):?array{
+ if(str_starts_with($sql,'SELECT t.ticket_code,t.paid_amount'))return $args===[42]?['ticket_code'=>'TK001','paid_amount'=>'100.00','fee_paid'=>'5.00','booking_ref'=>'BK001','event_title'=>'SICC <Event>','session_label'=>'Morning','start_at'=>'2027-01-01 10:00:00','venue_name'=>'Demo Hall','category_name'=>'Standard','full_name'=>'Test Customer','payment_id'=>88,'method'=>'fpx','provider'=>'maybank']:null;
  if(str_contains($sql,'FROM payment_transactions'))return $GLOBALS['paymentFixture']??null;
  if(str_contains($sql,'FROM tickets t JOIN'))return $args===[42,7]?$GLOBALS['ticket']:null;
  if(str_contains($sql,'FROM refund_policy_versions'))return $GLOBALS['policy'];
@@ -39,9 +41,9 @@ function all(string $sql,array $args=[]):array{
  return array_map(fn($d,$r)=>['minimum_seconds'=>$d*86400,'percentage'=>$r],[31,16,8,0],[100,50,25,0]);
 }
 function check(bool $v,string $label):void{if(!$v)throw new RuntimeException('FAIL '.$label);echo 'PASS '.$label."\n";}
-function renderPreview(array $u=['id'=>7,'verified_at'=>'2026-01-01']):string{ob_start();try{refundPolicyTicketPreview(42,$u);return ob_get_clean();}catch(Throwable $e){ob_end_clean();throw $e;}}
+function renderPreview(array $u=['id'=>7,'verified_at'=>'2026-01-01'],bool $single=false):string{ob_start();try{refundPolicyTicketPreview(42,$u,$single);return ob_get_clean();}catch(Throwable $e){ob_end_clean();throw $e;}}
 $policy=['id'=>3,'name'=>'Purchased <policy>','version_no'=>2,'fee_refundable'=>0];$case=null;
-$ticket=['id'=>42,'order_id'=>9,'booking_ref'=>'BK001','ticket_code'=>'TK001','category_name'=>'Standard','session_label'=>'Morning','start_at'=>date('Y-m-d H:i:s',time()+32*86400),'event_title'=>'SICC <Event>','event_status'=>'published','session_status'=>'scheduled','postponed_at'=>null,'postpone_window_days'=>14,'status'=>'valid','paid_amount'=>'100.00','fee_paid'=>'5.00','policy_id'=>3,'original_session_start'=>null,'checked_in_at'=>null];
+$ticket=['id'=>42,'order_id'=>9,'order_status'=>'paid','venue_name'=>'Demo Hall','booking_ref'=>'BK001','ticket_code'=>'TK001','category_name'=>'Standard','session_label'=>'Morning','start_at'=>date('Y-m-d H:i:s',time()+32*86400),'event_title'=>'SICC <Event>','event_status'=>'published','session_status'=>'scheduled','postponed_at'=>null,'postpone_window_days'=>14,'status'=>'valid','paid_amount'=>'100.00','fee_paid'=>'5.00','policy_id'=>3,'original_session_start'=>null,'checked_in_at'=>null];
 $base=$ticket;
 check(refundPolicyHistoryFilters(['q'=>' test ','scope'=>'event'])===['test','event'],'History filters trimmed and allowed');
 check(refundPolicyHistoryFilters(['q'=>[],'scope'=>'invalid'])===['',''],'Invalid filter input rejected');
@@ -189,3 +191,8 @@ $summary=refundAnalyticsCounts([$pending,$withdrawn,array_replace($pending,['app
 check($summary['total']===5&&$summary['pending']===2&&$summary['completed']===2&&$summary['withdrawn']===1&&$summary['reasons']['wrong_ticket']===4&&$summary['reasons']['legacy']===1,'Analytics separates withdrawn, current approval and completed counts, retains unclassified');
 foreach(['ms','zh-CN','zh-TW'] as $locale){$_SESSION['locale']=$locale;foreach(['Select tickets to refund','Total estimated refund','Withdraw refund request','Request withdrawn','Refund payment information','Refund analytics overview'] as $label)check(tr($label)!==$label,"$locale V6 label $label");}
 $_SESSION['locale']='en';
+
+$_SESSION['locale']='en';$ticket=$base;$case=null;$h=renderPreview(['id'=>7,'verified_at'=>'yes'],true);check(str_contains($h,'data-action="refund_create_single"')&&str_contains($h,'name="refund_quote[42]"')&&!str_contains($h,'refund_tickets[]')&&!str_contains($h,'TK002')&&str_contains($h,'Demo Hall')&&str_contains($h,'page=customer_tickets'),'Selected ticket preview has its own fixed quote and no sibling selector');
+$ticket['order_status']='pending';check(!str_contains(renderPreview(['id'=>7,'verified_at'=>'yes'],true),'data-action="refund_create_single"'),'Unpaid booking cannot show single refund submission');
+
+ob_start();refundCaseSummary(['id'=>101,'ticket_id'=>42,'type'=>'refund','description'=>'Reason: Bought the wrong ticket.','estimate'=>'50.00','approval_status'=>'pending','financial_status'=>'pending']);$detail=ob_get_clean();check(str_contains($detail,'TK001')&&str_contains($detail,'BK001')&&str_contains($detail,'RCP-88')&&str_contains($detail,'Maybank')&&str_contains($detail,'RM 105.00')&&str_contains($detail,'SICC &lt;Event&gt;'),'Authorized case summary renders linked ticket, booking, payment and escaped event details');

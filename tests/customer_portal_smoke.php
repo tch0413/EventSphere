@@ -76,3 +76,14 @@ check(str_contains($rewards,'10% of eligible ticket subtotal')&&str_contains($re
 check(str_contains($rewards,'customer-points-change is-positive')&&str_contains($rewards,'+55'),'Points activity distinguishes positive earned points');
 $testUser['roles']=['staff'];
 try{customerPortalView('customer_bookings');check(false,'Staff must not view customer portal');}catch(DomainException){check(true,'Role checks block non-customer portal access');}
+
+check(str_contains($tickets,'page=support&amp;ticket_id=1')&&str_contains($tickets,'page=support&amp;ticket_id=2'),'Each wallet ticket links to its own refund preview');
+
+$testUser['roles']=['customer'];
+$pending=array_replace(ticketFixture(1),['status'=>'refund_pending']);
+ob_start();customerBookingTicketCard([$pending,ticketFixture(2)],$testUser);$mixed=ob_get_clean();
+check(substr_count($mixed,'data-admission-qr=')===1&&str_contains($mixed,'<dt>Remaining admissions</dt><dd>1</dd>'),'A pending refund leaves the sibling ticket eligible under the shared QR');
+check(str_contains($mixed,'ticket_id=1">View refund status')&&str_contains($mixed,'ticket_id=2">Request refund'),'Pending and valid tickets have separate refund actions');
+$refunded=array_replace(ticketFixture(2),['status'=>'refunded']);
+ob_start();customerBookingTicketCard([$pending,$refunded],$testUser);$none=ob_get_clean();
+check(!str_contains($none,'data-admission-qr=')&&substr_count($none,'View refund status')===2,'All unavailable tickets remove the shared QR while retaining refund status links');

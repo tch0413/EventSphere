@@ -49,7 +49,10 @@ function customerBookingTicketCard(array $group,array $u,bool $printing=false,?a
  }else echo '<p class="es-ticket-unavailable">'.e(tr('Admission is unavailable for this ticket.')).'</p>';
  echo '<div class="es-booking-ticket-records">';foreach($group as $ticket){
   echo '<div class="es-booking-ticket-record"><div><strong>'.e($ticket['ticket_code']).'</strong><small>'.e($ticket['category_name']).' · '.e(money($ticket['paid_amount'])).'</small></div><span>'.e(tr(customerTicketStatus($ticket))).'</span>';
-  if(!$printing&&$ticket['status']==='valid'&&empty($ticket['checked_in_at']))echo '<a class="btn btn-sm btn-outline-primary" href="'.e(url('support',['ticket_id'=>$ticket['id']])).'">'.e(tr('Request refund')).'</a>';
+  if(!$printing){
+   if($ticket['status']==='valid'&&(empty($ticket['checked_in_at'])||$ticket['event_status']==='cancelled'||$ticket['session_status']==='cancelled'))echo '<a class="btn btn-sm btn-outline-danger" href="'.e(url('support',['ticket_id'=>$ticket['id']])).'">'.e(tr('Request refund')).'</a>';
+   elseif(in_array($ticket['status'],['refund_pending','refunded'],true))echo '<a class="btn btn-sm btn-outline-secondary" href="'.e(url('support',['ticket_id'=>$ticket['id']])).'">'.e(tr('View refund status')).'</a>';
+  }
   echo '</div>';
  }echo '</div>';
  if(!$printing)echo '<a class="btn btn-outline-primary" href="'.e(url('ticket_pdf',['document'=>'admission','order_id'=>$id])).'">'.e(tr('Print / save ticket PDF')).'</a></div></details>';

@@ -46,6 +46,14 @@ verify(decodeBookingAdmissionPayload(bookingAdmissionPayload(14,'ANOTHER-BOOKING
 verify(decodeBookingAdmissionPayload('T4Y:14:'.str_repeat('a',32).':'.str_repeat('b',28))===null,'Legacy payload does not decode as booking QR');
 $preview=fn()=>['order_id'=>14,'event'=>7,'session'=>9,'payload'=>$payload,'data'=>checkinBookingRows(14,$staff,7,9)];
 $p=$preview();verify($p['data']['total']===8&&$p['data']['remaining']===5&&$p['data']['admitted']===0,'Refunded, pending refund and void tickets excluded');
+$tickets[5]['status']='refund_pending';
+reject(fn()=>checkinBookingCommit($p,$staff,[1=>'1'],false),'Pending refund invalidates a stale admission preview');
+verify($preview()['data']['remaining']===4&&count($checkins)===0,'Pending refund removes only that ticket from the shared QR');
+$tickets[5]['status']='refunded';
+verify($preview()['data']['remaining']===4,'Completed refund remains excluded from the shared QR');
+$tickets[5]['status']='valid';
+verify($preview()['data']['remaining']===5,'Restored valid ticket becomes eligible again');
+
 reject(fn()=>checkinBookingRows(14,$staff,99,9),'Wrong event rejected');
 reject(fn()=>checkinBookingRows(14,$staff,7,99),'Wrong session rejected');
 $allowed=false;reject(fn()=>checkinBookingRows(14,$staff,7,9),'Unauthorised shift rejected');$allowed=true;

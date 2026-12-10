@@ -69,3 +69,5 @@
 @media(prefers-reduced-motion:no-preference){html:has(.floor-collections){scroll-behavior:smooth}}
 
 .floor-parking-info{background:#fff;border:1px solid #e0e5ea;border-radius:14px;padding:20px;color:#173047}.floor-parking-info p{margin:6px 0 0;color:#526273}
+/* Directory-only facilities do not have an event capacity. */
+#venueModalCapacityFact[hidden],#venueModalCaveat[hidden]{display:none!important}

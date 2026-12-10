@@ -4,6 +4,13 @@ require_once __DIR__.'/venue_content_i18n.php';
 function venueTranslation(string $label,string $locale):?string {
  static $dictionary=null;
  if($dictionary===null){$dictionary=[];$rows=<<<'TEXT'
+Car Park|Tempat letak kereta|停车场|停車場
+Washroom|Tandas|洗手间|洗手間
+Visitor parking|Tempat letak kereta pelawat|访客停车区|訪客停車區
+Public washroom|Tandas awam|公共洗手间|公共洗手間
+Parking area for building visitors.|Kawasan letak kereta untuk pelawat bangunan.|供访客使用的停车区。|供訪客使用的停車區。
+Washroom entrance for building visitors.|Pintu masuk tandas untuk pelawat bangunan.|供访客使用的洗手间入口。|供訪客使用的洗手間入口。
+Directory only · Not requestable|Direktori sahaja · Tidak boleh dimohon|仅供查阅 · 不可申请|僅供查閱 · 不可申請
 Car park|Tempat letak kereta|停车场|停車場
 B2, B1, Levels 1, 2, 3 and 5|B2, B1, Aras 1, 2, 3 dan 5|B2、B1、1、2、3 和 5 层|B2、B1、1、2、3 和 5 樓
 Parking level for building visitors. Directory only; not requestable for events.|Aras letak kereta untuk pelawat. Untuk direktori sahaja; tidak boleh ditempah untuk acara.|访客停车层，仅供导航，不可申请举办活动。|訪客停車樓層，僅供導航，不可申請舉辦活動。

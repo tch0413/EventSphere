@@ -441,6 +441,8 @@ function tr(string $label): string {
   'Ticket Management'=>['ms'=>'Pengurusan Tiket','zh-CN'=>'门票管理','zh-TW'=>'門票管理'],
   'Booking Management'=>['ms'=>'Pengurusan Tempahan','zh-CN'=>'预订管理','zh-TW'=>'預訂管理'],
   'Booking / Tickets / Payments'=>['ms'=>'Tempahan / Tiket / Bayaran','zh-CN'=>'预订／门票／付款','zh-TW'=>'預訂／門票／付款'],
+  'Manage Bookings & Tickets'=>['ms'=>'Urus Tempahan & Tiket','zh-CN'=>'管理预订与门票','zh-TW'=>'管理預訂與門票'],
+  'Ticket Operations'=>['ms'=>'Operasi Tiket','zh-CN'=>'票务操作','zh-TW'=>'票務操作'],
   'Booking management'=>['ms'=>'Pengurusan tempahan','zh-CN'=>'预订管理','zh-TW'=>'預訂管理'],
   'Event tickets'=>['ms'=>'Tiket acara','zh-CN'=>'活动门票','zh-TW'=>'活動門票'],
   'Admission control'=>['ms'=>'Kawalan kemasukan','zh-CN'=>'入场管理','zh-TW'=>'入場管理'],

@@ -6,6 +6,7 @@ require_once dirname(__DIR__).'/features/BundleOffers.php';
 require_once dirname(__DIR__).'/features/EarlyBird.php';
 require_once dirname(__DIR__).'/features/RewardLedger.php';
 require_once __DIR__.'/BookingPayment.php';
+function bookingText(string $message): string {return function_exists('tr')?tr($message):$message;}
 function proportionalDiscounts(array $prices,int $discount): array {
  $subtotal=array_sum($prices);must($discount>=0&&$discount<=$subtotal,'Invalid allocated discount.');
  if(!$subtotal)return array_fill(0,count($prices),0);
@@ -46,6 +47,15 @@ function bookingAutomaticPromotion(int $eventId,?int $eventCategoryId,int $paidS
   if($discount>$bestDiscount){$best=$promotion;$bestDiscount=$discount;}
  }
  return [$best,$bestDiscount];
+}
+function bookingLoyaltySummary(int $userId,int $subtotal): array {
+ $program=one('SELECT * FROM reward_programs WHERE active=1 ORDER BY id LIMIT 1');
+ $balance=$program?rewardsBalance($userId):0;$rate=$program?(float)$program['redeem_myr_per_point']:0.0;$maximum=0;
+ if($program&&$subtotal>0&&$balance>0&&$rate>0&&is_finite($rate)){
+  $cap=intdiv($subtotal,10);$maximum=min($balance,(int)floor($cap/($rate*100)));
+  while($maximum>0&&(int)round($maximum*$rate*100,0,PHP_ROUND_HALF_UP)>$cap)$maximum--;
+ }
+ return ['enabled'=>(bool)$program,'balance'=>$balance,'rate'=>$rate,'maximum_points'=>$maximum];
 }
 function bookingDiscountCandidates(array $order,array $items,int $userId,string $promoCode=''): array {
  $subtotal=cents($order['subtotal']??'0');$paidSubtotal=0;$paidQuantity=0;
@@ -105,18 +115,12 @@ function bookingDiscountCandidates(array $order,array $items,int $userId,string 
   $add(['choice'=>'bundle:'.(int)$offer['id'],'source'=>'bundle','ref'=>(int)$offer['id'],'discount'=>$discount,
    'label'=>'Fixed bundle · '.(string)$offer['name'],'confirmation_required'=>false,'manual_code'=>false]);
  }
- $program=one('SELECT * FROM reward_programs WHERE active=1 ORDER BY id LIMIT 1');
- if($program&&$subtotal>0){
-  $balance=rewardsBalance($userId);$rate=(float)$program['redeem_myr_per_point'];$cap=intdiv($subtotal,10);
-  if($balance>0&&$rate>0&&is_finite($rate)){
-   $maxPoints=min($balance,(int)floor($cap/($rate*100)));
-   while($maxPoints>0&&(int)round($maxPoints*$rate*100,0,PHP_ROUND_HALF_UP)>$cap)$maxPoints--;
-   if($maxPoints>0){
-    $discount=rewardPointsDiscountCents($maxPoints,$rate,$subtotal);
-    $add(['choice'=>'points','source'=>'points','ref'=>$maxPoints,'discount'=>$discount,'points'=>$maxPoints,'rate'=>$rate,
-     'label'=>'Loyalty points · up to '.$maxPoints.' points','confirmation_required'=>true,'manual_code'=>false]);
-   }
-  }
+ $loyalty=bookingLoyaltySummary($userId,$subtotal);
+ if($loyalty['maximum_points']>0){
+  $maxPoints=$loyalty['maximum_points'];$rate=$loyalty['rate'];
+  $discount=rewardPointsDiscountCents($maxPoints,$rate,$subtotal);
+  $add(['choice'=>'points','source'=>'points','ref'=>$maxPoints,'discount'=>$discount,'points'=>$maxPoints,'rate'=>$rate,
+   'label'=>'Loyalty points · up to '.$maxPoints.' points','confirmation_required'=>true,'manual_code'=>false]);
  }
  usort($candidates,static fn(array $a,array $b):int=>$b['discount']<=>$a['discount']);
  return $candidates;
@@ -146,14 +150,14 @@ function promoByCode(string $code,int $eventId,int $subtotal,?int $userId=null,?
   must($userId!==null,'Customer identity is required for promotion validation.');
   $digest=promotionCodeHash($code);
   $p=one("SELECT * FROM promotions WHERE code_hash=? AND active=1 AND starts_at<=NOW() AND ends_at>NOW() AND (event_id IS NULL OR event_id=?) AND (event_category_id IS NULL OR event_category_id=?)",[$digest,$eventId,$eventCategoryId]);
-  must((bool)$p&&promotionRulesEligible($p,$eventId,$eventCategoryId,$subtotal,time(),true),'Promo not found, expired or ineligible.');
-  must(promotionUsesAvailable($p,$userId),'Promotion redemption limit reached.');
+  must((bool)$p&&promotionRulesEligible($p,$eventId,$eventCategoryId,$subtotal,time(),true),bookingText('This code is invalid, expired or unavailable for this booking.'));
+  must(promotionUsesAvailable($p,$userId),bookingText('This promotion has reached its redemption limit.'));
   return [$p,bookingPromotionDiscountCents($p,$subtotal)];
  }
  $digest=hash_hmac('sha256',strtoupper(trim($code)),secret());
  $p=one("SELECT * FROM promotions WHERE code_hash=? AND active=1 AND starts_at<=NOW() AND ends_at>NOW() AND (event_id IS NULL OR event_id=?)",[$digest,$eventId]);
- must((bool)$p,'Promo not found, expired or ineligible.');
- $used=(int)scalar('SELECT COUNT(*) FROM promo_redemptions WHERE promotion_id=?',[$p['id']]);must($used<(int)$p['max_uses'],'Promotion already exhausted.');
+ must((bool)$p,bookingText('This code is invalid, expired or unavailable for this booking.'));
+ $used=(int)scalar('SELECT COUNT(*) FROM promo_redemptions WHERE promotion_id=?',[$p['id']]);must($used<(int)$p['max_uses'],bookingText('This promotion has reached its redemption limit.'));
  $d=$p['type']==='percentage'?(int)round($subtotal*(float)$p['value']/100,0,PHP_ROUND_HALF_UP):cents($p['value']);
  return [$p,min($subtotal,$d)];
 }
@@ -297,7 +301,8 @@ function bookingHandle(): void {
  if($a==='select_booking_discount'){
   $u=requireLogin();$id=positive('order_id');
   $lookup=one('SELECT session_id FROM booking_orders WHERE id=? AND user_id=?',[$id,$u['id']]);must((bool)$lookup,'Booking access denied.');
-  tx(function()use($u,$id,$lookup){
+  $choice='';
+  tx(function()use($u,$id,$lookup,&$choice){
    one('SELECT id FROM event_sessions WHERE id=? FOR UPDATE',[$lookup['session_id']]);
    $o=one('SELECT o.*,e.id event_id,e.category_tag FROM booking_orders o JOIN event_sessions s ON s.id=o.session_id JOIN events e ON e.id=s.event_id WHERE o.id=? FOR UPDATE',[$id]);
    must((bool)$o&&(int)$o['user_id']===(int)$u['id'],'Booking access denied.');
@@ -309,7 +314,7 @@ function bookingHandle(): void {
    $o['event_category_id']=function_exists('promotionSchemaReady')&&promotionSchemaReady()?bookingEventCategoryId((int)$o['event_id']):null;
    $choice=req('discount_choice',64);$promoCode='';$candidates=[];
    if($choice==='promo_code'){
-    $promoCode=optional('promo_code',100);must($promoCode!=='','Enter a manual or creator promo code.');
+    $promoCode=optional('promo_code',100);must($promoCode!=='',bookingText('Enter a promo or creator code.'));
    }
    $candidates=bookingDiscountCandidates($o,$items,(int)$u['id'],$promoCode);
    $selected=null;
@@ -318,12 +323,12 @@ function bookingHandle(): void {
    }elseif($choice!=='none'){
     foreach($candidates as $candidate)if($candidate['choice']===$choice){$selected=$candidate;break;}
    }
-   if($choice!=='none')must((bool)$selected,'Selected discount is no longer eligible.');
+   if($choice!=='none')must((bool)$selected,bookingText('This offer is no longer available for this booking. Select another eligible discount.'));
    $discount=0;$source=null;$reference=null;
    if($selected){
     $source=$selected['source'];
     if($source==='points'){
-     $points=nonnegative('redeem_points');must($points>0&&$points<=(int)$selected['points'],'Choose a positive amount within the available loyalty balance and 10% limit.');
+     $points=nonnegative('redeem_points');must($points>0&&$points<=(int)$selected['points'],bookingText('Choose a positive number of points within your available balance and the 10% limit.'));
      $discount=rewardPointsDiscountCents($points,(float)$selected['rate'],cents($o['subtotal']));$reference=$points;
     }else{$discount=(int)$selected['discount'];$reference=(int)$selected['ref'];}
    }
@@ -332,7 +337,7 @@ function bookingHandle(): void {
    q('UPDATE booking_orders SET discount_total=?,grand_total=?,discount_source=?,discount_ref=? WHERE id=?',[myr($discount),myr($total),$source,$reference,$id]);
    audit('booking_discount_select','booking_orders',$id,$source??'none');
   });
-  message('Discount selection updated. Eligibility and savings will be checked again before payment.');go('booking',['order_id'=>$id]);
+  message(bookingText($choice==='none'?'Discount removed.':'Discount applied. Eligibility, points balance and savings will be checked again before payment.'));go('booking',['order_id'=>$id]);
  }
  if($a==='update_booking'){
   $u=requireLogin();$id=positive('order_id');$requested=bookingQuantities($_POST['qty']??[]);
@@ -419,7 +424,7 @@ function bookingHandle(): void {
    }
    if($o['discount_source']==='points'){
     $redeemed=(int)$o['discount_ref'];$redemptionProgram=one('SELECT * FROM reward_programs WHERE active=1 ORDER BY id LIMIT 1');
-    must($redeemed>0&&(bool)$redemptionProgram&&rewardsBalance((int)$u['id'])>=$redeemed,'Insufficient loyalty points or inactive programme at payment time.');
+    must($redeemed>0&&(bool)$redemptionProgram&&rewardsBalance((int)$u['id'])>=$redeemed,bookingText('You no longer have enough points for this redemption. Choose fewer points or remove the discount.'));
     must(rewardPointsDiscountCents($redeemed,(float)$redemptionProgram['redeem_myr_per_point'],cents($o['subtotal']))===cents($o['discount_total']),'Loyalty redemption value changed after reservation. Create a new booking.');
    }elseif($o['discount_source']==='promo'){
     $promo=one('SELECT * FROM promotions WHERE id=? FOR UPDATE',[$o['discount_ref']]);
@@ -1064,31 +1069,57 @@ function bookingView(): void {
    $attempts=(int)scalar('SELECT COUNT(*) FROM payment_transactions WHERE order_id=?',[$id]);
    if($attempts===0){
     $candidates=bookingDiscountCandidates($o,$items,(int)$u['id']);$recommended=bookingBestDiscount($candidates);
-    panel('Compare discount options');
-    if($recommended){
-     $original=cents($o['subtotal'])+cents($o['fee_total']);$recommendedTotal=$original-(int)$recommended['discount'];
-     tbl(['Original price (including fees)','Best eligible offer','Savings','Final payable'],[[money(myr($original)),e($recommended['label']),money(myr((int)$recommended['discount'])),money(myr($recommendedTotal))]]);
-     echo '<p class="small text-muted">'.e(tr('This is a recommendation only. Select an option below to apply it; discounts cannot be combined.')).'</p>';
-    }else echo '<p>'.e(tr('No automatic discount is currently eligible. You can enter a valid manual or creator code below.')).'</p>';
-    $options=['none'=>'No discount'];
-    foreach($candidates as $candidate)$options[$candidate['choice']]=$candidate['label'].' · save '.money(myr((int)$candidate['discount']));
-    $options['promo_code']='Manual or creator promo code (enter code)';
-    $selectedChoice=($o['discount_source']??null)==='points'?'points':(($o['discount_source']??null)!==null?$o['discount_source'].':'.(int)$o['discount_ref']:'none');
-    if(!isset($options[$selectedChoice]))$selectedChoice='none';
+    panel('Rewards & Discounts');
+    $loyalty=bookingLoyaltySummary((int)$u['id'],cents($o['subtotal']));
+    $loyaltyRateLabel=rtrim(rtrim(number_format((float)$loyalty['rate'],4,'.',''),'0'),'.');
+    $selectedChoice=($o['discount_source']??null)==='points'?'points':(($o['discount_source']??null)!==null?$o['discount_source'].':'.(int)$o['discount_ref']:'');
+    $selectedLabel=null;
+    foreach($candidates as $candidate)if($candidate['source']===$o['discount_source']&&($candidate['source']==='points'||(int)$candidate['ref']===(int)$o['discount_ref'])){$selectedLabel=$candidate['label'];break;}
+    if($o['discount_source']==='points'&&$selectedLabel!==null)$selectedLabel='Loyalty points · '.number_format((int)$o['discount_ref']).' '.tr('points');
     if(($o['discount_source']??null)!==null){
-     $selectedLabel=null;
-     foreach($candidates as $candidate)if($candidate['source']===$o['discount_source']&&($candidate['source']==='points'||(int)$candidate['ref']===(int)$o['discount_ref'])){$selectedLabel=$candidate['label'];break;}
-     if($o['discount_source']==='points')$selectedLabel='Loyalty points · '.number_format((int)$o['discount_ref']).' '.tr('points');
+     if($selectedLabel===null)echo '<p class="alert alert-warning" role="status">'.e(tr('This offer is no longer available for this booking. Select another eligible discount or remove it.')).'</p>';
      $selectedLabel??=tr('Selected discount will be revalidated before payment');
-     echo '<div class="checkout-discount-current" role="status"><div><span>'.e(tr('Currently selected')).'</span><strong>'.e($selectedLabel).'</strong></div><strong class="checkout-discount-amount">−'.money($o['discount_total']).'</strong></div>';
+     echo '<div class="checkout-discount-current mb-3" role="status"><div><span>'.e(tr('Currently selected')).'</span><strong>'.e($selectedLabel).'</strong></div><strong class="checkout-discount-amount">−'.money($o['discount_total']).'</strong></div>';
     }
-    $pointsCandidate=null;foreach($candidates as $candidate)if($candidate['source']==='points'){$pointsCandidate=$candidate;break;}
-    startForm('select_booking_discount',['order_id'=>$id,'checkout_version'=>$version]);
-    choices('discount_choice','Choose one eligible discount',$options,$selectedChoice);
-    field('promo_code','Manual or creator promo code','text','','maxlength="100" autocomplete="off"');
-    field('redeem_points','Points to redeem when Loyalty points is selected','number',($o['discount_source']??null)==='points'?$o['discount_ref']:($pointsCandidate['points']??0),'min="0" step="1"');
-    echo '<p class="small text-muted">'.e(tr('Enter a code only for Manual or creator code. Enter points only when Loyalty points is selected. The selected offer, balance, savings and redemption limits are checked again before payment.')).'</p>';
-    endForm('Update discount selection');
+    $baseSubtotal=cents($o['subtotal']);$baseFees=cents($o['fee_total']);$bestChoice=$recommended['choice']??'';
+    echo '<div class="checkout-discounts" data-checkout-discounts data-subtotal-cents="'.$baseSubtotal.'" data-fee-cents="'.$baseFees.'" data-points-balance="'.(int)$loyalty['balance'].'" data-currency-format="'.e(money('0.00')).'">';
+    echo '<p class="small text-muted">'.e(tr('Choose one eligible discount. Offers cannot be combined. Preview values are estimates; the server recalculates eligibility, savings and payment totals.')).'</p>';
+    if($candidates){
+     startForm('select_booking_discount',['order_id'=>$id,'checkout_version'=>$version]);
+     echo '<fieldset class="checkout-discount-options"><legend>'.e(tr('Eligible offers')).'</legend>';
+     $optionIndex=0;
+     foreach($candidates as $candidate){
+      $choice=(string)$candidate['choice'];$isPoints=$candidate['source']==='points';$isBest=$choice===$bestChoice;$optionId='checkout-discount-choice-'.$optionIndex++;
+      echo '<div class="checkout-discount-option'.($isBest?' is-best':'').($choice===$selectedChoice?' is-selected':'').'"><input id="'.$optionId.'" type="radio" name="discount_choice" value="'.e($choice).'" data-discount-cents="'.(int)$candidate['discount'].'"'.($isPoints?' data-points-option data-rate="'.e((string)$candidate['rate']).'"':'').' '.($choice===$selectedChoice?'checked':'').' required><span class="checkout-discount-option__body"><label class="checkout-discount-option__heading" for="'.$optionId.'"><strong>'.e($candidate['label']).'</strong>'.($isBest?'<span class="checkout-discount-best">'.e(tr('Best eligible discount')).'</span>':'').'</label><span class="checkout-discount-option__saving">'.e(tr('Savings')).': '.money(myr((int)$candidate['discount'])).'</span>';
+      if($isPoints){
+       echo '<span class="checkout-loyalty-facts">'.e(tr('Available points')).': <strong>'.number_format((int)$loyalty['balance']).'</strong> · '.e(tr('Redemption rate')).': <strong>'.e($loyaltyRateLabel).' MYR '.e(tr('per point')).'</strong> · '.e(tr('Maximum redeemable points')).': <strong>'.number_format((int)$loyalty['maximum_points']).'</strong></span>';
+       $pointsValue=($o['discount_source']??null)==='points'?(int)$o['discount_ref']:(int)$loyalty['maximum_points'];
+       $pointsValue=max(1,min((int)$loyalty['maximum_points'],$pointsValue));
+       echo '<span class="checkout-points-controls" data-points-controls hidden><span class="checkout-points-control"><span>'.e(tr('Points to redeem')).'</span><input id="checkout-points-slider" type="range" min="1" max="'.(int)$loyalty['maximum_points'].'" value="'.$pointsValue.'" aria-label="'.e(tr('Points to redeem')).'" data-points-slider disabled></span><span class="checkout-points-control"><span>'.e(tr('Enter points')).'</span><input id="checkout-points-number" class="form-control" type="number" name="redeem_points" min="1" max="'.(int)$loyalty['maximum_points'].'" step="1" value="'.$pointsValue.'" aria-label="'.e(tr('Enter points')).'" data-points-number disabled></span><button class="btn btn-sm btn-outline-secondary" type="button" data-use-max disabled>'.e(tr('Use maximum points')).'</button></span>';
+      }
+      echo '</span></div>';
+     }
+     echo '<div class="checkout-discount-option checkout-discount-code-option"><input id="checkout-discount-code-choice" type="radio" name="discount_choice" value="promo_code" data-code-option '.($selectedChoice==='promo_code'?'checked':'').' required><span class="checkout-discount-option__body"><label class="checkout-discount-option__heading" for="checkout-discount-code-choice"><strong>'.e(tr('Promo or creator code')).'</strong></label><span class="small">'.e(tr('Enter a manual promotion or creator code. Codes and offer eligibility are checked securely before applying.')).'</span></span></div>';
+     echo '<div class="checkout-discount-code" data-code-controls hidden><label for="checkout-promo-code">'.e(tr('Enter promo or creator code')).'</label><input id="checkout-promo-code" class="form-control" type="text" name="promo_code" maxlength="100" autocomplete="off" disabled></div>';
+     echo '</fieldset><div class="checkout-discount-preview" data-discount-preview role="status" aria-live="polite"><h4>'.e(tr('Your checkout preview')).'</h4><dl><div><dt>'.e(tr('Savings preview')).'</dt><dd data-preview-savings>'.e(money('0.00')).'</dd></div><div><dt>'.e(tr('Remaining points')).'</dt><dd data-preview-points>'.number_format((int)$loyalty['balance']).'</dd></div><div><dt>'.e(tr('Total payable')).'</dt><dd data-preview-total>'.e(money(myr($baseSubtotal+$baseFees))).'</dd></div></dl><p class="small mb-0">'.e(tr('This preview does not change your booking total until you apply the discount.')).'</p></div>';
+     echo '<button class="btn btn-primary" type="submit">'.e(tr('Apply discount')).'</button></form>';
+    }else{
+     echo '<p class="checkout-discount-empty">'.e(tr('No campaign or bundle offers are eligible for this booking yet. You can still try a manual promotion or creator code.')).'</p>';
+     startForm('select_booking_discount',['order_id'=>$id,'checkout_version'=>$version]);
+     echo '<fieldset class="checkout-discount-options"><legend>'.e(tr('Promo or creator code')).'</legend><div class="checkout-discount-code"><label for="checkout-promo-code">'.e(tr('Enter promo or creator code')).'</label><input id="checkout-promo-code" class="form-control" type="text" name="promo_code" maxlength="100" autocomplete="off" required></div><input type="hidden" name="discount_choice" value="promo_code"></fieldset>';
+     echo '<div class="checkout-discount-preview" data-discount-preview role="status"><h4>'.e(tr('Your checkout preview')).'</h4><dl><div><dt>'.e(tr('Savings preview')).'</dt><dd>'.e(money('0.00')).'</dd></div><div><dt>'.e(tr('Remaining points')).'</dt><dd>'.number_format((int)$loyalty['balance']).'</dd></div><div><dt>'.e(tr('Total payable')).'</dt><dd>'.e(money(myr($baseSubtotal+$baseFees))).'</dd></div></dl><p class="small mb-0">'.e(tr('This preview does not change your booking total until you apply the discount.')).'</p></div>';
+     echo '<button class="btn btn-primary" type="submit">'.e(tr('Apply discount')).'</button></form>';
+    }
+    if($loyalty['enabled']&&$loyalty['maximum_points']===0){
+     echo '<aside class="checkout-loyalty-unavailable"><h4>'.e(tr('Loyalty points')).'</h4><p>'.e(tr('Available points')).': <strong>'.number_format((int)$loyalty['balance']).'</strong> · '.e(tr('Redemption rate')).': <strong>'.e($loyaltyRateLabel).' MYR '.e(tr('per point')).'</strong> · '.e(tr('Maximum redeemable points')).': <strong>0</strong></p><p class="mb-0">'.e($loyalty['balance']>0?tr('No points can be redeemed for this booking under the configured rate and 10% limit.'):tr('You do not have enough available points to redeem for this booking.')).'</p></aside>';
+    }elseif(!$loyalty['enabled']){
+     echo '<aside class="checkout-loyalty-unavailable"><h4>'.e(tr('Loyalty points')).'</h4><p class="mb-0">'.e(tr('Loyalty redemption is currently unavailable.')).'</p></aside>';
+    }
+    if(($o['discount_source']??null)!==null){
+     startForm('select_booking_discount',['order_id'=>$id,'checkout_version'=>$version]);
+     echo '<input type="hidden" name="discount_choice" value="none"><button class="btn btn-outline-secondary mt-2" type="submit">'.e(tr('Remove discount')).'</button></form>';
+    }
+    echo '<script defer src="assets/checkout-discounts.js?v='.e((string)filemtime(dirname(__DIR__).'/assets/checkout-discounts.js')).'"></script></div>';
     endPanel();
    }
    if(bookingEditable($o,$attempts,time())){

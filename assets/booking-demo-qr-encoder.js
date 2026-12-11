@@ -1252,16 +1252,19 @@ module.exports = QRCode;
   return cache[name].exports;
  }
  const QRCode = load('./index'), level = load('./QRErrorCorrectLevel');
- function drawQr(canvas, text) {
-  const qr = new QRCode(-1, level.M); qr.addData(text); qr.make();
+ function drawQr(canvas, text, branded = false) {
+  const qr = new QRCode(branded ? 5 : -1, branded ? level.Q : level.M); qr.addData(text); qr.make();
   const count = qr.getModuleCount(), unit = Math.floor(232/(count+8)), size = (count+8)*unit;
   canvas.width = canvas.height = size;
   const ctx=canvas.getContext('2d'); ctx.fillStyle='#fff'; ctx.fillRect(0,0,size,size); ctx.fillStyle='#142e43';
   for(let r=0;r<count;r++) for(let c=0;c<count;c++) if(qr.isDark(r,c)) ctx.fillRect((c+4)*unit,(r+4)*unit,unit,unit);
+  // Seven central modules for the logo; version 5 has no central alignment pattern.
+  // Keep the four-module quiet zone and all finder/timing/alignment patterns intact.
+  if (branded) { const start = (count-7)/2+4; ctx.fillStyle='#fff'; ctx.fillRect(start*unit,start*unit,7*unit,7*unit); }
  }
  window.eventSphereDrawDemoQr = (canvas, text) => {
   if (!/^EVENTSPHERE-DEMO-NONPAYABLE:[a-f0-9]{32}$/.test(text)) throw new Error('Only demonstration QR payloads are supported.');
-  drawQr(canvas,text);
+  drawQr(canvas,text,true);
  };
  window.eventSphereDrawAdmissionQr = (canvas, text) => {
   if (!/^(?:T4Y:[1-9][0-9]*:[a-f0-9]{32}:[a-f0-9]{28}|ESB:[1-9][0-9]*:[a-f0-9]{64})$/.test(text)) throw new Error('Invalid admission QR payload.');

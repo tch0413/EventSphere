@@ -1,0 +1,29 @@
+/* Booking-only QR presentation. The payment and admission payloads remain separate. */
+.es-payment-qr-frame{box-sizing:border-box;width:min(100%,276px);padding:14px;background:#d81758;color:#fff;border-radius:15px;display:grid;justify-items:center;gap:9px;text-align:center}
+.es-payment-qr-frame:has(canvas[hidden]){display:none}
+.es-payment-qr-frame .es-payment-qr-brand{font-size:1.45rem;color:#fff;line-height:1.2}
+.es-payment-qr-frame .es-payment-qr-demo{font-size:.75rem;color:#fff;font-weight:650}
+.es-payment-qr-frame .es-payment-qr-amount{font-size:1.4rem;color:#fff;font-variant-numeric:tabular-nums}
+.es-qr-visual{position:relative;width:min(232px,100%);aspect-ratio:1;background:#fff;border-radius:4px;overflow:hidden;line-height:0}
+.es-qr-visual canvas{display:block;width:100%;height:auto;aspect-ratio:1;image-rendering:pixelated}
+/* Seven of the 45 modules (including quiet zone) are reserved for the original logo. */
+.es-payment-qr-logo{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:15%;height:15%;object-fit:contain;pointer-events:none}
+.es-qr-hint{font-size:.78rem;color:inherit;text-align:center}
+.es-ticket-qr .es-qr-hint{color:#526476}
+canvas[data-es-qr-enlarge][role=button]{cursor:zoom-in;touch-action:manipulation}
+canvas[data-es-qr-enlarge][role=button]:focus-visible{outline:3px solid #b69245;outline-offset:3px}
+.es-qr-viewer{box-sizing:border-box;width:min(640px,calc(100vw - 24px));max-height:calc(100dvh - 24px);margin:auto;padding:clamp(12px,2.5vw,24px);overflow:auto;border:1px solid #ded8cb;border-radius:16px;background:#fff;color:#142e43;text-align:center;box-shadow:0 20px 65px #0005}
+.es-qr-viewer::backdrop{background:rgba(9,18,28,.82)}
+.es-qr-viewer[open]{animation:es-qr-viewer-enter .18s ease-out}
+@keyframes es-qr-viewer-enter{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:scale(1)}}
+.es-qr-viewer-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px;text-align:left;line-height:1.3}
+.es-qr-viewer-close{flex:none;width:44px;height:44px;border:1px solid #d9dfe3;border-radius:50%;background:#f6f7f8;color:#142e43;font-size:1.5rem;line-height:1;cursor:pointer}
+.es-qr-viewer-content{display:grid;justify-items:center;gap:8px}
+.es-qr-viewer-content>canvas{display:block;width:min(100%,520px,calc(100dvh - 120px));height:auto;aspect-ratio:1;image-rendering:pixelated;background:#fff}
+.es-qr-viewer .es-qr-large-frame{width:min(100%,550px,calc(100dvh - 170px));min-width:min(100%,220px)}
+.es-qr-viewer .es-qr-large-frame .es-qr-visual{width:100%}
+.es-qr-viewer-timer,.es-qr-viewer-status{margin:12px 0 0;font-size:.85rem;font-variant-numeric:tabular-nums}
+.es-qr-viewer-timer{color:#805e2b}.es-qr-viewer-status{color:#923345}
+.es-qr-viewer-timer:empty,.es-qr-viewer-status:empty{display:none}
+@media(prefers-reduced-motion:reduce){.es-qr-viewer[open]{animation:none}}
+@media print{.es-qr-viewer,.es-qr-hint{display:none!important}}

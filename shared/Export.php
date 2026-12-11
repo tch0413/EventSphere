@@ -20,7 +20,7 @@ function esReportRefundSummary(array $u,int $id): never {
 function exportHandle(string $page): void {
  if($page==='ticket_pdf'){
   $document=$_GET['document']??null;
-  if($document!==null){must(is_string($document)&&in_array($document,['receipt','admission'],true),'Invalid ticket document.');customerTicketExport($document);}
+  if($document!==null){must(is_string($document)&&in_array($document,['receipt','admission','receipt_pass'],true),'Invalid ticket document.');customerTicketExport($document);}
   $u=requireLogin();$id=(int)($_GET['order_id']??0);
   $o=one('SELECT * FROM booking_orders WHERE id=?',[$id]);must((bool)$o&&((int)$o['user_id']===(int)$u['id']||isAdmin())&&$o['status']==='paid','Ticket export not permitted.');
   if(!isAdmin()){$_GET['order_id']=$id;customerTicketExport('admission');}

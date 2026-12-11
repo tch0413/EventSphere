@@ -5,6 +5,18 @@ require_once dirname(__DIR__).'/app/search.php';
 function checkinText(string $label): string {
  $index=array_search(localeCode(),['ms','zh-CN','zh-TW'],true);
  $labels=[
+  'Use external scanner'=>['Gunakan pengimbas luaran','使用外接扫描器','使用外接掃描器'],
+  'External scanner input'=>['Input pengimbas luaran','外接扫描器输入','外接掃描器輸入'],
+  'Event and session are identified automatically.'=>['Acara dan sesi dikenal pasti secara automatik.','自动识别活动和场次。','自動識別活動與場次。'],
+  'Validating admission pass…'=>['Mengesahkan pas kemasukan…','正在验证入场凭证…','正在驗證入場憑證…'],
+  'Recording admission…'=>['Merekod kemasukan…','正在记录入场…','正在記錄入場…'],
+  'Validate entry code'=>['Sahkan kod kemasukan','验证入场代码','驗證入場代碼'],
+  'Valid admission pass'=>['Pas kemasukan sah','有效入场凭证','有效入場憑證'],
+  'Decrease quantity'=>['Kurangkan kuantiti','减少数量','減少數量'],
+  'Increase quantity'=>['Tambah kuantiti','增加数量','增加數量'],
+  'Confirm admission'=>['Sahkan kemasukan','确认入场','確認入場'],
+  'Select at least one attendee.'=>['Pilih sekurang-kurangnya seorang peserta.','请选择至少一位入场者。','請選擇至少一位入場者。'],
+  'Next admission'=>['Kemasukan seterusnya','下一次验票','下一次驗票'],
   'Admission control'=>['Kawalan kemasukan','入场管理','入場管理'],
   'Admission history'=>['Sejarah kemasukan','入场历史','入場歷史'],
   'Scan tickets'=>['Imbas tiket','扫描门票','掃描門票'],
@@ -115,11 +127,11 @@ function checkinTicketDetails(int $ticketId): ?array {
 }
 
 /** Lock the booking and its ticket rows before confirmation. One booking = one session. */
-function checkinBookingRows(int $orderId,array $u,int $eventId,int $sessionId,bool $lock=false): array {
- $o=one("SELECT o.id,o.booking_ref,o.status,o.session_id,s.event_id,s.label session_label,s.start_at,s.end_at,s.status session_status,e.title event_title,e.status event_status FROM booking_orders o JOIN event_sessions s ON s.id=o.session_id JOIN events e ON e.id=s.event_id WHERE o.id=?".($lock?' FOR UPDATE':''),[$orderId]);
+function checkinBookingRows(int $orderId,array $u,?int $eventId,?int $sessionId,bool $lock=false): array {
+ $o=one("SELECT o.id,o.booking_ref,o.status,o.session_id,s.event_id,s.label session_label,s.start_at,s.end_at,s.status session_status,e.title event_title,e.status event_status,v.name venue_name FROM booking_orders o JOIN event_sessions s ON s.id=o.session_id JOIN events e ON e.id=s.event_id JOIN venues v ON v.id=s.venue_id WHERE o.id=?".($lock?' FOR UPDATE':''),[$orderId]);
  must((bool)$o&&$o['status']==='paid','Booking not available for admission.');
- must((int)$o['event_id']===$eventId,'Ticket belongs to a different event.');
- must((int)$o['session_id']===$sessionId,'Booking belongs to a different session.');
+ must($eventId===null||(int)$o['event_id']===$eventId,'Ticket belongs to a different event.');
+ must($sessionId===null||(int)$o['session_id']===$sessionId,'Booking belongs to a different session.');
  must(checkinCanAccessTicket($u,$o),'Staff check-in permission or shift is not active.');
  must(in_array($o['event_status'],['published','ongoing'],true)&&$o['session_status']==='scheduled','Event/session not accepting admission.');
  must(time()>=strtotime($o['start_at'])-3600&&time()<=strtotime($o['end_at'])+3600,'Admission outside approved event session window.');
@@ -163,31 +175,78 @@ function checkinBookingSessionSelect(array $sessions,string $fieldId,int $select
  echo '<div class="mb-3"><label class="form-label" for="'.e($fieldId).'">'.e(checkinText('Admission session')).'</label><select class="form-select" id="'.e($fieldId).'" name="session_id"><option value="">'.e(checkinText('Select a session for booking QR')).'</option>';
  foreach($sessions as $s)echo '<option value="'.e($s['id']).'"'.((int)$s['id']===$selected?' selected':'').'>'.e($s['title'].' · '.$s['label'].' · '.$s['start_at']).'</option>';echo '</select></div>';
 }
+function checkinDelayAttributes(int $ms,string $label): string {
+ return ' data-admission-delay="'.e($ms).'" data-admission-loading="'.e(checkinText($label)).'" data-es-no-loader';
+}
+function checkinCancelPreview(string $label='Cancel'): string {
+ return '<a class="btn btn-outline-secondary" href="'.e(url('checkin',['task'=>'scan','cancel_booking_preview'=>1])).'">'.e(checkinText($label)).'</a>';
+}
 function checkinBookingPreview(array $preview): void {
+ if(($preview['kind']??'booking')==='ticket'){checkinIndividualPreview($preview);return;}
  $d=$preview['data'];$o=$d['order'];
- echo '<section class="card shadow-sm mb-4"><div class="card-header fw-semibold">'.e(checkinText('Booking admission')).'</div><div class="card-body"><h2 class="h5">'.e($o['event_title']).'</h2><p>'.e($o['booking_ref'].' · '.$o['session_label'].' · '.$o['start_at']).'</p><dl class="admission-ticket-details">';
+ echo '<section class="card shadow-sm mb-4 admission-v2-preview"><div class="card-header fw-semibold">'.e(checkinText($d['remaining']?'Valid admission pass':'Admission not recorded')).'</div><div class="card-body"><h2 class="h5">'.e($o['event_title']).'</h2><p>'.e($o['booking_ref'].' · '.$o['session_label'].' · '.$o['start_at'].' · '.($o['venue_name']??'')).'</p><dl class="admission-ticket-details admission-v2-counts">';
  foreach(['Total tickets'=>'total','Admitted'=>'admitted','Remaining admissions'=>'remaining'] as $label=>$key)echo '<div><dt>'.e(checkinText($label)).'</dt><dd>'.e($d[$key]).'</dd></div>';echo '</dl>';
- if(!$d['remaining']){echo '<p>'.e(checkinText('No eligible admissions remain.')).'</p></div></section>';return;}
- echo '<form method="post">'.csrfInput().'<input type="hidden" name="action" value="checkin_scan"><input type="hidden" name="booking_confirm" value="'.e($preview['nonce']).'"><p>'.e(checkinText('Select the number of attendees to admit.')).'</p>';
- foreach($d['categories'] as $id=>$category){$max=count($category['ids']);echo '<div class="mb-3"><label for="admit-'.e($id).'" class="form-label">'.e($category['name']).' ('.e($max).' '.e(checkinText('Remaining admissions')).')</label><input id="admit-'.e($id).'" class="form-control" name="admit_qty['.e($id).']" type="number" min="0" max="'.e($max).'" step="1" value="0" required>';if($category['eligibility'])echo '<small>'.e($category['eligibility']).'</small>';echo '</div>';}
- echo '<label class="form-check mb-3"><input type="checkbox" name="eligibility_confirmed" value="1" class="form-check-input"><span class="form-check-label">'.e(checkinText('Confirm restricted-category eligibility')).'</span></label><button class="btn btn-primary" type="submit">'.e(checkinText('Confirm admission')).'</button> <a class="btn btn-outline-secondary" href="'.e(url('checkin',['task'=>'scan','cancel_booking_preview'=>1])).'">'.e(checkinText('Cancel')).'</a></form></div></section>';
+ if(!$d['remaining']){echo '<p>'.e(checkinText('No eligible admissions remain.')).'</p>'.checkinCancelPreview('Next admission').'</div></section>';return;}
+ echo '<form method="post"'.checkinDelayAttributes(1000,'Recording admission…').'>'.csrfInput().'<input type="hidden" name="action" value="checkin_scan"><input type="hidden" name="booking_confirm" value="'.e($preview['nonce']).'"><p>'.e(checkinText('Select the number of attendees to admit.')).'</p>';
+ $restricted=false;
+ foreach($d['categories'] as $id=>$category){$max=count($category['ids']);$restricted=$restricted||!empty($category['eligibility']);echo '<div class="admission-v2-quantity"><div><label for="admit-'.e($id).'" class="form-label">'.e($category['name']).'</label><small class="d-block">'.e($max).' '.e(checkinText('Remaining admissions')).'</small>';if($category['eligibility'])echo '<small class="d-block">'.e($category['eligibility']).'</small>';echo '</div><div class="admission-v2-stepper" data-admission-stepper><button type="button" class="btn btn-outline-secondary" data-admission-step="-1" aria-label="'.e(checkinText('Decrease quantity')).'">−</button><input id="admit-'.e($id).'" class="form-control" name="admit_qty['.e($id).']" type="number" min="0" max="'.e($max).'" step="1" value="0" required><button type="button" class="btn btn-outline-secondary" data-admission-step="1" aria-label="'.e(checkinText('Increase quantity')).'">+</button></div></div>';}
+ echo '<p class="text-danger" role="alert" data-admission-selection-error hidden>'.e(checkinText('Select at least one attendee.')).'</p>';
+ if($restricted)checkinEligibilityCheckbox();
+ echo '<button class="btn btn-primary" type="submit">'.e(checkinText('Confirm admission')).'</button> '.checkinCancelPreview().'</form></div></section>';
+}
+function checkinEligibilityCheckbox(): void {
+ echo '<label class="form-check mb-3"><input type="checkbox" name="eligibility_confirmed" value="1" class="form-check-input"><span class="form-check-label">'.e(checkinText('Confirm restricted-category eligibility')).'</span></label>';
+}
+/** Resolve and validate the individual ticket from its credential, never from a client event selection. */
+function checkinIndividualRows(int $ticketId,array $u,bool $isManual,string $payload,string $code,bool $lock=false): array {
+ $t=one('SELECT t.*,o.session_id,s.event_id,s.start_at,s.end_at,s.status session_status,e.status event_status,c.eligibility,e.title event_title,s.label session_label,v.name venue_name,c.name ticket_type FROM tickets t JOIN booking_items bi ON bi.id=t.booking_item_id JOIN ticket_categories c ON c.id=bi.category_id JOIN booking_orders o ON o.id=bi.order_id JOIN event_sessions s ON s.id=o.session_id JOIN events e ON e.id=s.event_id JOIN venues v ON v.id=s.venue_id WHERE t.id=?'.($lock?' FOR UPDATE':''),[$ticketId]);
+ must((bool)$t,'Ticket not recognised.');
+ must(checkinCanAccessTicket($u,$t),'Staff check-in permission or shift is not active.');
+ if(!$isManual)must(decodeTicketPayload($payload)===$ticketId,'QR token is invalid or has been superseded by a formal transfer.');
+ else must(hash_equals(strtoupper((string)$t['ticket_code']),strtoupper($code)),'Manual admission code has been superseded by a formal transfer.');
+ if($t['status']==='void')must(false,'Ticket cancelled or void.');
+ must($t['status']==='valid','Ticket invalid, refunded, disputed or awaiting refund review.');
+ must(!$t['checked_in_at']&&!(bool)scalar('SELECT COUNT(*) FROM checkins WHERE ticket_id=?',[$ticketId]),'Ticket already checked in; first entry is recorded once.');
+ must(in_array($t['event_status'],['published','ongoing'],true)&&$t['session_status']==='scheduled','Event/session not accepting admission.');
+ must(time()>=strtotime($t['start_at'])-3600&&time()<=strtotime($t['end_at'])+3600,'Admission outside approved event session window.');
+ return $t;
+}
+function checkinIndividualCommit(array $pending,array $u,bool $eligibilityConfirmed): array {
+ return tx(function()use($pending,$u,$eligibilityConfirmed){
+  $ticketId=(int)$pending['ticket_id'];$isManual=(bool)$pending['manual'];
+  $t=checkinIndividualRows($ticketId,$u,$isManual,$pending['payload'],$pending['code'],true);
+  must((int)$t['event_id']===(int)$pending['event']&&(int)$t['session_id']===(int)$pending['session']&&$t['eligibility']===$pending['data']['eligibility'],'Booking admission changed. Scan again.');
+  if($t['eligibility'])must($eligibilityConfirmed,'Restricted category requires manual eligibility confirmation.');
+  q('INSERT INTO checkins(ticket_id,staff_id) VALUES(?,?)',[$ticketId,$u['id']]);q('UPDATE tickets SET checked_in_at=NOW() WHERE id=?',[$ticketId]);
+  audit($isManual?'manual_checkin':'qr_checkin','tickets',$ticketId,$isManual?'justified manual admission':'first admission');
+  return ['ticket_id'=>$ticketId,'event_id'=>(int)$t['event_id'],'admitted'=>true,'message'=>'Ticket admitted. Exactly one first check-in recorded.'];
+ });
+}
+function checkinIndividualPreview(array $preview): void {
+ $t=$preview['data'];
+ echo '<section class="card shadow-sm mb-4 admission-v2-preview"><div class="card-header fw-semibold">'.e(checkinText('Valid admission pass')).'</div><div class="card-body"><h2 class="h5">'.e($t['event_title']).'</h2><dl class="admission-ticket-details">';
+ foreach(['ticket_code'=>'Ticket ID','ticket_type'=>'Ticket type','session_label'=>'Session','venue_name'=>'Venue','start_at'=>'Date & time'] as $key=>$label)echo '<div><dt>'.e(checkinText($label)).'</dt><dd>'.e($t[$key]).'</dd></div>';
+ echo '</dl><p class="mt-3">'.e(checkinText('Remaining admissions')).': 1</p><form method="post"'.checkinDelayAttributes(1000,'Recording admission…').'>'.csrfInput().'<input type="hidden" name="action" value="checkin_scan"><input type="hidden" name="booking_confirm" value="'.e($preview['nonce']).'">';
+ if($t['eligibility']){echo '<p>'.e($t['eligibility']).'</p>';checkinEligibilityCheckbox();}
+ echo '<button class="btn btn-primary" type="submit">'.e(checkinText('Confirm admission')).'</button> '.checkinCancelPreview().'</form></div></section>';
 }
 function checkinHandle(): void {
  if(!posted('checkin_scan')&&!posted('checkin_manual'))return;
  $u=requireRole('staff','admin');
  $ticketId=0;$eventId=0;$payload='';$code='';
  try {
+  must(isAdmin()||in_array('checkin',staffPermissions($u),true),'Admission control requires staff check-in permission.');
   if(posted('checkin_scan')&&isset($_POST['booking_confirm'])){
    $pending=$_SESSION['booking_admission_preview']??null;unset($_SESSION['booking_admission_preview']);
    must(is_array($pending)&&(int)$pending['staff']===(int)$u['id']&&$pending['expires']>=time()&&hash_equals($pending['nonce'],req('booking_confirm',64)),'Admission preview expired. Scan again.');
    $eventId=(int)$pending['event'];
+   if(($pending['kind']??'booking')==='ticket'){
+    $ticketId=(int)$pending['ticket_id'];$_SESSION['admission_result']=checkinIndividualCommit($pending,$u,($_POST['eligibility_confirmed']??null)==='1');go('checkin',['task'=>'scan']);
+   }
    $result=checkinBookingCommit($pending,$u,$_POST['admit_qty']??null,($_POST['eligibility_confirmed']??null)==='1');
    $_SESSION['admission_result']=$result+['ticket_id'=>0,'event_id'=>$eventId,'admitted'=>true,'message'=>'Booking admission recorded.'];go('checkin',['task'=>'scan']);
   }
   unset($_SESSION['booking_admission_preview']);
-  $selectedEvent=checkinPositiveQuery($_POST['event_id']??null);must($selectedEvent!==null,'Select an active event for admission.');$eventId=$selectedEvent;
-  $events=array_map(static fn($event)=>(int)$event['id'],checkinEventOptions($u));
-  must(in_array($eventId,$events,true),'Select an active event for admission.');
   $isManual=posted('checkin_manual');
   if($isManual){
    $code=req('ticket_code',50);$ticket=one('SELECT id FROM tickets WHERE ticket_code=?',[$code]);must((bool)$ticket,'Ticket reference not found.');
@@ -196,29 +255,16 @@ function checkinHandle(): void {
    $payload=req('qr_payload',200);
    if(str_starts_with($payload,'ESB:')){
     $orderId=decodeBookingAdmissionPayload($payload);must($orderId!==null,'Invalid booking QR.');
-    $sessionId=checkinPositiveQuery($_POST['session_id']??null);must($sessionId!==null,'Select a session for booking QR');
-    $data=checkinBookingRows($orderId,$u,$eventId,$sessionId);
+    $data=checkinBookingRows($orderId,$u,null,null);
+    $eventId=(int)$data['order']['event_id'];$sessionId=(int)$data['order']['session_id'];
     $_SESSION['booking_admission_preview']=['nonce'=>bin2hex(random_bytes(16)),'staff'=>(int)$u['id'],'order_id'=>$orderId,'event'=>$eventId,'session'=>$sessionId,'payload'=>$payload,'expires'=>time()+300,'data'=>$data];go('checkin',['task'=>'scan']);
    }
    $ticketId=decodeTicketPayload($payload)??0;must($ticketId>0,'QR token is invalid or has been superseded by a formal transfer.');
   }
-  tx(function()use($u,$ticketId,$eventId,$isManual,$payload,$code){
-   $t=one('SELECT t.*,o.session_id,s.event_id,s.start_at,s.end_at,s.status session_status,e.status event_status,c.eligibility FROM tickets t JOIN booking_items bi ON bi.id=t.booking_item_id JOIN ticket_categories c ON c.id=bi.category_id JOIN booking_orders o ON o.id=bi.order_id JOIN event_sessions s ON s.id=o.session_id JOIN events e ON e.id=s.event_id WHERE t.id=? FOR UPDATE',[$ticketId]);
-   must((bool)$t,'Ticket not recognised.');
-   must(checkinCanAccessTicket($u,$t),'Staff check-in permission or shift is not active.');
-   if(!$isManual)must(decodeTicketPayload($payload)===$ticketId,'QR token is invalid or has been superseded by a formal transfer.');
-   else must(hash_equals(strtoupper((string)$t['ticket_code']),strtoupper($code)),'Manual admission code has been superseded by a formal transfer.');
-   must((int)$t['event_id']===$eventId,'Ticket belongs to a different event.');
-   if($t['status']==='void')must(false,'Ticket cancelled or void.');
-   must($t['status']==='valid','Ticket invalid, refunded, disputed or awaiting refund review.');
-   must(!$t['checked_in_at']&&!(bool)scalar('SELECT COUNT(*) FROM checkins WHERE ticket_id=?',[$ticketId]),'Ticket already checked in; first entry is recorded once.');
-   must(in_array($t['event_status'],['published','ongoing'],true)&&$t['session_status']==='scheduled','Event/session not accepting admission.');
-   must(time()>=strtotime($t['start_at'])-3600&&time()<=strtotime($t['end_at'])+3600,'Admission outside approved event session window.');
-   if($t['eligibility'])must(isset($_POST['eligibility_confirmed']),'Restricted category requires manual eligibility confirmation.');
-   q('INSERT INTO checkins(ticket_id,staff_id) VALUES(?,?)',[$ticketId,$u['id']]);q('UPDATE tickets SET checked_in_at=NOW() WHERE id=?',[$ticketId]);
-   audit($isManual?'manual_checkin':'qr_checkin','tickets',$ticketId,$isManual?'justified manual admission':'first admission');
-  });
-  $_SESSION['admission_result']=['ticket_id'=>$ticketId,'event_id'=>$eventId,'admitted'=>true,'message'=>'Ticket admitted. Exactly one first check-in recorded.'];
+  $t=checkinIndividualRows($ticketId,$u,$isManual,$payload,$code);
+  $eventId=(int)$t['event_id'];
+  $_SESSION['booking_admission_preview']=['kind'=>'ticket','nonce'=>bin2hex(random_bytes(16)),'staff'=>(int)$u['id'],'ticket_id'=>$ticketId,'event'=>$eventId,'session'=>(int)$t['session_id'],'manual'=>$isManual,'payload'=>$payload,'code'=>$code,'expires'=>time()+300,'data'=>array_intersect_key($t,array_flip(['event_title','ticket_code','ticket_type','session_label','venue_name','start_at','eligibility']))];
+  go('checkin',['task'=>'scan']);
  }catch(PDOException $error){
   if(!in_array((int)($error->errorInfo[1]??0),[1062,1205,1213],true)&&(string)$error->getCode()!=='40001')throw $error;
   $_SESSION['admission_result']=['ticket_id'=>0,'event_id'=>$eventId,'admitted'=>false,'message'=>'Booking admission changed. Scan again.'];
@@ -371,9 +417,9 @@ function checkinView(): void {
   endPanel();return;
  }
  $result=$_SESSION['admission_result']??null;unset($_SESSION['admission_result']);
- $selectedEvent=(string)(is_array($result)?($result['event_id']??''):'');
  $resultTicket=is_array($result)&&!empty($result['ticket_id'])?checkinTicketDetails((int)$result['ticket_id']):null;
- $events=checkinEventOptions($u);$sessions=checkinBookingSessions($u);
+ $events=checkinEventOptions($u);
+ echo '<link rel="stylesheet" href="assets/admission-v2.css?v='.e((string)filemtime(dirname(__DIR__).'/assets/admission-v2.css')).'">';
  if(isset($_GET['cancel_booking_preview']))unset($_SESSION['booking_admission_preview']);
  $preview=$_SESSION['booking_admission_preview']??null;
  if(is_array($preview)&&(int)$preview['staff']===(int)$u['id']&&$preview['expires']>=time()){checkinBookingPreview($preview);return;}
@@ -382,21 +428,17 @@ function checkinView(): void {
  if(!$events)echo '<div class="alert alert-warning">'.e(checkinText(isAdmin()?'No active events are available.':'No active assigned event shifts are available.')).'</div>';
  echo '<section class="admission-grid">';
  echo '<article class="card shadow-sm admission-scanner-card"><div class="card-header fw-semibold">'.e(checkinText('Camera scanner')).'</div><div class="card-body">';
- echo '<p class="text-muted">'.e(checkinText('Scan, upload, or enter the signed QR payload. Admission is recorded only after server validation.')).'</p>';
+ echo '<p class="text-muted">'.e(checkinText('Event and session are identified automatically.')).'</p>';
+ echo '<div class="admission-scanner-tabs" role="tablist" aria-label="'.e(checkinText('Camera scanner')).'"><button class="admission-scanner-tab is-active" id="admission-tab-scan" type="button" role="tab" aria-selected="true" aria-controls="admission-panel-scan" data-admission-tab="scan">'.e(checkinText('Scan QR')).'</button><button class="admission-scanner-tab" id="admission-tab-upload" type="button" role="tab" aria-selected="false" aria-controls="admission-panel-upload" data-admission-tab="upload">'.e(checkinText('Upload QR')).'</button><button class="admission-scanner-tab" id="admission-tab-manual" type="button" role="tab" aria-selected="false" aria-controls="admission-panel-manual" data-admission-tab="manual">'.e(checkinText('Manual')).'</button></div>';
  echo '<div class="admission-camera-stage" id="admission-camera-stage"><video id="admission-camera" class="admission-camera" playsinline muted aria-label="'.e(checkinText('Camera scanner')).'"></video><div class="admission-camera-placeholder" id="admission-camera-placeholder" aria-hidden="true"><svg viewBox="0 0 48 48" focusable="false"><path d="M8 16h7l3-4h12l3 4h7v21H8z"/><circle cx="24" cy="26" r="7"/></svg></div><span class="admission-camera-corner top-left" aria-hidden="true"></span><span class="admission-camera-corner top-right" aria-hidden="true"></span><span class="admission-camera-corner bottom-left" aria-hidden="true"></span><span class="admission-camera-corner bottom-right" aria-hidden="true"></span><span class="admission-camera-scanline" aria-hidden="true"></span></div><canvas id="admission-frame" hidden></canvas>';
  echo '<div class="admission-camera-controls"><button class="btn btn-outline-primary" id="admission-camera-start" type="button">'.e(checkinText('Start camera')).'</button><button class="btn btn-outline-secondary" id="admission-camera-switch" type="button" disabled>'.e(checkinText('Switch camera')).'</button><button class="btn btn-outline-secondary" id="admission-camera-retry" type="button" hidden>'.e(checkinText('Retry')).'</button><button class="btn btn-outline-secondary" id="admission-camera-stop" type="button" disabled>'.e(checkinText('Stop camera')).'</button></div>';
  echo '<p class="admission-camera-status" id="admission-camera-status" role="status" aria-live="polite" data-off="'.e(checkinText('Camera is off.')).'" data-starting="'.e(checkinText('Starting camera…')).'" data-reading-image="'.e(checkinText('Reading QR image…')).'" data-live="'.e(checkinText('Camera ready. Point it at a QR code.')).'" data-unsupported="'.e(checkinText('Camera access is not available in this browser. Use QR image upload or external scanner input.')).'" data-https="'.e(checkinText('Camera access needs HTTPS. Use HTTPS, localhost, or 127.0.0.1; a LAN IP address is not treated as localhost.')).'" data-permission="'.e(checkinText('Camera permission was denied. Allow camera access in browser settings and try again.')).'" data-no-camera="'.e(checkinText('No camera was found.')).'" data-camera-busy="'.e(checkinText('The camera is already in use. Close other apps using it and retry.')).'" data-camera-error="'.e(checkinText('Unable to start the camera. Use image upload or an external scanner instead.')).'" data-no-qr="'.e(checkinText('No QR code was found in that image.')).'" data-no-decoder="'.e(checkinText('The QR decoder is unavailable. Use external scanner input.')).'" data-detected="'.e(checkinText('QR detected. Validating admission with the server…')).'"><span class="admission-status-dot" aria-hidden="true"></span><span id="admission-camera-message">'.e(checkinText('Camera is off.')).'</span></p>';
- echo '<div class="admission-scanner-tabs" role="tablist" aria-label="'.e(checkinText('Camera scanner')).'"><button class="admission-scanner-tab is-active" id="admission-tab-scan" type="button" role="tab" aria-selected="true" aria-controls="admission-panel-scan" data-admission-tab="scan">'.e(checkinText('Scan QR')).'</button><button class="admission-scanner-tab" id="admission-tab-upload" type="button" role="tab" aria-selected="false" aria-controls="admission-panel-upload" data-admission-tab="upload">'.e(checkinText('Upload QR')).'</button><button class="admission-scanner-tab" id="admission-tab-manual" type="button" role="tab" aria-selected="false" aria-controls="admission-panel-manual" data-admission-tab="manual">'.e(checkinText('Manual')).'</button></div>';
- echo '<div class="admission-scanner-panels"><section class="admission-scanner-panel" id="admission-panel-scan" role="tabpanel" aria-labelledby="admission-tab-scan"><form id="admission-scan-form" method="post">'.csrfInput().'<input type="hidden" name="action" value="checkin_scan">';
- checkinEventSelect($events,$selectedEvent,'admission-event-scan');checkinBookingSessionSelect($sessions,'admission-session-scan',(int)($result['session_id']??0));
- echo '<label class="form-label" for="admission-qr">'.e(checkinText('Signed QR payload / external scanner input')).'</label><input class="form-control mb-3" id="admission-qr" name="qr_payload" type="text" maxlength="200" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="admission-scanner-help" required><p id="admission-scanner-help" class="form-text">'.e(checkinText('Your browser will request camera access when you start scanning. Use HTTPS or localhost.')).'</p><label class="form-check mb-3"><input class="form-check-input" type="checkbox" name="eligibility_confirmed" value="1"><span class="form-check-label">'.e(checkinText('Confirm restricted-category eligibility')).'</span></label><button class="btn btn-primary" type="submit">'.e(checkinText('Validate QR')).'</button></form></section>';
- echo '<section class="admission-scanner-panel" id="admission-panel-upload" role="tabpanel" aria-labelledby="admission-tab-upload"><form id="admission-upload-form" method="post">'.csrfInput().'<input type="hidden" name="action" value="checkin_scan"><input type="hidden" id="admission-upload-payload" name="qr_payload">';
- checkinEventSelect($events,$selectedEvent,'admission-event-upload');checkinBookingSessionSelect($sessions,'admission-session-upload',(int)($result['session_id']??0));
- echo '<label class="form-label" for="admission-image">'.e(checkinText('Choose QR image')).'</label><input class="form-control mb-3" id="admission-image" type="file" accept="image/*" aria-describedby="admission-image-help"><p class="form-text" id="admission-image-help">'.e(checkinText('Scan, upload, or enter the signed QR payload. Admission is recorded only after server validation.')).'</p><label class="form-check mb-3"><input class="form-check-input" type="checkbox" name="eligibility_confirmed" value="1"><span class="form-check-label">'.e(checkinText('Confirm restricted-category eligibility')).'</span></label><button class="btn btn-primary" type="submit">'.e(checkinText('Validate QR')).'</button></form></section>';
- echo '<section class="admission-scanner-panel" id="admission-panel-manual" role="tabpanel" aria-labelledby="admission-tab-manual"><form id="admission-manual-form" method="post">'.csrfInput().'<input type="hidden" name="action" value="checkin_manual">';
- checkinEventSelect($events,$selectedEvent,'admission-event-manual');
+ echo '<div class="admission-scanner-panels"><section class="admission-scanner-panel" id="admission-panel-scan" role="tabpanel" aria-labelledby="admission-tab-scan"><form id="admission-scan-form" method="post"'.checkinDelayAttributes(1500,'Validating admission pass…').'>'.csrfInput().'<input type="hidden" name="action" value="checkin_scan">';
+ echo '<p id="admission-scanner-help" class="form-text">'.e(checkinText('Your browser will request camera access when you start scanning. Use HTTPS or localhost.')).'</p><details class="admission-v2-external"><summary>'.e(checkinText('Use external scanner')).'</summary><label class="form-label" for="admission-qr">'.e(checkinText('External scanner input')).'</label><input class="form-control mb-3" id="admission-qr" name="qr_payload" type="text" maxlength="200" autocomplete="off" autocapitalize="off" spellcheck="false" required><button class="btn btn-primary" type="submit">'.e(checkinText('Validate QR')).'</button></details></form></section>';
+ echo '<section class="admission-scanner-panel" id="admission-panel-upload" role="tabpanel" aria-labelledby="admission-tab-upload"><form id="admission-upload-form" method="post"'.checkinDelayAttributes(2000,'Validating admission pass…').'>'.csrfInput().'<input type="hidden" name="action" value="checkin_scan"><input type="hidden" id="admission-upload-payload" name="qr_payload">';
+ echo '<label class="form-label" for="admission-image">'.e(checkinText('Choose QR image')).'</label><input class="form-control mb-3" id="admission-image" type="file" accept="image/*" aria-describedby="admission-image-help"><p class="form-text" id="admission-image-help">'.e(checkinText('Event and session are identified automatically.')).'</p></form></section>';
+ echo '<section class="admission-scanner-panel" id="admission-panel-manual" role="tabpanel" aria-labelledby="admission-tab-manual"><form id="admission-manual-form" method="post"'.checkinDelayAttributes(1500,'Validating admission pass…').'>'.csrfInput().'<input type="hidden" name="action" value="checkin_manual">';
  echo '<div class="mb-3"><label class="form-label" for="manual-ticket-code">'.e(checkinText('Manual admission code (TK-...)')).'</label><input class="form-control" id="manual-ticket-code" name="ticket_code" type="text" maxlength="50" required></div>';
  echo '<div class="mb-3"><label class="form-label" for="manual-ticket-reason">'.e(checkinText('Reason for manual admission')).'</label><textarea class="form-control" id="manual-ticket-reason" name="reason" rows="3" maxlength="250" minlength="10" required></textarea></div>';
- echo '<label class="form-check mb-3"><input class="form-check-input" type="checkbox" name="eligibility_confirmed" value="1"><span class="form-check-label">'.e(checkinText('Verified any restricted category eligibility')).'</span></label>';
- echo '<button class="btn btn-primary" type="submit">'.e(checkinText('Record manual admission')).'</button></form></section></div></div></article></section>';
+ echo '<button class="btn btn-primary" type="submit">'.e(checkinText('Validate entry code')).'</button></form></section></div></div></article></section>';
 }

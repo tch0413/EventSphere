@@ -1,6 +1,92 @@
 (function () {
   "use strict";
 
+  // Both Staff and Admin use this controller, including the preview-only page.
+  var submitting = false;
+  var submitTimer = 0;
+  var finishLoading = null;
+  var previousLabel = "";
+  var loaderLabel = document.querySelector("[data-es-loader] .es-loading-label");
+  var submittedForm = null;
+  var lockedButtons = [];
+  function resetSubmission() {
+    window.clearTimeout(submitTimer);
+    submitTimer = 0;
+    if (finishLoading) finishLoading();
+    finishLoading = null;
+    if (loaderLabel && submittedForm) loaderLabel.textContent = previousLabel;
+    if (submittedForm) submittedForm.removeAttribute("inert");
+    document.body.classList.remove("admission-v2-loading");
+    submittedForm = null;
+    lockedButtons.forEach(function (button) { button.disabled = false; });
+    lockedButtons = [];
+    submitting = false;
+  }
+  document.querySelectorAll("[data-admission-stepper]").forEach(function (stepper) {
+    var field = stepper.querySelector("input");
+    var minus = stepper.querySelector('[data-admission-step="-1"]');
+    var plus = stepper.querySelector('[data-admission-step="1"]');
+    function update() {
+      var n = Number(field.value);
+      var error = stepper.closest("form").querySelector("[data-admission-selection-error]");
+      if (error && n > 0) error.hidden = true;
+      minus.disabled = !Number.isInteger(n) || n <= Number(field.min);
+      plus.disabled = !Number.isInteger(n) || n >= Number(field.max);
+    }
+    [minus, plus].forEach(function (button) {
+      button.addEventListener("click", function () {
+        if (submitting) return;
+        var n = Number(field.value) + Number(button.dataset.admissionStep);
+        if (Number.isInteger(n) && n >= Number(field.min) && n <= Number(field.max)) field.value = String(n);
+        update();
+      });
+    });
+    field.addEventListener("input", update);
+    update();
+  });
+  document.querySelectorAll("form[data-admission-delay]").forEach(function (targetForm) {
+    targetForm.addEventListener("submit", function (event) {
+      event.preventDefault();
+      if (submitting || !targetForm.reportValidity()) return;
+      // Avoid submitting an empty selection even if each individual category permits zero.
+      var quantities = Array.from(targetForm.querySelectorAll("[data-admission-stepper] input"));
+      if (quantities.length && !quantities.some(function (field) { return Number(field.value) > 0; })) {
+        var error = targetForm.querySelector("[data-admission-selection-error]");
+        if (error) error.hidden = false;
+        quantities[0].focus();
+        return;
+      }
+      submitting = true;
+      submittedForm = targetForm;
+      if (document.getElementById("admission-scan-form")) stopCamera();
+      lockedButtons = Array.from(document.querySelectorAll("form[data-admission-delay] button[type=submit]:not(:disabled)"));
+      lockedButtons.forEach(function (button) { button.disabled = true; });
+      targetForm.setAttribute("inert", "");
+      document.body.classList.add("admission-v2-loading");
+      var delay = 0;
+      if (window.esLoading && typeof window.esLoading.begin === "function") {
+        if (loaderLabel) {
+          previousLabel = loaderLabel.textContent;
+          loaderLabel.textContent = targetForm.dataset.admissionLoading;
+        }
+        finishLoading = window.esLoading.begin();
+        // Existing global loader has a 120 ms appearance threshold. Delay BEFORE POST,
+        // never while database locks are held. Keep the loader visible through navigation.
+        delay = Number(targetForm.dataset.admissionDelay) + 120;
+      }
+      submitTimer = window.setTimeout(function () {
+        submitTimer = 0;
+        HTMLFormElement.prototype.submit.call(targetForm);
+      }, delay);
+    });
+  });
+  window.addEventListener("pagehide", resetSubmission);
+  window.addEventListener("pageshow", function (event) { if (event.persisted) resetSubmission(); });
+  window.addEventListener("keydown", function (event) {
+    // Only cancel a delay before the POST has been sent, never a committed admission.
+    if (event.key === "Escape" && submitTimer) { event.preventDefault(); resetSubmission(); }
+  });
+
   var form = document.getElementById("admission-scan-form");
   if (!form) return;
 
@@ -64,7 +150,7 @@
   }
 
   function submitPayload(payload, targetForm, targetInput) {
-    if (!payload) return;
+    if (!payload || submitting) return;
     targetInput.value = payload;
     stopCamera();
     if (typeof targetForm.requestSubmit === "function") {
@@ -94,7 +180,7 @@
   }
 
   function scanFrame() {
-    if (!scanning || busy) return;
+    if (!scanning || busy || submitting) return;
     frameRequest = window.requestAnimationFrame(scanFrame);
     if (Date.now() - lastScanAt < 160 || video.readyState < 2) return;
     lastScanAt = Date.now();
@@ -161,6 +247,7 @@
   }
 
   async function startCamera(deviceId) {
+    if (submitting) return;
     if (window.isSecureContext === false) {
       showCameraError({ name: "SecurityError" });
       return;
@@ -261,12 +348,16 @@
     preferredFacingMode = preferredFacingMode === "environment" ? "user" : "environment";
     startCamera();
   });
+  var uploadRequest = 0;
   imageInput.addEventListener("change", async function () {
+    if (submitting) return;
+    var request = ++uploadRequest;
     var file = imageInput.files && imageInput.files[0];
     if (!file) return;
     setStatus("readingImage", "starting");
     try {
       var payload = await decodeFile(file);
+      if (request !== uploadRequest || submitting || scannerCard.dataset.activeTab !== "upload") return;
       if (payload) {
         setStatus("detected", "detected");
         submitPayload(payload, uploadForm, uploadPayload);
@@ -274,7 +365,10 @@
         setStatus("noQr", "error");
       }
     } catch (error) {
+      if (request !== uploadRequest || submitting) return;
       setStatus(typeof window.jsQR === "function" ? "noQr" : "noDecoder", "error");
+    } finally {
+      if (request === uploadRequest) imageInput.value = "";
     }
   });
 
@@ -296,6 +390,9 @@
 
   document.querySelectorAll("[data-admission-tab]").forEach(function (tab) {
     tab.addEventListener("click", function () {
+      if (submitting) return;
+      ++uploadRequest;
+      imageInput.value = "";
       var selected = tab.dataset.admissionTab;
       if (selected !== "scan") stopCamera();
       document.querySelectorAll("[data-admission-tab]").forEach(function (item) {

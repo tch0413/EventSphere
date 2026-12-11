@@ -7,6 +7,7 @@ require_once dirname(__DIR__).'/features/BundleOffers.php';
 require_once dirname(__DIR__).'/features/EarlyBird.php';
 require_once dirname(__DIR__).'/features/RewardLedger.php';
 require_once __DIR__.'/BookingPayment.php';
+require_once dirname(__DIR__).'/shared/CustomerTickets.php';
 function bookingText(string $message): string {return function_exists('tr')?tr($message):$message;}
 function proportionalDiscounts(array $prices,int $discount): array {
  $subtotal=array_sum($prices);must($discount>=0&&$discount<=$subtotal,'Invalid allocated discount.');
@@ -386,6 +387,13 @@ function bookingHandle(): void {
    header('Content-Type: application/json; charset=UTF-8');header('Cache-Control: no-store, private');
    echo json_encode($challenge,JSON_THROW_ON_ERROR);exit;
   }
+  if(array_key_exists('payment_status_check',$_POST)){
+   must($_POST['payment_status_check']==='1','Invalid payment status request.');
+   $key=req('attempt_key',100);$version=req('checkout_version',64);
+   must(preg_match('/\A[a-f0-9]{32}\z/',$key)===1&&preg_match('/\A[a-f0-9]{64}\z/',$version)===1,'Invalid payment status request.');
+   $snapshot=bookingPaymentRecoverySnapshot($orderId,(int)$u['id'],$key,$version);
+   header('Content-Type: application/json; charset=UTF-8');header('Cache-Control: no-store, private');echo json_encode($snapshot,JSON_THROW_ON_ERROR);exit;
+  }
   $key=req('attempt_key',100);
   $orderInfo=one('SELECT session_id FROM booking_orders WHERE id=? AND user_id=?',[$orderId,$u['id']]);must((bool)$orderInfo,'Unknown booking.');
   $paidRedirect=false;
@@ -466,10 +474,14 @@ function bookingHandle(): void {
    $program=one('SELECT * FROM reward_programs WHERE active=1 ORDER BY id LIMIT 1');
    if($program && cents($o['grand_total'])>0){$earned=rewardEarnedPoints(cents($o['grand_total']),(float)$program['points_per_myr']);
     if($earned>0){$expiry=rewardsSchemaReady()?rewardsExpiryAt((int)($program['points_expiry_days']??0)):null;rewardsWriteLedgerEntry((int)$u['id'],$orderId,$earned,'earn','earn-'.$orderId,$expiry);}}
-   notify((int)$u['id'],'Booking confirmed: '.$o['booking_ref'],'Tickets issued. Access your individual QR tickets in your '.APP_NAME.' dashboard.');
+   notify((int)$u['id'],'Booking confirmed: '.$o['booking_ref'],'Tickets issued. Access your shared booking QR and manual entry codes in your '.APP_NAME.' dashboard.');
    audit('booking_paid','booking_orders',$orderId);
-   $paidRedirect=true;return 'Simulated payment successful. Individual QR tickets issued.';
-  });message($notice);if($paidRedirect)go('customer_tickets',['order_id'=>$orderId]);go('booking',['order_id'=>$orderId]);
+   $paidRedirect=true;return 'Simulated payment successful. Your receipt and admission pass are ready.';
+  });message($notice);
+  if(($_SERVER['HTTP_X_ES_PAYMENT']??'')==='1'){
+   header('Content-Type: application/json; charset=UTF-8');header('Cache-Control: no-store, private');echo json_encode(['paid'=>$paidRedirect],JSON_THROW_ON_ERROR);exit;
+  }
+  go('booking',['order_id'=>$orderId]);
  }
  if($a==='cancel_order'){
   $u=requireLogin();$id=positive('order_id');$lookup=one('SELECT session_id FROM booking_orders WHERE id=? AND user_id=?',[$id,$u['id']]);must((bool)$lookup,'Booking access denied.');tx(function()use($u,$id,$lookup){
@@ -1056,6 +1068,7 @@ function bookingView(): void {
  if($eventId){
   $ev=one("SELECT e.*,v.name AS venue_name FROM events e JOIN venues v ON v.id=e.venue_id WHERE e.id=? AND e.status='published' AND (e.visible_before_sales=1 OR e.sales_start<=NOW())",[$eventId]);must((bool)$ev,'Event not open to public.');must(venueBookingAllowed((int)$ev['venue_id']),venueBookingMessage());
   [$eventTitle,$eventDescription]=eventText((int)$ev['id'],$ev['title'],$ev['description']);
+  echo '<p class="mb-3"><a class="btn btn-outline-secondary" href="'.e(url('event_details',['event_id'=>$eventId])).'">← '.e(bookingNavigationText('Back to event details')).'</a></p>';
   bookingProgress('choose');
   echo '<section class="customer-booking-event" aria-labelledby="customer-booking-event-title"><p class="customer-booking-eyebrow">'.e(tr('Choose tickets')).'</p><h2 id="customer-booking-event-title">'.e($eventTitle).'</h2><p>'.e($eventDescription).'</p><dl><div><dt>'.e(tr('Venue')).'</dt><dd>'.e($ev['venue_name']).'</dd></div><div><dt>'.e(tr('Maximum tickets per booking')).'</dt><dd>'.e($ev['max_per_order']).'</dd></div><div><dt>'.e(tr('Booking hold')).'</dt><dd>'.e($ev['hold_minutes']).' '.e(tr('minutes')).'</dd></div><div><dt>'.e(tr('Fee per paid ticket')).'</dt><dd>'.e(money($ev['fee_per_ticket'])).'</dd></div></dl></section>';
   echo '<p class="customer-booking-intro">'.e(tr('Select a session and quantity. Availability is checked again when you reserve.')).'</p>';
@@ -1083,7 +1096,7 @@ function bookingView(): void {
      echo '<strong class="customer-booking-ticket__price">'.e($c['type']==='free'?tr('Free admission'):money($c['price'])).'</strong>';
      if($c['type']==='paid'&&(float)$ev['fee_per_ticket']>0)echo '<small>'.e(tr('Plus fee per ticket')).': '.e(money($ev['fee_per_ticket'])).'</small>';
      echo '<small data-ops-category="'.(int)$c['id'].'">'.e($available).' '.e(tr('available')).'</small></div>';
-     if($canReserve)echo '<div class="customer-booking-quantity"><label for="'.e($fieldId).'">'.e(tr('Quantity')).'</label><input id="'.e($fieldId).'" aria-label="'.e(tr('Quantity')).' '.e($c['name']).'" aria-describedby="'.e($fieldId).'-help" class="form-control" type="number" inputmode="numeric" name="qty['.(int)$c['id'].']" min="0" max="'.$quantityMax.'" step="1" value="0"'.('').'><small id="'.e($fieldId).'-help">'.e(tr('Maximum')).' '.$quantityMax.'</small></div>';
+     if($canReserve)echo '<div class="customer-booking-quantity"><label for="'.e($fieldId).'">'.e(tr('Quantity')).'</label><div class="t4y-selection-stepper" data-selection-stepper><button type="button" data-selection-minus hidden aria-label="'.e(bookingNavigationText('Decrease quantity').' — '.$c['name']).'">−</button><input id="'.e($fieldId).'" aria-label="'.e(tr('Quantity')).' '.e($c['name']).'" aria-describedby="'.e($fieldId).'-help" class="form-control" type="number" inputmode="numeric" name="qty['.(int)$c['id'].']" min="0" max="'.$quantityMax.'" step="1" value="0"'.('').'><button type="button" data-selection-plus hidden aria-label="'.e(bookingNavigationText('Increase quantity').' — '.$c['name']).'">+</button></div><small id="'.e($fieldId).'-help">'.e(tr('Maximum')).' '.$quantityMax.'</small></div>';
      elseif(!$available)echo '<span class="badge text-bg-secondary">'.e(tr('Sold out')).'</span>';
      echo '</article>';
     }
@@ -1111,7 +1124,7 @@ function bookingView(): void {
    }elseif($u&&$open&&!in_array('customer',$u['roles'],true))echo '<p>'.e(tr('Only customer accounts can book tickets.')).'</p>';
   }
   if(!$ss)echo '<p class="alert alert-info">'.e(tr('No upcoming sessions are available for this event.')).'</p>';
-  echo '<script defer src="assets/booking-selection.js?v=1"></script>';
+  echo '<link rel="stylesheet" href="assets/booking-selection.css?v='.e((string)filemtime(dirname(__DIR__).'/assets/booking-selection.css')).'"><script defer src="assets/booking-selection.js?v='.e((string)filemtime(dirname(__DIR__).'/assets/booking-selection.js')).'"></script>';
   echo '<p><a class="btn btn-outline-primary" href="'.e(url(user()?'customer_events':'home')).'">← '.e(tr('Back to events')).'</a></p>';
   return;
  }
@@ -1126,12 +1139,19 @@ function bookingView(): void {
   $status=bookingDisplayStatus($o);
   if(!adminTaskEnabled()&&$owner&&$status==='paid'){
    bookingProgress('confirmed');
-   echo '<section class="customer-booking-confirmation" aria-labelledby="customer-booking-confirmation-title"><p class="customer-booking-eyebrow">'.e(tr('Booking reference')).' · '.e($o['booking_ref']).'</p><h2 id="customer-booking-confirmation-title">'.e(tr('Booking confirmed')).'</h2><p role="status">'.e(tr('Your booking is confirmed. Your tickets are ready in My tickets.')).'</p><dl><div><dt>'.e(tr('Event')).'</dt><dd>'.e($o['event_title']).'</dd></div><div><dt>'.e(tr('Session')).'</dt><dd>'.e($o['session_label']).' · '.e($o['start_at']).' MYT</dd></div><div><dt>'.e(tr('Venue')).'</dt><dd>'.e($o['venue_name']).'</dd></div></dl><dl class="customer-booking-totals"><div><dt>'.e(tr('Subtotal')).'</dt><dd>'.e(money($o['subtotal'])).'</dd></div><div><dt>'.e(tr('Discount')).'</dt><dd>−'.e(money($o['discount_total'])).'</dd></div><div><dt>'.e(tr('Fees')).'</dt><dd>'.e(money($o['fee_total'])).'</dd></div><div class="customer-booking-totals__grand"><dt>'.e(tr('Total paid')).'</dt><dd>'.e(money($o['grand_total'])).'</dd></div></dl><div class="customer-booking-confirmation__actions"><a class="btn btn-primary" href="'.e(url('customer_tickets',['order_id'=>$id])).'">'.e(tr('View my tickets')).'</a><a class="btn btn-outline-primary" href="'.e(url('customer_bookings')).'">'.e(tr('View my bookings')).'</a><a class="btn btn-outline-primary" href="'.e(url('ticket_pdf',['order_id'=>$id,'document'=>'receipt'])).'">'.e(tr('Payment receipt')).'</a></div></section>';
+   customerBookingReceiptPage($u,$o,$items);
    return;
   }
-  if(!adminTaskEnabled()&&$owner)bookingProgress('checkout');
+  if(!adminTaskEnabled()&&$owner&&$status==='expired'){
+   bookingPaymentExpiredView($o);return;
+  }
+  if(!adminTaskEnabled()&&$owner){
+   echo '<p class="mb-3"><a class="btn btn-outline-secondary" href="'.e(url('customer_bookings')).'">← '.e(bookingNavigationText('Back to my bookings')).'</a></p>';
+   bookingProgress('checkout');
+   if(($_GET['payment_review']??'')==='1')echo '<p class="alert alert-warning" role="status">'.e(bookingNavigationText('The payment response could not be confirmed. Review the current booking status before retrying.')).'</p>';
+  }
   if(adminTaskEnabled()&&adminTaskIs('order_payments')){panel('Payment attempts');$pay=all('SELECT method,status,amount,created_at FROM payment_transactions WHERE order_id=? ORDER BY id DESC',[$id]);tbl(['Method','Status','Amount','Recorded at'],array_map(fn($t)=>[e($t['method']),b($t['status']),money($t['amount']),e($t['created_at'])],$pay));endPanel();return;}
-  if(adminTaskIs('detail')){panel('Order '.$o['booking_ref']);echo '<p>Event: '.e($o['event_title']).' · Session: '.e($o['session_label']).' · '.e($o['start_at']).' MYT · Status: '.b($status).'</p>';
+  if(adminTaskIs('detail')){panel('Order '.$o['booking_ref']);if(!adminTaskEnabled()&&$owner)echo '<div id="booking-review" tabindex="-1" class="t4y-booking-review"></div>';echo '<p>Event: '.e($o['event_title']).' · Session: '.e($o['session_label']).' · '.e($o['start_at']).' MYT · Status: <span data-t4y-order-status data-failed-label="'.e(tr('failed')).'">'.b($status).'</span></p>';
   if(!adminTaskEnabled())echo '<p class="customer-booking-context">'.e(tr('Venue')).': '.e($o['venue_name']).'</p>';
   if(!adminTaskEnabled()){
    echo '<div class="table-responsive customer-booking-summary-table"><table class="table"><thead><tr><th>'.e(tr('Ticket')).'</th><th>'.e(tr('Quantity')).'</th><th>'.e(tr('Ticket price')).'</th><th>'.e(tr('Fee')).'</th><th>'.e(tr('Line total')).'</th></tr></thead><tbody>';
@@ -1160,6 +1180,8 @@ function bookingView(): void {
   if(in_array($status,['pending','failed'],true)&&$owner){
    $version=bookingCheckoutVersion($o,$items);
    $attempts=(int)scalar('SELECT COUNT(*) FROM payment_transactions WHERE order_id=?',[$id]);
+   $canEdit=bookingEditable($o,$attempts,time());
+   $canRemoveForEdit=$attempts===0&&$o['status']==='pending'&&!empty($o['discount_source']);
    if($attempts===0){
     $candidates=bookingDiscountCandidates($o,$items,(int)$u['id']);$recommended=bookingBestDiscount($candidates);
     panel('Rewards & Discounts');
@@ -1215,11 +1237,26 @@ function bookingView(): void {
     echo '<script defer src="assets/checkout-discounts.js?v='.e((string)filemtime(dirname(__DIR__).'/assets/checkout-discounts.js')).'"></script></div>';
     endPanel();
    }
-   if(bookingEditable($o,$attempts,time())){
-    echo '<h3 class="h6">Edit ticket quantities</h3><p class="small text-muted">Original categories only. The reservation deadline will not restart. To change discounts or add categories, cancel and make a new booking.</p>';
+   if($canEdit){
+    echo '<section id="booking-edit" class="t4y-booking-editor" aria-labelledby="booking-edit-title"><h3 id="booking-edit-title" class="h6">'.e(bookingNavigationText('Edit ticket quantities')).'</h3><p class="small text-muted">'.e(bookingNavigationText('Original ticket categories only. Updating does not extend the reservation. Review your new total before paying.')).'</p>';
     startForm('update_booking',['order_id'=>$id,'checkout_version'=>$version]);
-    foreach($items as $item)field('qty['.$item['category_id'].']',$item['category_name'],'number',$item['qty'],'min="0" max="100" required');
-    endForm('Update booking');
+    $sessionId=(int)$o['session_id'];$editInfo=sessionBookingInfo($sessionId);
+    $oldQuantity=array_sum(array_map(fn($item)=>(int)$item['qty'],$items));
+    $editLimit=max(0,min((int)($editInfo['max_per_order']??0),$oldQuantity+(int)inventory($sessionId)['available']));
+    echo '<div data-booking-editor-quantities data-limit="'.$editLimit.'" data-invalid="'.e(bookingNavigationText('Select at least one ticket within the available limits.')).'" data-unsaved="'.e(bookingNavigationText('Preview only. Save your new quantities before paying.')).'">';
+    foreach($items as $item){
+     $category=(int)$item['category_id'];$qty=(int)$item['qty'];$price=cents($item['unit_price']);$fee=cents($item['unit_fee']);
+     $max=max(0,min(100,$editLimit,$qty+(int)inventory($sessionId,$category)['available']));$inputId='booking-edit-qty-'.$category;
+     echo '<div class="t4y-editor-ticket" data-editor-ticket data-unit-cents="'.($price+$fee).'"><div><label class="t4y-editor-ticket-name" for="'.$inputId.'">'.e($item['category_name']).'</label><div class="small text-muted">'.e(money($item['unit_price'])).' '.e(tr('per ticket')).($fee>0?' · '.e(tr('Fee')).': '.e(money($item['unit_fee'])):'').'</div></div><div class="t4y-editor-stepper"><button type="button" data-editor-minus hidden aria-label="'.e(bookingNavigationText('Decrease quantity').' — '.$item['category_name']).'">−</button><input class="form-control" id="'.$inputId.'" type="number" name="qty['.$category.']" value="'.$qty.'" min="0" max="'.$max.'" step="1" inputmode="numeric" required data-editor-qty><button type="button" data-editor-plus hidden aria-label="'.e(bookingNavigationText('Increase quantity').' — '.$item['category_name']).'">+</button></div></div>';
+    }
+    echo '<div class="t4y-editor-preview"><span>'.e(bookingNavigationText('Updated price preview')).'</span><strong data-editor-total aria-live="polite" aria-atomic="true">'.e(money($o['grand_total'])).'</strong></div><p class="small text-muted mb-2" data-editor-note role="status">'.e(bookingNavigationText('Preview only. Save your new quantities before paying.')).'</p></div>';
+    echo '<button class="btn btn-primary t4y-editor-update" type="submit" data-editor-save>'.e(bookingNavigationText('Update booking')).'</button></form><script defer src="assets/booking-edit-quantity.js?v='.e((string)filemtime(dirname(__DIR__).'/assets/booking-edit-quantity.js')).'"></script>';
+    echo '</section>';
+   }elseif($canRemoveForEdit){
+    echo '<section id="booking-edit" class="t4y-booking-editor"><h3 class="h6">'.e(bookingNavigationText('Edit ticket quantities')).'</h3><p class="small text-muted">'.e(bookingNavigationText('Remove the selected discount before changing ticket quantities. You can select an eligible discount again after updating.')).'</p>';
+    echo '</section>';
+   }elseif($attempts>0){
+    echo '<p class="small text-muted">'.e(bookingNavigationText('Ticket quantities are locked after a payment attempt. You may retry payment while the reservation is valid.')).'</p>';
    }
    bookingPaymentView($o,$version);echo '<div class="mt-3">'.postButton('cancel_order','Cancel booking','btn btn-outline-danger',['order_id'=>$id]).'</div>';
   }elseif($status==='expired')echo '<p class="alert alert-warning">This reservation expired. Inventory has been released. Make a new booking to continue.</p>';

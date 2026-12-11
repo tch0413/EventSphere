@@ -1,0 +1,12 @@
+/* Ticket selection only: keep the same stepper treatment as the checkout editor. */
+.customer-booking-session .customer-booking-ticket{grid-template-columns:minmax(0,1fr) minmax(146px,auto)}
+.customer-booking-quantity .t4y-selection-stepper{display:flex;align-items:center;gap:.3rem}
+.customer-booking-quantity .t4y-selection-stepper button[hidden]{display:none!important}
+.customer-booking-quantity .t4y-selection-stepper button{flex:0 0 44px;width:44px;height:44px;padding:0;border:1px solid #d9c89f;border-radius:50%;background:#fff;color:#142e43;font-size:1.25rem;line-height:1;transition:background .15s,border-color .15s}
+.customer-booking-quantity .t4y-selection-stepper button:hover:not(:disabled){background:#f0e7d2;border-color:#b69245}
+.customer-booking-quantity .t4y-selection-stepper button:disabled{opacity:.4;cursor:not-allowed}
+.customer-booking-quantity .t4y-selection-stepper input[readonly]{appearance:textfield;-moz-appearance:textfield;flex:0 0 3rem;width:3rem;min-height:44px;border:0;background:transparent;text-align:center;padding:.25rem;font-weight:700;box-shadow:none;color:#142e43}
+.customer-booking-quantity .t4y-selection-stepper input[readonly]::-webkit-inner-spin-button,.customer-booking-quantity .t4y-selection-stepper input[readonly]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.customer-booking-quantity .t4y-selection-stepper button:focus-visible{outline:2px solid #142e43;outline-offset:2px}
+@media(max-width:575px){.customer-booking-session .customer-booking-ticket{grid-template-columns:minmax(0,1fr)}.customer-booking-session .customer-booking-quantity{grid-template-columns:minmax(0,1fr) auto;align-items:center}.customer-booking-session .customer-booking-quantity small{grid-column:1/-1;text-align:right}}
+@media(prefers-reduced-motion:reduce){.customer-booking-quantity .t4y-selection-stepper button{transition:none}}

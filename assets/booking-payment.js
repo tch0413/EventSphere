@@ -60,7 +60,13 @@
      control.required = active && control.type !== 'hidden';
     });
    });
-   if (proceed) proceed.disabled = expired;
+   if (proceed) proceed.disabled = expired || submitting;
+   const back = root.querySelector('[data-t4y-back]');
+   if (back) back.disabled = submitting;
+   root.querySelectorAll('[data-t4y-step]').forEach(step => {
+    if (step.dataset.t4yStep === (authorising ? 'details' : 'method')) step.setAttribute('aria-current', 'step');
+    else step.removeAttribute('aria-current');
+   });
    if (stage) {
     submit.disabled = expired || submitting || !authorising || (qrActive() && (qrLoading || !qrToken.value || qrDeadline <= performance.now()));
     if (qrRefresh) qrRefresh.disabled = expired || submitting || qrLoading;
@@ -70,6 +76,7 @@
   }
 
   function showStage(active) {
+   if (submitting) return;
    clearQr();
    authorising = active;
    selection.hidden = active;
@@ -118,6 +125,7 @@
     return;
    }
    submitting = true;
+   sync();
    submit.disabled = true;
    if (qrRefresh) qrRefresh.disabled = true;
    submit.setAttribute('aria-busy', 'true');

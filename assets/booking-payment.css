@@ -45,7 +45,33 @@
 @media(prefers-reduced-motion:reduce){.t4y-payment .t4y-pay-submit[aria-busy=true]::after{animation:none}}
 
  .t4y-payment [hidden]{display:none!important}
-.t4y-pay-stage{border:1px solid #d9c89f;border-radius:12px;padding:clamp(1rem,3vw,1.5rem);background:#fbf9f3}.t4y-pay-stage .t4y-pay-details{padding:0 0 1rem}.t4y-pay-stage p{font-size:.85rem;margin:.6rem 0}.t4y-pay-stage .form-control,.t4y-pay-stage .form-select{min-height:44px}.t4y-pay-stage label{display:block;margin:.8rem 0 .35rem;font-size:.88rem;font-weight:650;color:#24354a}.t4y-pay-stage h4{color:#142e43}.t4y-pay-qr{display:grid;justify-items:center;gap:.45rem;padding:1rem;border:1px solid #e4dcc7;border-radius:10px;background:#fff}.t4y-pay-qr strong{color:#142e43;font-size:1.05rem}.t4y-pay-back{width:100%;margin-top:.65rem;min-height:44px}
+.t4y-pay-stage{border:1px solid #d9c89f;border-radius:12px;padding:clamp(1rem,3vw,1.5rem);background:#fbf9f3}.t4y-pay-stage .t4y-pay-details{padding:0 0 1rem}.t4y-pay-stage p{font-size:.85rem;margin:.6rem 0}.t4y-pay-stage .form-control,.t4y-pay-stage .form-select{min-height:44px}.t4y-pay-stage label{display:block;margin:.8rem 0 .35rem;font-size:.88rem;font-weight:650;color:#24354a}.t4y-pay-stage h4{color:#142e43}.t4y-pay-qr{display:grid;justify-items:center;gap:.45rem;padding:1rem;border:1px solid #e4dcc7;border-radius:10px;background:#fff}.t4y-pay-qr strong{color:#142e43;font-size:1.05rem}.t4y-pay-back{margin:0 0 .85rem;min-height:44px}
 .t4y-pay-stage [data-t4y-profile-network][hidden]{display:none!important}.t4y-pay-stage .t4y-demo-qr{margin:0 auto}
 
 .t4y-pay-qr .t4y-demo-qr{width:min(232px,100%);height:auto;aspect-ratio:1;background:#fff;image-rendering:pixelated}.t4y-pay-qr [data-t4y-qr-countdown]{font-variant-numeric:tabular-nums;color:#142e43}.t4y-pay-qr [data-t4y-qr-status]:empty{display:none}.t4y-pay-qr [data-t4y-qr-refresh]{min-height:44px}
+
+/* Checkout navigation is scoped to the booking page; shared styles stay unchanged. */
+.t4y-booking-review,#booking-edit,#booking-payment{scroll-margin-top:100px}
+.t4y-booking-editor{border:1px solid #d9c89f;border-radius:12px;padding:1rem;margin:1rem 0;background:#fbf9f3}
+.t4y-checkout-steps{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem;padding:0;list-style:none;margin:1rem 0}
+.t4y-checkout-steps li{border:1px solid #d9e0e8;border-radius:8px;padding:.65rem;font-size:.83rem;color:#475569;overflow-wrap:anywhere}
+.t4y-checkout-steps li[aria-current=step]{border-color:#b69245;color:#142e43;background:#fbf9f3;font-weight:700}
+
+/* Checkout quantity editor only. The original numeric input remains a no-JS fallback. */
+.t4y-booking-editor .t4y-editor-ticket{display:flex;justify-content:space-between;align-items:center;gap:1rem;padding:.75rem 0;border-bottom:1px solid #e9e2d3}
+.t4y-booking-editor .t4y-editor-ticket-name{display:block;font-weight:650;color:#142e43;margin-bottom:.2rem;overflow-wrap:anywhere}
+.t4y-booking-editor .t4y-editor-stepper{display:flex;align-items:center;gap:.3rem;flex:none}
+.t4y-booking-editor .t4y-editor-stepper input{width:4.5rem;text-align:center}
+.t4y-booking-editor .t4y-editor-stepper button[hidden]{display:none!important}
+.t4y-booking-editor .t4y-editor-stepper button{width:44px;height:44px;padding:0;border:1px solid #d9c89f;border-radius:50%;background:#fff;color:#142e43;font-size:1.25rem;line-height:1;transition:background .15s,border-color .15s}
+.t4y-booking-editor .t4y-editor-stepper button:hover:not(:disabled){background:#f0e7d2;border-color:#b69245}
+.t4y-booking-editor .t4y-editor-stepper button:disabled{opacity:.4;cursor:not-allowed}
+.t4y-booking-editor .t4y-editor-stepper input[readonly]{appearance:textfield;-moz-appearance:textfield;width:3rem;border:0;background:transparent;padding:.25rem;font-weight:700;box-shadow:none;color:#142e43}
+.t4y-booking-editor .t4y-editor-stepper input[readonly]::-webkit-inner-spin-button,.t4y-booking-editor .t4y-editor-stepper input[readonly]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.t4y-booking-editor .t4y-editor-preview{display:flex;justify-content:space-between;gap:.75rem;align-items:center;margin:.9rem 0 .35rem;color:#475569}
+.t4y-booking-editor .t4y-editor-preview strong{color:#142e43;font-variant-numeric:tabular-nums}
+.t4y-booking-editor .t4y-editor-update{width:100%;min-height:44px;background:#142e43;border-color:#142e43;color:#fff}
+.t4y-booking-editor .t4y-editor-update:hover:not(:disabled){background:#1b3a52;border-color:#1b3a52}
+.t4y-booking-editor :focus-visible{outline:3px solid #b69245;outline-offset:2px}
+@media(max-width:400px){.t4y-booking-editor .t4y-editor-ticket{flex-wrap:wrap}.t4y-booking-editor .t4y-editor-stepper{margin-left:auto}}
+@media(prefers-reduced-motion:reduce){.t4y-booking-editor .t4y-editor-stepper button{transition:none}}

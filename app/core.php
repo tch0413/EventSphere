@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__.'/search.php';
-require_once __DIR__.'/search.php';
+require_once __DIR__.'/list_sort.php';
 require_once __DIR__.'/demo_email_policy.php';
 require_once dirname(__DIR__) . '/config.php';
 
@@ -54,7 +54,7 @@ function token(int $bytes=24): string {return bin2hex(random_bytes($bytes));}
 function csrf(): string {return (string)($_SESSION['csrf']??=token());}
 function csrfInput(): string {return '<input type="hidden" name="csrf" value="'.e(csrf()).'">';}
 function verifyCsrf(): void { if(!hash_equals(csrf(),(string)($_POST['csrf']??'')))throw new DomainException('Invalid form token, refresh the page.'); }
-function url(string $page, array $params=[]): string {return '?'.http_build_query(array_merge(['page'=>$page],$params));}
+function url(string $page, array $params=[]): string {return '?'.http_build_query(array_merge(['page'=>$page],esSortPaginationParams($page,$params)));}
 function go(string $page='dashboard', array $params=[]): never {header('Location: '.url($page,$params),true,303); exit;}
 function message(string $value,string $type='success'): void {$_SESSION['flash']=['message'=>$value,'type'=>$type];}
 function audit(string $action,string $entity,int $id=0,string $detail=''): void {

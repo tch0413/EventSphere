@@ -67,14 +67,15 @@ function customerTicketsView(array $u): void {
  $order=filter_var($_GET['order_id']??null,FILTER_VALIDATE_INT,['options'=>['min_range'=>1]])?:0;
  // Limit bookings, not ticket rows, so a booking is never truncated by pagination.
  $select=customerTicketSelect();$from=strstr($select,' FROM tickets t');
- $orders=all('SELECT DISTINCT o.id AS order_id,(o.id=?) AS preferred'.$from.customerTicketBucketSql($bucket).' ORDER BY preferred DESC,o.id DESC LIMIT 150',[$order,$u['id'],$u['email']]);
+ $orders=all('SELECT DISTINCT o.id AS order_id,(o.id=?) AS preferred,o.booking_ref,e.title,s.start_at'.$from.customerTicketBucketSql($bucket).esSortOrder('customer_tickets').' LIMIT 150',[$order,$u['id'],$u['email']]);
  $ids=array_map(static fn($row)=>(int)$row['order_id'],$orders);
  $tickets=$ids?all($select.' AND o.id IN ('.implode(',',array_fill(0,count($ids),'?')).') ORDER BY (o.id=?) DESC,o.id DESC,t.id ASC',array_merge([$u['id'],$u['email']],$ids,[$order])):[];
  customerTicketAssets();echo '<section class="customer-section-heading"><div><div class="customer-section-kicker">'.e(tr('YOUR ADMISSIONS')).'</div><h2>'.e(tr('My tickets')).'</h2><p>'.e(tr('Your admission tickets and payment receipts.')).'</p></div></section>';
  echo '<nav class="es-ticket-tabs" aria-label="'.e(tr('Ticket status')).'">';foreach(['all'=>'All tickets','upcoming'=>'Upcoming','past'=>'Past events','unavailable'=>'Unavailable'] as $key=>$label)echo '<a class="btn '.($bucket===$key?'btn-primary':'btn-outline-primary').'"'.($bucket===$key?' aria-current="page"':'').' href="'.e(url('customer_tickets',['status'=>$key])).'">'.e(tr($label)).'</a>';echo '</nav>';
+ esSortBar('customer_tickets');
  if(!$tickets){if($bucket==='all')customerEmpty('No tickets issued yet','Your tickets will appear after a successful checkout.','customer_events','Explore events');else echo '<p class="es-ticket-unavailable">'.e(tr('No tickets match the selected status.')).'</p>';return;}
  $groups=[];foreach($tickets as $t)$groups[(int)$t['order_id']][]=$t;
- foreach($groups as $id=>$group){echo '<section class="es-ticket-group">';customerBookingTicketCard($group,$u,false,customerTicketReceipt($u,$id));echo '</section>';}
+ foreach($ids as $id){$group=$groups[$id]??[];if(!$group)continue;echo '<section class="es-ticket-group">';customerBookingTicketCard($group,$u,false,customerTicketReceipt($u,$id));echo '</section>';}
 
 }
 function customerTicketExport(string $document): never {

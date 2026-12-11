@@ -210,7 +210,8 @@ function sessionView(): void {
   if($from!==''){$where[]='s.start_at>=?';$params[]=$from.' 00:00:00';}
   if($to!==''){$toDate=new DateTimeImmutable($to,new DateTimeZone(APP_TZ));$where[]='s.start_at<?';$params[]=$toDate->modify('+1 day')->format('Y-m-d').' 00:00:00';}
   $clause=$where?' WHERE '.implode(' AND ',$where):'';
-  $list=all('SELECT s.*,e.title event_title,e.venue_id assigned_venue_id,v.name venue_name FROM event_sessions s JOIN events e ON e.id=s.event_id JOIN venues v ON v.id=s.venue_id'.$clause.' ORDER BY s.start_at DESC LIMIT 150',$params);
+  $list=all('SELECT s.*,e.title event_title,e.venue_id assigned_venue_id,v.name venue_name FROM event_sessions s JOIN events e ON e.id=s.event_id JOIN venues v ON v.id=s.venue_id'.$clause.esSortOrder('sessions').' LIMIT 150',$params);
+ esSortBar('sessions');
   echo '<div class="event-sessions-page">';
   echo '<form method="get" class="event-session-filters"><input type="hidden" name="page" value="session"><input type="hidden" name="task" value="list">';
   if($eventId)echo '<input type="hidden" name="event_id" value="'.(int)$eventId.'">';

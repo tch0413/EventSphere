@@ -225,6 +225,7 @@ function layoutBottom(?array $resolvedUser=null,bool $userResolved=false): void 
  if($page==='checkin')echo '<script src="assets/jsqr.min.js?v='.e((string)filemtime(dirname(__DIR__).'/assets/jsqr.min.js')).'" defer></script><script src="assets/admission-control.js?v='.e((string)filemtime(dirname(__DIR__).'/assets/admission-control.js')).'" defer></script>';
  uamClientAssets();
  echo '<link rel="stylesheet" href="assets/live-search.css?v='.e((string)filemtime(dirname(__DIR__).'/assets/live-search.css')).'"><script defer src="assets/live-search.js?v='.e((string)filemtime(dirname(__DIR__).'/assets/live-search.js')).'"></script>';
+ echo '<link rel="stylesheet" href="assets/list-sort.css?v='.e((string)filemtime(dirname(__DIR__).'/assets/list-sort.css')).'"><script defer src="assets/list-sort.js?v='.e((string)filemtime(dirname(__DIR__).'/assets/list-sort.js')).'"></script>';
  echo '<script defer src="assets/account-ui.js?v='.e((string)filemtime(dirname(__DIR__).'/assets/account-ui.js')).'"></script>';
  if($page==='customer_bookings')echo '<script src="assets/booking-history.js?v='.e((string)filemtime(dirname(__DIR__).'/assets/booking-history.js')).'" defer></script>';
  if((adminWorkspaceActive($u,$page)||roleOperationsWorkspace($u,$page)==='organiser')&&in_array($page,['booking','category'],true))echo '<script defer src="assets/ticket-operations.js?v='.e((string)filemtime(dirname(__DIR__).'/assets/ticket-operations.js')).'"></script>';

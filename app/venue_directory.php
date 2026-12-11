@@ -14,7 +14,7 @@ function venueDirectoryAccess():bool {
   return false;
  }
 }
-function venueUrl(string $page,array $params=[]):string {return '?'.http_build_query(['page'=>$page]+$params);}
+function venueUrl(string $page,array $params=[]):string {return '?'.http_build_query(['page'=>$page]+esSortPaginationParams($page,$params));}
 /** Display aliases only: do not change physical records, IDs or image keys. */
 function venueDisplayLevel(int|string $level): string {
  return match((string)$level){'2'=>'1','3'=>'2','4'=>'3',default=>(string)$level};
@@ -71,7 +71,8 @@ function venueDirectoryView():void {
  try {
   $f=venueQuery($_GET);$levels=array_column(all('SELECT DISTINCT level_no FROM venues ORDER BY level_no'),'level_no');venueFilters($f,'venue',$levels);
   [$where,$params]=venueCriteria($f);
-  $sql='SELECT v.*,p.name parent_name FROM venues v LEFT JOIN venues p ON p.id=v.parent_id'.$where.' ORDER BY v.level_no,v.name,v.id';
+  $sql='SELECT v.*,p.name parent_name FROM venues v LEFT JOIN venues p ON p.id=v.parent_id'.$where.esSortOrder('venues').'';
+ esSortBar('venues');
   if(isAdmin()){
    $total=(int)scalar('SELECT COUNT(*) FROM venues v'.$where,$params);$pages=max(1,(int)ceil($total/6));$page=min($f['venue_page'],$pages);$offset=($page-1)*6;
    $rows=all($sql.' LIMIT 6 OFFSET '.$offset,$params);

@@ -116,7 +116,8 @@ function staffTaskView(): void {
  if(!$admin){$conditions[]='t.staff_user_id=?';$params[]=(int)$u['id'];}
  if($filter!==''){$conditions[]='t.status=?';$params[]=$filter;}
  $where=$conditions?' WHERE '.implode(' AND ',$conditions):'';
- $tasks=all('SELECT t.*,e.title event_title,s.label session_label,u.full_name staff_name FROM staff_tasks t JOIN events e ON e.id=t.event_id LEFT JOIN event_sessions s ON s.id=t.session_id JOIN users u ON u.id=t.staff_user_id'.$where.' ORDER BY t.due_at IS NULL,t.due_at,t.id DESC LIMIT 250',$params);
+ $tasks=all('SELECT t.*,e.title event_title,s.label session_label,u.full_name staff_name FROM staff_tasks t JOIN events e ON e.id=t.event_id LEFT JOIN event_sessions s ON s.id=t.session_id JOIN users u ON u.id=t.staff_user_id'.$where.esSortOrder('staff_tasks').' LIMIT 250',$params);
+ esSortBar('staff_tasks');
 
  echo '<form method="get" class="row g-2 align-items-end mb-3"><input type="hidden" name="page" value="staff_tasks">';
  if($admin)echo '<input type="hidden" name="task" value="list">';

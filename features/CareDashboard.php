@@ -83,7 +83,8 @@ function careAdminRefundQueue(?array $reportFilter=null): void {
  $count=(int)scalar('SELECT COUNT(*)'.$base.$where,$args);$pages=max(1,(int)ceil($count/25));$page=min($pages,max(1,careQueryInt('p')));$offset=($page-1)*25;
  $export=esReportRequested()?esReportOptions():null;
  if($export&&$export[1]!=='page')esReportLimit($count);
- $rows=all('SELECT c.*,o.booking_ref,u.full_name'.$base.$where.' ORDER BY c.id DESC'.($export&&$export[1]!=='page'?'':' LIMIT 25 OFFSET '.$offset),$args);
+ $rows=all('SELECT c.*,o.booking_ref,u.full_name'.$base.$where.esSortOrder('refunds').($export&&$export[1]!=='page'?'':' LIMIT 25 OFFSET '.$offset),$args);
+ esSortBar('refunds');
  if($export){$data=[];foreach($rows as $c){$kind=refundCaseReason($c);$withdrawn=refundIsWithdrawn($c);$data[]=['#'.$c['id'],$c['booking_ref']??'', $c['full_name']??'', $kind?$reasons[$kind]:'Unclassified / legacy',$c['estimate'],$withdrawn?'Request withdrawn':($decisions[$c['approval_status']]??$c['approval_status']),$withdrawn?'':($payouts[$c['financial_status']]??$c['financial_status'])];}
   esReportDeliver('Refund_Requests','Refund requests',[['Case',16],['Booking',22],['Customer',34],['Refund reason',38],['Requested amount',23,'money'],['Decision',24,'status'],['Payout',22,'status']],$data,$export[0],esReportScopeLabel($export[1]),$export[2],array_merge(['Requested amount is the frozen estimate, not a payout confirmation.'],$reportFilter!==null?esReportCentreScopeNotes(...$reportFilter):[]));}
 
@@ -128,7 +129,8 @@ function careAdminPolicyHistory(string $view,?array $reportFilter=null): void {
  $filter=$where?' WHERE '.implode(' AND ',$where):'';
  $count=(int)scalar('SELECT COUNT(*)'.$base.$filter,$args);$pages=max(1,(int)ceil($count/25));$page=min($pages,max(1,careQueryInt('p')));$offset=($page-1)*25;
  $export=esReportRequested()?esReportOptions():null;if($export&&$export[1]!=='page')esReportLimit($count);
- $rows=all('SELECT v.*,e.title event_title,c.name category_name,t.name template_name,('.$current.') is_current'.$base.$filter.' ORDER BY v.published_at DESC,v.id DESC'.($export&&$export[1]!=='page'?'':' LIMIT 25 OFFSET '.$offset),$args);
+ $rows=all('SELECT v.*,e.title event_title,c.name category_name,t.name template_name,('.$current.') is_current'.$base.$filter.esSortOrder('policy_history').($export&&$export[1]!=='page'?'':' LIMIT 25 OFFSET '.$offset),$args);
+ esSortBar('policy_history');
  if($export){$data=[];foreach($rows as $v){$tiers=[];foreach(all('SELECT minimum_seconds,percentage FROM refund_tiers WHERE policy_id=? ORDER BY minimum_seconds DESC',[$v['id']]) as $tier){$seconds=(int)$tier['minimum_seconds'];$tiers[]=($seconds%86400===0?($seconds/86400).' days':$seconds.' seconds').' or more: '.$tier['percentage'].'%';}$data[]=[$v['name'],'v'.$v['version_no'],refundPolicyScope($v),$v['is_current']?'Current':'Previous version',$v['event_title']??'',$v['category_name']??'',implode("\n",$tiers),$v['fee_refundable']?'Refundable':'Not refundable',esReportDate($v['published_at'])];}
  esReportDeliver('Refund_Policies','Published refund policies',[['Policy name',40],['Version',12],['Scope',23],['Status',22],['Event',32],['Ticket category',28],['Refund tiers',45],['Ordinary fees',22],['Published at',24,'date']],$data,$export[0],esReportScopeLabel($export[1]),$export[2],array_merge(['Published versions are immutable; a new version applies to future purchases only.'],$reportFilter!==null?esReportCentreScopeNotes(...$reportFilter):[]));}
  echo '<div class="care-section-heading">'.esReportMenu('Published refund policies',['page'=>'policy','task'=>'list'],array_intersect_key($_GET,array_flip(['policy_view','policy_state','scope','q','p']))).'</div>';

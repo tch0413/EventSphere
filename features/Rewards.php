@@ -344,7 +344,8 @@ function promotionLegacyView(array $u,array $filters): void {
  $admin=in_array('admin',$u['roles'],true);
  $where=$admin?'':' WHERE p.event_id IN (SELECT event_id FROM event_organisers WHERE user_id=?)';
  $params=$admin?[]:[$u['id']];
- $rows=all("SELECT p.*,e.title event_title,(SELECT COUNT(*) FROM promo_redemptions pr WHERE pr.promotion_id=p.id) used FROM promotions p LEFT JOIN events e ON e.id=p.event_id$where ORDER BY p.id DESC",$params);
+ $rows=all("SELECT p.*,e.title event_title,(SELECT COUNT(*) FROM promo_redemptions pr WHERE pr.promotion_id=p.id) used FROM promotions p LEFT JOIN events e ON e.id=p.event_id$where".esSortOrder('promotions'),$params);
+ esSortBar('promotions');
  echo '<div class="alert alert-info" role="status"><strong>'.e(tr('Limited campaign management')).'</strong> '.e(tr('Enhanced campaign details and creation are unavailable pending approval of the promotion schema proposal. Existing promo records remain available.')).'</div>';
  promotionFilterForm($filters,false);
  $rows=array_values(array_filter($rows,fn($p)=>promotionFilterMatches($p,$filters)));
@@ -385,7 +386,8 @@ function promotionCampaignList(array $u): void {
  if(!promotionSchemaReady()){promotionLegacyView($u,$filters);return;}
  $where=$admin?'':' WHERE p.event_id IN (SELECT event_id FROM event_organisers WHERE user_id=?)';
  $params=$admin?[]:[$u['id']];
- $rows=all("SELECT p.*,e.title event_title,ec.name event_category_name,(SELECT COUNT(*) FROM promo_redemptions pr WHERE pr.promotion_id=p.id) used,(SELECT COALESCE(SUM(bo.discount_total),0) FROM promo_redemptions pr JOIN booking_orders bo ON bo.id=pr.order_id WHERE pr.promotion_id=p.id AND bo.status='paid') redeemed_discount FROM promotions p LEFT JOIN events e ON e.id=p.event_id LEFT JOIN event_categories ec ON ec.id=p.event_category_id$where ORDER BY p.id DESC",$params);
+ $rows=all("SELECT p.*,e.title event_title,ec.name event_category_name,(SELECT COUNT(*) FROM promo_redemptions pr WHERE pr.promotion_id=p.id) used,(SELECT COALESCE(SUM(bo.discount_total),0) FROM promo_redemptions pr JOIN booking_orders bo ON bo.id=pr.order_id WHERE pr.promotion_id=p.id AND bo.status='paid') redeemed_discount FROM promotions p LEFT JOIN events e ON e.id=p.event_id LEFT JOIN event_categories ec ON ec.id=p.event_category_id$where".esSortOrder('promotions'),$params);
+ esSortBar('promotions');
  $rows=array_values(array_filter($rows,fn($p)=>promotionFilterMatches($p,$filters)));
  promotionFilterForm($filters);
  echo '<div class="d-flex justify-content-between align-items-center gap-2 flex-wrap mb-3"><p class="text-muted mb-0">'.e((string)count($rows)).' '.e(tr(count($rows)===1?'campaign found':'campaigns found')).' · '.e(tr('Codes are stored securely and cannot be viewed.')).'</p><a class="btn btn-primary" href="'.e(url('rewards',['task'=>'promo_create'])).'">'.e(tr('Create campaign')).'</a></div>';
@@ -448,7 +450,8 @@ function bundleOfferList(array $u): void {
  if(!bundleOfferSchemaReady()){echo '<p class="alert alert-info" role="status">Percentage bundle offers require approval of the bundle schema proposal. Existing fixed-price bundles remain available.</p>';endPanel();return;}
  $admin=in_array('admin',$u['roles'],true);
  $params=$admin?[]:[$u['id']];
- $rows=all("SELECT b.*,e.title event_title,(SELECT COUNT(*) FROM bundle_redemptions r WHERE r.bundle_offer_id=b.id) used FROM bundle_offers b LEFT JOIN events e ON e.id=b.event_id WHERE b.discount_percent IS NOT NULL".($admin?'':' AND b.event_id IN (SELECT event_id FROM event_organisers WHERE user_id=?)')." ORDER BY b.id DESC",$params);
+ $rows=all("SELECT b.*,e.title event_title,(SELECT COUNT(*) FROM bundle_redemptions r WHERE r.bundle_offer_id=b.id) used FROM bundle_offers b LEFT JOIN events e ON e.id=b.event_id WHERE b.discount_percent IS NOT NULL".($admin?'':' AND b.event_id IN (SELECT event_id FROM event_organisers WHERE user_id=?)').esSortOrder('bundles'),$params);
+ esSortBar('bundles');
  if(!$admin)$rows=array_values(array_filter($rows,fn(array $offer):bool=>bundleOfferCanManage($offer,$u)));
  echo '<div class="d-flex justify-content-between align-items-center gap-2 flex-wrap mb-3"><p class="text-muted mb-0">'.e((string)count($rows)).' '.e(tr(count($rows)===1?'bundle offer found':'bundle offers found')).'</p><a class="btn btn-primary" href="'.e(url('rewards',['task'=>'bundle_create'])).'">'.e(tr('Create percentage bundle offer')).'</a></div>';
  if(!$rows)echo '<div class="alert alert-light border mb-0" role="status">'.e(tr('No percentage bundle offers are available for this scope.')).'</div>';

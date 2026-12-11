@@ -66,7 +66,8 @@ function oeDirectory(array $u): void {
  if($search!=='')$where.=' AND '.esSearchSql(['e.title','e.id','e.description','v.name','e.category_tag','e.status'],$search,$args);
  $total=(int)scalar('SELECT COUNT(*) FROM events e JOIN venues v ON v.id=e.venue_id'.$where,$args);
  $pages=max(1,(int)ceil($total/$size));$page=min($page,$pages);$offset=($page-1)*$size;
- $rows=all('SELECT e.id,e.title,e.status,v.name venue_name,(SELECT MIN(s.start_at) FROM event_sessions s WHERE s.event_id=e.id) first_start FROM events e JOIN venues v ON v.id=e.venue_id'.$where.' ORDER BY e.id DESC LIMIT '.$size.' OFFSET '.$offset,$args);
+ $rows=all('SELECT e.id,e.title,e.status,v.name venue_name,(SELECT MIN(s.start_at) FROM event_sessions s WHERE s.event_id=e.id) first_start FROM events e JOIN venues v ON v.id=e.venue_id'.$where.esSortOrder('organiser_events').' LIMIT '.$size.' OFFSET '.$offset,$args);
+ esSortBar('organiser_events');
  $base=['organiser_view'=>'events','search'=>$search,'rows'=>$size,'event_page'=>$page];
  panel(oeText('Manage your events'));echo '<p class="text-muted">'.e(oeText('Double-click an event to open its details. On touch screens, tap the event name.')).'</p><div class="oe-toolbar"><form method="get" class="oe-filter" data-oe-filter><input type="hidden" name="page" value="events"><input type="hidden" name="organiser_view" value="events"><label>'.e(oeText('Search events')).'<input class="form-control" type="search" name="search" maxlength="100" value="'.e($search).'" placeholder="'.e(oeText('Search events')).'"></label><label>'.e(oeText('Rows per page')).'<select class="form-select" name="rows">';
  foreach([10,20,50] as $n)echo '<option value="'.$n.'"'.($n===$size?' selected':'').'>'.$n.'</option>';

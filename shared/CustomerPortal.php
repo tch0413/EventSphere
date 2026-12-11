@@ -52,7 +52,7 @@ function customerPortalView(string $page): void {
     }
 }
 /** Only SICC published events with a future scheduled session are discoverable. */
-function customerVisibleEvents(string $search='',string $category=''): array {
+function customerVisibleEvents(string $search='',string $category='',bool $sortable=false): array {
     $catalog=eventCategoryReady();
     $tag=$catalog?"COALESCE(ec.name,e.category_tag) AS category_tag, ec.id AS event_category_id, ec.icon AS event_category_icon, ec.image_mime AS event_category_image":"e.category_tag";
     $join=$catalog?" LEFT JOIN event_categories ec ON ".eventCategoryMatch("e.category_tag")."=ec.name":"";
@@ -70,7 +70,7 @@ function customerVisibleEvents(string $search='',string $category=''): array {
        FROM events e JOIN venues v ON v.id=e.venue_id$join
        WHERE e.status='published' AND (e.visible_before_sales=1 OR e.sales_start<=NOW())
          AND EXISTS (SELECT 1 FROM event_sessions s WHERE s.event_id=e.id AND s.status='scheduled' AND s.start_at>NOW())
-        $filter ORDER BY next_session ASC, e.id DESC LIMIT 200",$args);
+        $filter".($sortable?esSortOrder('customer_events'):" ORDER BY next_session ASC, e.id DESC")." LIMIT 200",$args);
 }
 /** Render an accessible card with the real configured venue and category pricing. */
 function customerEventCard(array $ev, bool $isSaved=false): void {
@@ -109,7 +109,7 @@ function customerEventsView(bool $dashboard, array $u): void {
     $categories = array_values(array_unique(array_map(static fn(array $x): string=>(string)$x['category_tag'], $events)));
     sort($categories, SORT_NATURAL | SORT_FLAG_CASE);
     if ($category !== '' && !in_array($category, $categories, true)) $category='';
-    $filtered=($search!==''||$category!=='')?customerVisibleEvents($search,$category):$events;
+    $filtered=($search!==''||$category!==''||(!$dashboard&&esSortValue('customer_events')!==''))?customerVisibleEvents($search,$category,!$dashboard):$events;
     $saved = array_map('intval', array_column(all('SELECT event_id FROM favorites WHERE user_id=?',[$u['id']]),'event_id'));
     // Dashboard offers a small recommendation preview; the full directory retains its search and filters.
     $recommended=false;
@@ -127,6 +127,7 @@ function customerEventsView(bool $dashboard, array $u): void {
     echo '</select><button type="submit" class="btn btn-primary">'.e(tr('Find events')).'</button>';
     if($search!==''||$category!=='')echo '<a class="customer-reset-search" href="'.e(url($dashboard?'dashboard':'customer_events')).'">'.e(tr('Clear')).'</a>';
     echo '</form>';
+    if(!$dashboard)esSortBar('customer_events');
     if(!$filtered)echo '<div class="customer-empty-state"><div class="customer-empty-icon" aria-hidden="true">✦</div><h3>'.e(tr('No matching events right now')).'</h3><p>'.e(tr('Try another search, or check back for newly published SICC events.')).'</p><a href="'.e(url($dashboard?'dashboard':'customer_events')).'" class="btn btn-outline-primary">'.e(tr('View all events')).'</a></div>';
     else {echo '<div class="customer-event-grid">';foreach($dashboard?array_slice($recommended?array_values(array_filter($filtered,fn($ev)=>isset($rank[(int)$ev['id']]))):$filtered,0,$previewLimit):$filtered as $ev)customerEventCard($ev,in_array((int)$ev['id'],$saved,true));echo '</div>';}
     if($dashboard&&($recommended||count($filtered)>$previewLimit))echo '<a class="btn btn-outline-primary mt-3" href="'.e(url('customer_events',array_filter(['search'=>$search,'category'=>$category],fn($v)=>$v!==''))).'">'.e(tr('View all events')).' →</a>';
@@ -134,7 +135,8 @@ function customerEventsView(bool $dashboard, array $u): void {
 }
 function customerBookingsView(array $u): void {
     $filters=bookingHistoryFilters((int)$u['id'],$_GET);
-    $orders = all('SELECT o.id,o.booking_ref,o.status,o.grand_total,o.paid_at,o.hold_expires_at,s.label,s.start_at,e.title FROM booking_orders o JOIN event_sessions s ON s.id=o.session_id JOIN events e ON e.id=s.event_id'.$filters['where'].' ORDER BY o.id DESC LIMIT 100',$filters['params']);
+    $orders = all('SELECT o.id,o.booking_ref,o.status,o.grand_total,o.paid_at,o.hold_expires_at,s.label,s.start_at,e.title FROM booking_orders o JOIN event_sessions s ON s.id=o.session_id JOIN events e ON e.id=s.event_id'.$filters['where'].esSortOrder('booking_history').' LIMIT 100',$filters['params']);
+ esSortBar('booking_history');
     echo '<section class="customer-section-heading"><div><div class="customer-section-kicker">'.e(tr('YOUR ORDERS')).'</div><h2>'.e(tr('My bookings')).'</h2><p>'.e(tr('Review bookings, payment status and receipts.')).'</p></div><a class="btn btn-outline-primary" href="'.e(url('customer_events')).'">'.e(tr('Explore events')).'</a></section>';
     bookingHistoryForm('customer_bookings',$filters);
     if(!$orders){if($filters['search']!==''||$filters['status']!=='')echo '<p>No bookings match the selected filters.</p>';else customerEmpty('No bookings yet','Find your first event and reserve your tickets.','customer_events','Browse events');return;}

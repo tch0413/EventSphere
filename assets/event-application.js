@@ -66,6 +66,7 @@
  modal.addEventListener('hidden.bs.modal',()=>{date.setCustomValidity('');time.setCustomValidity('');update();});
  form.addEventListener('input',()=>{show('');update();});
  form.addEventListener('change',update);
+ form.addEventListener('es:dates',update);
  form.addEventListener('submit',event=>{
   update();
   let error='';
@@ -89,7 +90,12 @@
   }
   if(error){event.preventDefault();event.stopImmediatePropagation();show(error,true);}
   else if(!form.reportValidity()){event.preventDefault();event.stopImmediatePropagation();}
-  else submit.disabled=true;
+  else {
+   event.preventDefault();event.stopImmediatePropagation();
+   const calendar=form.querySelector('[data-ops-calendar]');if(calendar?.dataset.valid!=='1'){show('Check venue availability before submitting.',true);return;}
+   submit.disabled=true;show('Submitting your request…');
+   fetch(location.href,{method:'POST',body:new FormData(form),credentials:'same-origin',headers:{'X-ES-Inline':'1',Accept:'application/json'}}).then(async response=>{let data;try{data=await response.json();}catch{throw Error('Request could not be saved. Check your connection or sign in again; your entered details are still on this page.');}if(!response.ok||!data.ok)throw Error(data.error||'Request could not be saved.');location.assign(data.redirect);}).catch(error=>{show(error.message||'Request could not be saved. Check your connection and retry.',true);submit.disabled=false;});
+  }
  },true);
  window.addEventListener('pageshow',()=>{submit.disabled=!form.querySelector('input[name="preferred_venue_id"]');update();});
  update();

@@ -1,0 +1,8 @@
+/* Unified type system. Preserve icon fonts and monospace code. */
+:root{--es-font-body:Inter,"Noto Sans",Arial,sans-serif;--es-font-heading:"Plus Jakarta Sans",Inter,"Noto Sans",Arial,sans-serif;--bs-body-font-family:var(--es-font-body);--bs-font-sans-serif:var(--es-font-body)}
+html[lang^="zh"]{--es-font-body:Inter,"Noto Sans CJK SC","Microsoft YaHei","PingFang SC",sans-serif;--es-font-heading:"Plus Jakarta Sans",var(--es-font-body)}
+html[lang="zh-TW"]{--es-font-body:Inter,"Noto Sans CJK TC","Microsoft JhengHei",sans-serif}
+html[lang="ja"]{--es-font-body:Inter,"Noto Sans CJK JP",Meiryo,sans-serif}html[lang="ko"]{--es-font-body:Inter,"Noto Sans CJK KR","Malgun Gothic",sans-serif}html[lang="ar"]{--es-font-body:Inter,"Noto Sans Arabic",Tahoma,sans-serif}
+body,body.es-experience,body.es-glass-login,body.es-workspace-choice,body button,body input,body select,body textarea,body .table,body .btn,body .form-control,body .form-select,body .customer-sidebar,body .admin-nav-links{font-family:var(--es-font-body)!important}
+body h1,body h2,body h3,body h4,body h5,body h6,body .stat,body .event-title,body .brand-name,body .ws-brand{font-family:var(--es-font-heading)!important;letter-spacing:-.025em}
+body .table,body .stat,body input[type=number]{font-variant-numeric:tabular-nums}body .btn{font-weight:600}body code,body pre{font-family:monospace!important}

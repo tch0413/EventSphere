@@ -10,12 +10,12 @@ function check(bool $ok,string $label):void{if(!$ok)throw new RuntimeException('
 function sidebar(string $page,array $params=[]):string{$_GET=['page'=>$page]+$params;ob_start();adminSidebar($page);return (string)ob_get_clean();}
 $groups=adminTaskGroups();
 check(array_keys($groups)===['Overview','Events','Venue directory','Booking Management','User account','Customer care','Rewards & offers'],'Sidebar group order');
-check($groups['Overview']===[['dashboard','analytics','Sales & analytics'],['report','','Reports']],'Overview has exactly two child links');
+check($groups['Overview']===[['dashboard','decisions','Decision centre'],['dashboard','automation','Automation centre'],['dashboard','analytics','Sales & analytics'],['report','','Reports']],'Overview has four child links');
 foreach([['dashboard',[],true,'?page=dashboard'],['dashboard',['tab'=>'analytics'],false,'?page=dashboard&amp;tab=analytics'],['analytics',[],false,'?page=dashboard&amp;tab=analytics'],['report',[],false,'?page=report'],['dashboard',['tab'=>'finance'],false,'?page=dashboard&amp;tab=analytics'],['dashboard',['tab'=>'events'],false,'?page=dashboard&amp;tab=analytics']] as [$page,$params,$mainActive,$activeHref]){
  $html=sidebar($page,$params);
  preg_match('~<div class="admin-overview-shell[^"]*">.*?</details></div>~s',$html,$match);
  $section=$match[0]??'';
- check(str_contains($section,'<details class="admin-nav-group admin-overview-group" open>')&&substr_count($section,'<a ')===3&&substr_count($section,'>Overview</a>')===1&&!str_contains($section,'Insights'),'Single Overview heading and two children: '.$page.' '.http_build_query($params));
+ check(str_contains($section,'<details class="admin-nav-group admin-overview-group" open>')&&substr_count($section,'<a ')===5&&substr_count($section,'>Overview</a>')===1&&!str_contains($section,'Insights'),'Single Overview heading and two children: '.$page.' '.http_build_query($params));
  check(preg_match('~<summary[^>]*>.*?</summary>~s',$section,$summary)===1&&!str_contains($summary[0],'<a ')&&str_contains($summary[0],'admin-overview-chevron'),'Independent native disclosure: '.$page.' '.http_build_query($params));
  check(str_contains($section,'class="admin-overview-link es-nav-group-label" href="?page=dashboard"'.($mainActive?' aria-current="page"':'').'>')&&substr_count($section,'aria-current="page"')===1&&str_contains($section,'href="'.$activeHref.'" aria-current="page"'),'Dashboard link and current destination: '.$page.' '.http_build_query($params));
 }

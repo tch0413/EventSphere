@@ -32,6 +32,11 @@ try {
   echo 'PASS: Local worker connected to '.$identity['db_name'].' as '.$identity['db_account']."; no job writes performed.\n";
   exit(0);
  }
+ require_once dirname(__DIR__).'/modules/Venue.php';
+ require_once dirname(__DIR__).'/app/ops_automation.php';
+ $changed=0;$venueExpired=0;$opsOk=true;
+ try{$changed=esOpsLifecycle();$venueExpired=esExpireVenueHolds();}catch(Throwable $e){$opsOk=false;esOpsWorkerFailure();fwrite(STDERR,"Operations upgrade job failed; continuing existing jobs.\n");}
+ echo 'Automatic event lifecycle changes '.$changed."\n";echo 'Expired venue holds '.$venueExpired."\n";
  $expired=q("UPDATE booking_orders SET status='expired' WHERE status IN ('pending','failed') AND hold_expires_at<=NOW()")->rowCount();
  $n=0;
  foreach(all("SELECT n.*,u.email FROM notifications n JOIN users u ON u.id=n.user_id WHERE n.email_status IN ('queued','failed') AND n.next_attempt_at<=NOW() AND n.attempts<5 ORDER BY n.id LIMIT 200") as $r){
@@ -52,5 +57,8 @@ try {
  require_once dirname(__DIR__).'/app/auth.php';
  $careUpdated=careReady()?careSweep():0;
  echo 'Customer Care cases updated '.$careUpdated."\n";
+ if($opsOk)esOpsLog('worker',0,'success','Venue holds expired: '.$venueExpired.'; lifecycle changes: '.$changed.'; ticket holds expired: '.$expired);
+ q("DELETE FROM automation_executions WHERE operation='worker' AND created_at<DATE_SUB(NOW(),INTERVAL 30 DAY) LIMIT 500");
  echo 'Expired holds '.$expired.', outbox deliveries '.$n.', reminders checked '.count($reminders)."\n";
-} catch(Throwable $e){fwrite(STDERR,"Background job failed. Review private transport/database configuration.\n");exit(1);}
+ if(!$opsOk)exit(1);
+} catch(Throwable $e){if(function_exists('esOpsWorkerFailure'))esOpsWorkerFailure();fwrite(STDERR,"Background job failed. Review private transport/database configuration.\n");exit(1);}

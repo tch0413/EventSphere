@@ -92,13 +92,13 @@ function customerEventCard(array $ev, bool $isSaved=false): void {
         if(!empty($ev['event_category_image']))$categoryVisual='<img src="'.e(url('event_category_image',['id'=>(int)$ev['event_category_id']])).'" width="24" height="24" class="rounded object-fit-cover me-1" alt="" loading="lazy">';
         $categoryVisual.='<span aria-hidden="true">'.e(eventCategoryIcon((string)($ev['event_category_icon']??'tag'))).' </span>';
     }
-    echo '<article class="customer-event-card"><div class="customer-event-cover has-event-image">'.eventImageMarkup($ev).'<span class="customer-event-tag">'.$categoryVisual.e($ev['category_tag']).'</span></div>';
+    echo '<article class="customer-event-card" data-ops-event="'.(int)$ev['id'].'"><div class="customer-event-cover has-event-image">'.eventImageMarkup($ev).'<span class="customer-event-tag">'.$categoryVisual.e($ev['category_tag']).'</span></div>';
     echo '<div class="customer-event-content"><p class="customer-event-date">'.e($date).' <span class="event-date-dot"></span> '.e($time).' MYT</p><h3><a class="customer-event-title-link" href="'.e(url('event_details',['event_id'=>$ev['id']])).'">'.e($title).'</a></h3><small class="text-muted">'.e(tr('Event ID')).': #'.e($ev['id']).'</small><p class="customer-event-desc">'.e(mbSafe($description,135)).'</p>';
     echo '<p class="customer-event-venue"><span aria-hidden="true">⌖</span> '.e($venueLabel).' · SICC</p>';
     echo '<div class="customer-event-categories"><strong>'.e(tr('Ticket categories')).'</strong><span>'.e($catList!==''?$catList:tr('Ticket options coming soon')).'</span></div>';
     echo '<div class="customer-event-price"><span>'.e(tr('Ticket price')).'</span><strong>'.e($price).'</strong></div>';
-    echo '<div class="customer-event-actions"><a class="btn btn-outline-primary" href="'.e(url('event_details',['event_id'=>$ev['id']])).'">'.e(tr('View details')).'</a>';
-    if($min!==null&&venueBookingAllowed((int)$ev['venue_id']))echo '<a class="btn btn-primary" href="'.e(url('booking',['event_id'=>$ev['id']])).'">'.e(tr('Book now')).' ↗</a>';
+    echo '<p class="ops-status" data-ops-status>Checking availability…</p><div class="customer-event-actions"><a class="btn btn-outline-primary" href="'.e(url('event_details',['event_id'=>$ev['id']])).'">'.e(tr('View details')).'</a>';
+    echo '<a data-ops-book '.($min!==null&&venueBookingAllowed((int)$ev['venue_id'])?'':'hidden ').'class="btn btn-primary" href="'.e(url('booking',['event_id'=>$ev['id']])).'">'.e(tr('Book now')).' ↗</a>';
     echo postButton('customer_favourite',$isSaved?'♥':'♡','btn customer-favorite-button'.($isSaved?' is-saved':''),['event_id'=>$ev['id'],'return_to'=>in_array(($_GET['page']??''),['dashboard','customer_events','customer_favorites'],true)?(string)$_GET['page']:'customer_events']);
     echo '</div></div></article>';
 }

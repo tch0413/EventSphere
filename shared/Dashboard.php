@@ -22,6 +22,7 @@ function dashboardView(): void {
  // Avoid disruptive automatic reloads while users read or use dashboard controls.
  if(isAdmin()){
   $tab=adminDashboardTab();
+  if(in_array($tab,['decisions','automation'],true)){require_once dirname(__DIR__).'/app/ops_admin.php';esOpsAdminView($tab);return;}
   if($tab==='analytics'){
    adminAnalyticsOverview();return;
   }
@@ -32,6 +33,7 @@ function dashboardView(): void {
    'Active users'=>(int)scalar("SELECT COUNT(*) FROM users WHERE status='active'"),
   ];
   echo '<div class="es-overview-intro"><div><p>'.e(esUiText('Your SICC operations at a glance.')).'</p></div><span class="es-date">'.esUiIcon('calendar').e((new DateTimeImmutable('now',new DateTimeZone(APP_TZ)))->format('Y-m-d')).' · MYT</span></div>';
+  echo '<div class="ops-admin-nav mb-3"><a class="btn btn-primary" href="'.e(url('dashboard',['tab'=>'decisions'])).'">Decision centre</a> <a class="btn btn-outline-primary" href="'.e(url('dashboard',['tab'=>'automation'])).'">Automation centre</a></div>';
   adminMetricCards($metrics,[
    'Events'=>adminTaskLink('events','list'),
    'Pending proposals'=>adminTaskLink('events','requests',['application_status'=>'awaiting_review']),

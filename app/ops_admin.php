@@ -1,0 +1,33 @@
+<?php
+declare(strict_types=1);
+function esOpsAdminView(string $tab): void {
+ requireRole('admin');$policy=esOpsPolicy();
+ $worker=one("SELECT outcome,detail,created_at FROM automation_executions WHERE operation='worker' ORDER BY id DESC LIMIT 1");
+ $healthy=$worker&&$worker['outcome']==='success'&&strtotime($worker['created_at'])>=time()-180;
+ echo '<section class="ops-admin"><div class="ops-admin-title"><div><span class="ops-admin-kicker">EVENTSPHERE OPERATIONS</span><h2>'.e($tab==='automation'?'Automation centre':'Decision centre').'</h2><p>Routine work is automated; exceptional decisions remain under administrator control.</p></div><span class="ops-live-label '.($healthy?'ops-available':'ops-unavailable').'">'.e($healthy?'Worker operational':'Worker not confirmed').'</span></div>';
+ if(!$healthy)echo '<div class="alert alert-warning" role="status">No recent successful worker execution. Check scheduled jobs. Availability still excludes expired holds automatically.</div>';
+ echo '<p class="text-muted small">Last worker execution: '.e($worker['created_at']??'Never recorded').' MYT</p><nav class="ops-admin-nav"><a class="btn btn-outline-primary" href="'.e(url('dashboard',['tab'=>'decisions'])).'">Decision centre</a> <a class="btn btn-outline-primary" href="'.e(url('dashboard',['tab'=>'automation'])).'">Automation policies</a></nav>';
+ $pending=(int)scalar("SELECT COUNT(*) FROM event_applications WHERE status IN ('pending','under_review')");
+ $approved=(int)scalar("SELECT COUNT(*) FROM automation_executions WHERE operation='venue_application' AND outcome='success' AND created_at>=CURRENT_DATE()");
+ $holds=(int)scalar("SELECT COUNT(*) FROM venue_reservation_holds h JOIN event_applications a ON a.id=h.application_id WHERE h.expires_at>NOW() AND a.status IN ('pending','under_review')");
+ echo '<div class="ops-admin-metrics"><div><small>Applications requiring review</small><strong>'.$pending.'</strong></div><div><small>Automatically approved today</small><strong>'.$approved.'</strong></div><div><small>Active venue holds</small><strong>'.$holds.'</strong></div></div>';
+ if($tab==='decisions'){
+  panel('Critical and high-priority cases');
+  $cases=all("SELECT id,subject,priority,type,financial_status FROM support_cases WHERE status IN ('open','in_review') AND (priority IN ('high','urgent') OR type IN ('dispute','refund') AND financial_status IN ('pending','needs_action')) ORDER BY (priority='urgent') DESC,(priority='high') DESC,submitted_at LIMIT 50");
+  if(!$cases)echo '<p class="text-muted">No matching critical or high-priority support cases.</p>';
+  else tbl(['Reference','Case','Priority','Action'],array_map(fn($r)=>['CASE #'.(int)$r['id'],e($r['subject']),e($r['priority']==='urgent'?'Critical':($r['priority']==='high'?'High':'Financial review')),'<a class="btn btn-sm btn-outline-primary" href="'.e(url('support',['id'=>$r['id'],'task'=>'detail'])).'">Review</a>'],$cases));endPanel();
+  panel('Venue application exceptions');
+  $apps=all("SELECT a.id,a.title,a.preferred_start,v.name venue_name,h.expires_at,(SELECT x.detail FROM automation_executions x WHERE x.operation='venue_application' AND x.entity_id=a.id ORDER BY x.id DESC LIMIT 1) reason FROM event_applications a JOIN venues v ON v.id=a.preferred_venue_id LEFT JOIN venue_reservation_holds h ON h.application_id=a.id WHERE a.status IN ('pending','under_review') ORDER BY (h.expires_at IS NULL),h.expires_at,a.created_at LIMIT 50");
+  if(!$apps)echo '<p class="text-muted">No applications need review.</p>';else tbl(['Application','Venue and start','Review reason','Hold expires','Action'],array_map(fn($r)=>['APP #'.(int)$r['id'].' · '.e($r['title']),e($r['venue_name'].' · '.$r['preferred_start']),e($r['reason']??'Existing request: manual review required'),e($r['expires_at']??'No active hold'),'<a class="btn btn-sm btn-outline-primary" href="'.e(url('events',['task'=>'requests','application_status'=>'awaiting_review'])).'">Review</a>'],$apps));endPanel();
+  echo '<p class="small text-muted">Cancellation, rescheduling, publication, account sanctions and financial settlements remain in their existing authorised modules. This view links to live records; it does not create duplicate cases.</p>';
+ }else{
+  panel('Automation policy configuration');startForm('ops_save_policy');
+  foreach(['auto_approve'=>'Automatically approve eligible standard venue applications','lifecycle'=>'Automatically update eligible event lifecycle states'] as $key=>$text)echo '<label class="d-block mb-2"><input type="checkbox" name="'.$key.'" value="1"'.($policy[$key]?' checked':'').'> '.e($text).'</label>';
+  echo '<p class="small text-muted">The category allowlist is empty initially. Choose only categories for which standard automatic reservations are authorised. Any exception is held for manual review. Approval creates a draft, never publishes it.</p><fieldset><legend class="h6">Approved standard event categories</legend>';
+  if(eventCategoryReady())foreach(all('SELECT id,name FROM event_categories WHERE active=1 ORDER BY name') as $cat)echo '<label class="d-block mb-1"><input type="checkbox" name="category_ids[]" value="'.(int)$cat['id'].'"'.(in_array((int)$cat['id'],array_map('intval',$policy['category_ids']),true)?' checked':'').'> '.e($cat['name']).'</label>';else echo '<p>Event category catalogue is not ready.</p>';
+  echo '</fieldset><div class="ops-admin-fields">';foreach(['hold_hours'=>['Venue hold (hours)',1,72],'lead_hours'=>['Minimum lead time (hours)',24,720],'max_hours'=>['Maximum standard duration (hours)',2,10],'max_attendance'=>['Maximum standard attendance',1,500],'selling_fast'=>['Selling-fast threshold (%)',1,50]] as $key=>[$label,$min,$max]){echo '<label>'.e($label).'<input class="form-control" type="number" name="'.$key.'" min="'.$min.'" max="'.$max.'" step="1" required value="'.(int)$policy[$key].'"></label>';}
+  echo '</div><p class="small text-muted">Standard reservations require 08:00–18:00 MYT, same-day use, an active organiser, no staffing or special requirements and a conflict-free venue. Financial processing and publication are never automated by these settings.</p>';endForm('Save automation policies');endPanel();
+ }
+ panel('Recent automation activity');$logs=all("SELECT operation,entity_id,outcome,detail,created_at FROM automation_executions WHERE operation<>'worker' OR outcome='failed' ORDER BY id DESC LIMIT 30");
+ if(!$logs)echo '<p class="text-muted">No automation activity recorded yet.</p>';else tbl(['Operation','Record','Outcome','Details','Time (MYT)'],array_map(fn($r)=>[e(str_replace('_',' ',$r['operation'])),e($r['entity_id']??'—'),e($r['outcome']),e($r['detail']),e($r['created_at'])],$logs));endPanel();echo '</section>';
+}

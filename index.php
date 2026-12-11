@@ -17,6 +17,7 @@ require_once __DIR__.'/modules/UserAccount.php';
 require_once __DIR__.'/modules/Venue.php';
 require_once __DIR__.'/shared/FloorDirectory.php';
 require_once __DIR__.'/modules/Event.php';
+require_once __DIR__.'/app/ops_availability.php';
 require_once __DIR__.'/modules/Session.php';
 require_once __DIR__.'/modules/Category.php';
 require_once __DIR__.'/modules/EventCategory.php';
@@ -69,6 +70,7 @@ try {
  if($page==='event_category_image')eventCategoryImage();
  if($page==='event_image')eventImageResponse();
  if($page==='analytics_data')adminAnalyticsData();
+ if($page==='ops_data')esOpsAvailabilityResponse(user());
  // Possession-based verification remains separate; logout is POST + CSRF only.
  if($page==='reset' && $_SERVER['REQUEST_METHOD']==='GET')go('forgot');
  if($page==='uam' && $_SERVER['REQUEST_METHOD']==='GET' && ($_GET['task']??'')==='reset'){requireRole('admin');go('uam',['task'=>'list','account_type'=>'staff']);}
@@ -77,6 +79,7 @@ try {
  if($_SERVER['REQUEST_METHOD']==='POST'){
   verifyCsrf();
   $action=(string)($_POST['action']??'');must($action!=='','Form action required.');
+  if($action==='ops_save_policy')esOpsSavePolicy();
   esRecoveryHandle();customerPortalHandle();uamHandle();venueHandle();eventCategoryHandle();eventHandle();sessionHandle();categoryHandle();bookingHandle();supportHandle();scheduleHandle();staffTaskHandle();
   policyHandle();rewardsHandle();mfaHandle();recommendationHandle();checkinHandle();notificationHandle();
   throw new DomainException('Unknown or unsupported form action.');
@@ -150,6 +153,7 @@ try {
  $viewBufferLevel=null;
  echo $completePage;
 } catch(DomainException $e){
+ if(($_SERVER['HTTP_X_ES_INLINE']??'')==='1' && in_array($_POST['action']??'',['apply_event','edit_application'],true))esOpsJson(['error'=>$e->getMessage()],422);
  // Remove the incomplete layout before generating a single clean error page.
  if($viewBufferLevel!==null){
   while(ob_get_level()>$viewBufferLevel)ob_end_clean();

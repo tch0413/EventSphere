@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once dirname(__DIR__).'/app/search.php';
 function scheduleHandle(): void {
  $a=(string)($_POST['action']??'');if(!in_array($a,['shift_create','shift_update','shift_delete'],true))return;requireRole('admin');
  if($a==='shift_delete'){$id=positive('id');q("UPDATE staff_shifts SET status='cancelled' WHERE id=?",[$id]);$sh=one('SELECT staff_user_id FROM staff_shifts WHERE id=?',[$id]);if($sh)notify((int)$sh['staff_user_id'],'Shift cancelled','A scheduled assignment was cancelled.');audit('shift_cancel','staff_shifts',$id);message('Shift cancelled and operational access revoked.');go('schedule');}
@@ -26,7 +27,7 @@ function scheduleView(): void {
    $search=$_GET['search']??'';$status=$_GET['status']??'';
    must(is_string($search)&&strlen($search)<=120,'Invalid search.');
    must(is_string($status)&&in_array($status,['','scheduled','cancelled'],true),'Invalid shift status.');
-   if($search!==''){$where.=' AND (u.full_name LIKE ? OR e.title LIKE ?)';$params=['%'.$search.'%','%'.$search.'%'];}
+   if($search!=='')$where.=' AND '.esSearchSql(['u.full_name','u.staff_id','u.email','e.title','e.id','s.id','s.status'],$search,$params);
    if($status!==''){$where.=' AND s.status=?';$params[]=$status;}
    $total=(int)scalar("SELECT COUNT(*) FROM staff_shifts s JOIN users u ON u.id=s.staff_user_id JOIN events e ON e.id=s.event_id WHERE $where",$params);
    $pages=max(1,(int)ceil($total/25));$raw=$_GET['shift_page']??'1';$page=min($pages,max(1,is_scalar($raw)?(int)$raw:1));

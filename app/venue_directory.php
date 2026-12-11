@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/search.php';
 require_once __DIR__.'/venue_booking_policy.php';
 require_once __DIR__.'/venue_i18n.php';
 require_once __DIR__.'/venue_detail_availability.php';
@@ -40,7 +41,7 @@ function venueQuery(array $input,bool $floor=false):array {
 }
 function venueCriteria(array $filter):array {
  $where=[];$params=[];
- if($filter['search']!==''){$where[]='(v.name LIKE ? OR v.code LIKE ?)';$like='%'.strtr($filter['search'],['\\'=>'\\\\','%'=>'\\%','_'=>'\\_']).'%';array_push($params,$like,$like);}
+ if($filter['search']!=='')$where[]=esSearchSql(['v.name','v.code','v.id','v.status'],$filter['search'],$params);
  if($filter['level']!==''){$where[]='v.level_no=?';$params[]=(int)$filter['level'];}
  if($filter['status']!==''){$where[]='v.status=?';$params[]=$filter['status'];}
  return [$where?' WHERE '.implode(' AND ',$where):'',$params];

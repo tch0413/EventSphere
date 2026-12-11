@@ -69,6 +69,12 @@ function esReportBody(string $title,array $cols,array $rows,string $scope,bool $
  if(!$rows)$h.='<tr><td colspan="'.count($cols).'">No matching records.</td></tr>';return $h.'</tbody></table>';
 }
 function esReportCss(): string {return 'body{font-family:DejaVu Sans,Arial,"Microsoft YaHei","Microsoft JhengHei",sans-serif;color:#20354b;font-size:10pt} .brand{background:#142b45;color:white;padding:12px;font-weight:bold;font-size:17pt}.brand span{color:#dfbd79}h1{color:#142b45;font-size:19pt;margin:14px 0 5px}.meta,.note{color:#526476;font-size:9pt}.summary{background:#f8f1e2;padding:10px;margin:10px 0;font-weight:bold}table{width:100%;border-collapse:collapse;table-layout:fixed}th{background:#142b45;color:white;text-align:left}th,td{border-bottom:1px solid #dce4ec;padding:7px;vertical-align:top;overflow-wrap:anywhere;word-wrap:break-word;white-space:pre-wrap}tr.stripe td{background:#f0f4f8}thead{display:table-header-group}tr{break-inside:avoid;page-break-inside:avoid} @page{size:A4 landscape;margin:12mm} @media print{.report-controls{display:none}body{margin:0}*{print-color-adjust:exact;-webkit-print-color-adjust:exact}} @media screen{body{max-width:1200px;margin:24px auto;padding:20px}.report-controls{margin-bottom:15px}}';}
+/** Standalone document preview; browser print contains only the report. */
+function esReportPrintQuery(): array { $params=[];parse_str((string)($_SERVER['QUERY_STRING']??''),$params);return $params?:$_GET; }
+function esReportPrintPreview(string $title,string $body,string $css,string $back,?string $download=null): never {
+ while(ob_get_level()>0)ob_end_clean();header('Content-Type: text/html; charset=UTF-8');header('Cache-Control: no-store, private');header('X-EventSphere-Printable: 1');
+ echo '<!doctype html><html lang="'.e(localeCode()).'"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'.e($title).'</title><style>'.$css.'</style><script src="assets/report-export.js" defer></script></head><body><div class="report-controls"><strong>'.e(tr('Print preview')).'</strong> <button type="button" data-report-print>'.e(tr('Print / Save as PDF')).'</button> '.($download?'<a href="'.e($download).'">'.e(tr('Download PDF')).'</a> ':'').'<a href="'.e($back).'">'.e(tr('Back')).'</a></div>'.$body.'</body></html>';exit;
+}
 function esReportSend(string $name,string $type,string $bytes): never {while(ob_get_level()>0)ob_end_clean();header('Cache-Control: no-store, private');header('X-Content-Type-Options: nosniff');header('Content-Type: '.$type);header('Content-Disposition: attachment; filename="'.preg_replace('/[^a-zA-Z0-9_.-]/','_',$name).'"');header('Content-Length: '.strlen($bytes));echo $bytes;exit;}
 /** Bounded read-only preview using the exact authorised export projection. */
 function esReportCentrePreviewPage(string $title,array $cols,array $rows,string $format,string $scope,bool $summary,array $notes,array $params): never {
@@ -98,7 +104,16 @@ function esReportDeliver(string $slug,string $title,array $cols,array $rows,stri
  if($format==='xlsx')esReportSend($name.'.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',esReportXlsx($title,$cols,$rows,$scope,$summary,$notes));
  if($format==='csv')esReportSend($name.'.csv','text/csv; charset=UTF-8',esReportCsv($cols,$rows));
  if($format!=='pdf')throw new DomainException('Unsupported report format.');
- $body=esReportBody($title,$cols,$rows,$scope,$summary,$notes);$css=esReportCss();$autoload=__DIR__.'/report-pdf/vendor/autoload.php';if(is_file($autoload))require_once $autoload;
+ $body=esReportBody($title,$cols,$rows,$scope,$summary,$notes);$css=esReportCss();$autoload=__DIR__.'/report-pdf/vendor/autoload.php';
+ $query=esReportPrintQuery();
+ if(($query['print_download']??null)!=='1'){
+  $back=$query;unset($back['report_format'],$back['report_scope'],$back['report_summary'],$back['report_preview'],$back['pdf'],$back['print_download']);
+  if(($query['page']??'')==='ticket_pdf')$back=['page'=>isAdmin()?'booking':'customer_tickets'];
+  if(($query['page']??'')==='report'&&isset($query['report_kind']))$back['config_format']='pdf';
+  $download=$query;$download['print_download']='1';
+  esReportPrintPreview($title,$body,$css,'?'.http_build_query($back),is_file($autoload)&&extension_loaded('mbstring')&&extension_loaded('gd')?'?'.http_build_query($download):null);
+ }
+ if(is_file($autoload)&&extension_loaded('mbstring')&&extension_loaded('gd'))require_once $autoload;
  if(class_exists('Mpdf\\Mpdf')){
   $pdf=new \Mpdf\Mpdf(['mode'=>'utf-8','format'=>'A4-L','autoScriptToLang'=>true,'autoLangToFont'=>true,'useAdobeCJK'=>true]);$pdf->SetTitle($title);$pdf->SetHTMLFooter('<div style="border-top:1px solid #d5b36b;color:#526476;font-size:9pt">EventSphere · SICC <span style="float:right">Page {PAGENO} of {nbpg}</span></div>');$pdf->WriteHTML($css,\Mpdf\HTMLParserMode::HEADER_CSS);$pdf->WriteHTML($body,\Mpdf\HTMLParserMode::HTML_BODY);esReportSend($name.'.pdf','application/pdf',$pdf->Output('','S'));
  }

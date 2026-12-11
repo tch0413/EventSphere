@@ -359,8 +359,8 @@ function promotionFilterMatches(array $promotion,array $filters): bool {
  if($filters['status']!==''&&promotionStatus($promotion)!==$filters['status'])return false;
  if($filters['category']!==''&&($promotion['campaign_category']??'')!==$filters['category'])return false;
  if($filters['search']!==''){
-  $haystack=implode(' ',[(string)($promotion['label']??''),(string)($promotion['description']??''),(string)($promotion['event_title']??''),(string)($promotion['event_category_name']??''),(string)($promotion['campaign_category']??''),(string)($promotion['creator_name']??''),(string)($promotion['creator_platform']??'')]);
-  if(stripos($haystack,$filters['search'])===false)return false;
+  $haystack=implode(' ',[(string)($promotion['id']??''),(string)($promotion['code']??''),(string)($promotion['label']??''),(string)($promotion['description']??''),(string)($promotion['event_title']??''),(string)($promotion['event_category_name']??''),(string)($promotion['campaign_category']??''),(string)($promotion['creator_name']??''),(string)($promotion['creator_platform']??'')]);
+  if((function_exists('mb_stripos')?mb_stripos($haystack,$filters['search'],0,'UTF-8'):stripos($haystack,$filters['search']))===false)return false;
  }
  return true;
 }

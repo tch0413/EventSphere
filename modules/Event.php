@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once dirname(__DIR__).'/app/search.php';
 require_once dirname(__DIR__).'/app/role_workspace.php';
 require_once dirname(__DIR__).'/app/organiser_events.php';
 require_once dirname(__DIR__).'/app/demo_email_policy.php';
@@ -236,7 +237,7 @@ function eventAdminList(): void {
  $search=mbSafe(trim(is_string($_GET['search']??null)?$_GET['search']:''),100);$page=max(1,is_scalar($_GET['list_page']??null)?(int)$_GET['list_page']:1);$perPage=15;$offset=($page-1)*$perPage;
  $where=[];$params=[];
  if($status!==''){$where[]='e.status=?';$params[]=$status;}
- if($search!==''){$where[]='(e.title LIKE ? OR v.name LIKE ? OR e.category_tag LIKE ?)';$term='%'.$search.'%';array_push($params,$term,$term,$term);}
+ if($search!=='')$where[]=esSearchSql(['e.title','e.id','e.description','e.category_tag','v.name','e.status'],$search,$params);
  $clause=$where?' WHERE '.implode(' AND ',$where):'';
  $total=(int)scalar('SELECT COUNT(*) FROM events e JOIN venues v ON v.id=e.venue_id'.$clause,$params);
  $lastPage=max(1,(int)ceil($total/$perPage));$page=min($page,$lastPage);$offset=($page-1)*$perPage;

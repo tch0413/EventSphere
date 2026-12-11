@@ -24,6 +24,7 @@
    directLinks.forEach(link=>{const match=!query||link.textContent.toLocaleLowerCase().includes(query);link.hidden=!match;if(match)count++;});
    if(!query)filtering=false;
    search.querySelector('.es-nav-empty').hidden=count!==0;
+   if(window.esHighlightSearch)window.esHighlightSearch(sidebar,query);
   });
  }
  const loader=document.querySelector('[data-es-loader]');if(!loader)return;
@@ -50,8 +51,9 @@
  function reportDownload(target){
   const params=target.searchParams,page=params.get('page');
   if(page==='report'&&params.get('report_preview')==='1'&&params.has('report_kind'))return false;
+  if((params.get('report_format')==='pdf'||params.has('pdf')||page==='ticket_pdf')&&params.get('print_download')!=='1')return false;
   return (params.has('report_format')&&['report','dashboard','support','policy','ticket_pdf'].includes(page))||
-   (page==='report'&&params.has('pdf'))||(page==='ticket_pdf'&&params.get('document')!=='admission');
+   (page==='report'&&params.has('pdf'))||(page==='ticket_pdf'&&params.get('print_download')==='1');
  }
  function downloadMessage(message,error=false){
   let notice=document.querySelector('[data-es-download-status]');

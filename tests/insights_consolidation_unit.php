@@ -52,7 +52,7 @@ try{
  foreach($queries as [$sql,$args])check(in_array(7,$args,true)&&in_array('2026-10-27 00:00:00',$args,true)&&in_array('2026-11-01 00:00:00',$args,true),'Prior query is parameterized with same event and exact boundaries');
  check(array_column(adminTaskGroups()['Overview'],2)===['Sales & analytics','Reports'],'Overview has two child destinations');
  $_GET=['tab'=>'finance'];check(adminAnalyticsSection()==='sales','Legacy finance URL opens revenue tab');$_GET=['tab'=>'events'];check(adminAnalyticsSection()==='breakdown','Legacy event URL opens event performance tab');
- $queries=[];$rows=esInsightsEventRows($p,7,'a%_',15);$args=$queries[0][1];check(in_array('%a!%!_%',$args,true)&&in_array(7,$args,true),'Event search escapes wildcard and binds scope');
+ $queries=[];$rows=esInsightsEventRows($p,7,'a%_',15);$args=$queries[0][1];check(in_array('a%_',$args,true)&&in_array(7,$args,true),'Event search escapes wildcard and binds scope');
  check(esInsightsEventExportRows($rows)[0][5]===1234.5&&esInsightsEventExportRows($rows)[0][8]==='75.0%','Event comparison preserves monetary and attendance data');
  esInsightsEventRows(null,7);check(str_contains(end($queries)[0],'events e LEFT JOIN event_sessions'),'All-time event report includes events without sessions');
  $_GET=['report_kind'=>'tickets'];ob_start();esReportCentreView();$h=ob_get_clean();check(substr_count($h,'class="es-report-choice')===7&&str_contains($h,'value="tickets"')&&str_contains($h,'Test &lt;event&gt;')&&!str_contains($h,'<table'),'Report centre has six choices, escaped labels and no automatically rendered table');

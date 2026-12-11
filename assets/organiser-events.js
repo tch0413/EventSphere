@@ -1,23 +1,12 @@
 // Single click selects; double click opens. Native links remain keyboard accessible.
-const oeRows = document.querySelectorAll('[data-oe-row]');
 let oePointer = '';
-oeRows.forEach(row => {
-  const link = row.querySelector('.oe-row-link');
-  if (!link) return;
-  row.addEventListener('pointerdown', event => { oePointer = event.pointerType; });
-  row.addEventListener('click', event => {
-    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
-    if (event.target.closest('a') && (event.detail === 0 || oePointer === 'touch')) return;
-    if (oePointer === 'touch') { window.location.assign(link.href); return; }
-    event.preventDefault();
-    oeRows.forEach(other => { other.classList.toggle('oe-selected-row', other === row); });
-  });
-  row.addEventListener('dblclick', event => {
-    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-    event.preventDefault();
-    window.location.assign(link.href);
-  });
+document.addEventListener('pointerdown', event=>{if(event.target.closest('[data-oe-row]'))oePointer=event.pointerType;});
+document.addEventListener('click',event=>{
+ const row=event.target.closest('[data-oe-row]'),link=row?.querySelector('.oe-row-link');if(!link||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey||event.button!==0)return;
+ if(event.target.closest('a')&&(event.detail===0||oePointer==='touch'))return;
+ if(oePointer==='touch'){location.assign(link.href);return;}event.preventDefault();document.querySelectorAll('[data-oe-row]').forEach(other=>other.classList.toggle('oe-selected-row',other===row));
 });
+document.addEventListener('dblclick',event=>{const link=event.target.closest('[data-oe-row]')?.querySelector('.oe-row-link');if(!link||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;event.preventDefault();location.assign(link.href);});
 const oeFilter = document.querySelector('[data-oe-filter]');
 if (oeFilter) {
   oeFilter.querySelector('select[name="rows"]')?.addEventListener('change', () => oeFilter.requestSubmit());

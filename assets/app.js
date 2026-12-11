@@ -29,9 +29,7 @@ function buildSafeAnalyticsSvg(markup) {
 }
 
 // Confirm actions that already opt into confirmation. No hidden form submissions.
-document.querySelectorAll('form[data-confirm]').forEach(form=>form.addEventListener('submit',event=>{
-  if(!window.confirm(form.dataset.confirm))event.preventDefault();
-}));
+document.addEventListener('submit',event=>{const form=event.target;if(form.matches?.('form[data-confirm]')&&!window.confirm(form.dataset.confirm))event.preventDefault();});
 // Optional QR display. Ticket validity always comes from the live server.
 if(window.QRCode)document.querySelectorAll('[data-qr]').forEach(node=>new QRCode(node,{
   text:node.dataset.qr,width:180,height:180,correctLevel:QRCode.CorrectLevel.M
@@ -396,27 +394,22 @@ document.querySelectorAll('form:has(.application-date-input)').forEach(form=>{
  });
 });
 
-document.querySelectorAll('[data-lifecycle-select]').forEach(select=>{
- const form=select.closest('[data-lifecycle-form]');
- const reasonBox=form?.querySelector('[data-lifecycle-reason]');
- const reason=reasonBox?.querySelector('textarea');
- const requiredFor=(select.dataset.reasonWhen||'').split(',');
- const current=select.options[0]?.value||'';
- const update=()=>{
-  const required=select.value!==current&&requiredFor.includes(select.value);
-  if(reasonBox)reasonBox.hidden=!required;
-  if(reason)reason.required=required;
- };
- select.addEventListener('change',update);update();
- form?.addEventListener('submit',event=>{
-  if(select.value===current){event.preventDefault();return;}
-  const label=select.selectedOptions[0]?.textContent||select.value;
-  let prompt=`Change "${form.dataset.eventName||'record'}" to ${label}?`;
-  if(select.value==='cancelled')prompt+='\n\nThis may affect existing bookings and tickets. Refund requests will be routed for review; no tickets or payments are deleted.';
-  if(reason?.value.trim())prompt+=`\n\nReason: ${reason.value.trim()}`;
-  if(!window.confirm(prompt)){event.preventDefault();return;}
-  const button=form.querySelector('button[type="submit"]');if(button)button.disabled=true;
- });
+function syncLifecycle(select){
+ const form=select.closest('[data-lifecycle-form]'),reasonBox=form?.querySelector('[data-lifecycle-reason]'),reason=reasonBox?.querySelector('textarea');
+ const required=select.value!==select.options[0]?.value&&(select.dataset.reasonWhen||'').split(',').includes(select.value);
+ if(reasonBox)reasonBox.hidden=!required;if(reason)reason.required=required;
+}
+document.querySelectorAll('[data-lifecycle-select]').forEach(syncLifecycle);
+document.addEventListener('es:search-updated',()=>document.querySelectorAll('[data-lifecycle-select]').forEach(syncLifecycle));
+document.addEventListener('change',event=>{if(event.target.matches?.('[data-lifecycle-select]'))syncLifecycle(event.target);});
+document.addEventListener('submit',event=>{
+ const form=event.target;if(!form.matches?.('[data-lifecycle-form]'))return;const select=form.querySelector('[data-lifecycle-select]');if(!select)return;
+ if(select.value===select.options[0]?.value){event.preventDefault();return;}
+ const reason=form.querySelector('[data-lifecycle-reason] textarea');
+ let prompt=`Change "${form.dataset.eventName||'record'}" to ${select.selectedOptions[0]?.textContent||select.value}?`;
+ if(select.value==='cancelled')prompt+='\n\nThis may affect existing bookings and tickets. Refund requests will be routed for review; no tickets or payments are deleted.';
+ if(reason?.value.trim())prompt+=`\n\nReason: ${reason.value.trim()}`;
+ if(!window.confirm(prompt)){event.preventDefault();return;}const button=form.querySelector('button[type="submit"]');if(button)button.disabled=true;
 });
 
 document.querySelectorAll('[data-review-select]').forEach(select=>{

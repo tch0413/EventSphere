@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once dirname(__DIR__).'/app/search.php';
 
 /** Global category catalog: staff need the existing event operations permission. */
 function eventCategoryCanManage(array $roles,array $permissions=[]): bool {
@@ -133,8 +134,7 @@ function eventCategoryView(): void {
  if(!eventCategoryReady()){echo '<div class="alert alert-info">Event Category Management is waiting for the approved database migration. Existing ticket categories are unchanged.</div>';return;}
  $f=eventCategoryFilters($_GET);$where=[];$p=[];
  if($f['search']!==''){
-  $where[]="(LOCATE(?,c.name)>0 OR LOCATE(?,c.description)>0 OR LOCATE(?,CONCAT('EC',LPAD(c.id,GREATEST(3,CHAR_LENGTH(c.id)),'0')))>0)";
-  $p=array_fill(0,3,$f['search']);
+  $where[]=esSearchSql(['c.name','c.description','c.id',"CONCAT('EC',LPAD(c.id,GREATEST(3,CHAR_LENGTH(c.id)),'0'))"],$f['search'],$p);
  }
  if($f['status']!=='all'){$where[]='c.active=?';$p[]=$f['status']==='active'?1:0;}
  $match=eventCategoryMatch('e.category_tag');

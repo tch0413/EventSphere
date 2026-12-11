@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once dirname(__DIR__).'/app/search.php';
 require_once dirname(__DIR__).'/app/role_workspace.php';
 require_once dirname(__DIR__).'/app/demo_email_policy.php';
 require_once dirname(__DIR__).'/app/venue_booking_policy.php';
@@ -51,10 +52,13 @@ function customerPortalView(string $page): void {
     }
 }
 /** Only SICC published events with a future scheduled session are discoverable. */
-function customerVisibleEvents(): array {
+function customerVisibleEvents(string $search='',string $category=''): array {
     $catalog=eventCategoryReady();
     $tag=$catalog?"COALESCE(ec.name,e.category_tag) AS category_tag, ec.id AS event_category_id, ec.icon AS event_category_icon, ec.image_mime AS event_category_image":"e.category_tag";
     $join=$catalog?" LEFT JOIN event_categories ec ON ".eventCategoryMatch("e.category_tag")."=ec.name":"";
+    $args=[];$filter='';
+    if($search!=='')$filter.=' AND '.esSearchSql(['e.title','e.id','e.description','e.category_tag','v.name','v.code'],$search,$args);
+    if($category!==''){$filter.=' AND '.($catalog?'COALESCE(ec.name,e.category_tag)':'e.category_tag').'=?';$args[]=$category;}
     return all("SELECT e.id,e.title,e.description,$tag,e.venue_id,v.name AS venue_name,v.level_no AS venue_level,
        (SELECT MIN(s.start_at) FROM event_sessions s WHERE s.event_id=e.id AND s.status='scheduled' AND s.start_at>NOW()) AS next_session,
        (SELECT MIN(c.price) FROM ticket_categories c JOIN event_sessions s ON s.id=c.session_id
@@ -66,7 +70,7 @@ function customerVisibleEvents(): array {
        FROM events e JOIN venues v ON v.id=e.venue_id$join
        WHERE e.status='published' AND (e.visible_before_sales=1 OR e.sales_start<=NOW())
          AND EXISTS (SELECT 1 FROM event_sessions s WHERE s.event_id=e.id AND s.status='scheduled' AND s.start_at>NOW())
-       ORDER BY next_session ASC, e.id DESC LIMIT 200");
+        $filter ORDER BY next_session ASC, e.id DESC LIMIT 200",$args);
 }
 /** Render an accessible card with the real configured venue and category pricing. */
 function customerEventCard(array $ev, bool $isSaved=false): void {
@@ -89,7 +93,7 @@ function customerEventCard(array $ev, bool $isSaved=false): void {
         $categoryVisual.='<span aria-hidden="true">'.e(eventCategoryIcon((string)($ev['event_category_icon']??'tag'))).' </span>';
     }
     echo '<article class="customer-event-card"><div class="customer-event-cover has-event-image">'.eventImageMarkup($ev).'<span class="customer-event-tag">'.$categoryVisual.e($ev['category_tag']).'</span></div>';
-    echo '<div class="customer-event-content"><p class="customer-event-date">'.e($date).' <span class="event-date-dot"></span> '.e($time).' MYT</p><h3><a class="customer-event-title-link" href="'.e(url('event_details',['event_id'=>$ev['id']])).'">'.e($title).'</a></h3><p class="customer-event-desc">'.e(mbSafe($description,135)).'</p>';
+    echo '<div class="customer-event-content"><p class="customer-event-date">'.e($date).' <span class="event-date-dot"></span> '.e($time).' MYT</p><h3><a class="customer-event-title-link" href="'.e(url('event_details',['event_id'=>$ev['id']])).'">'.e($title).'</a></h3><small class="text-muted">'.e(tr('Event ID')).': #'.e($ev['id']).'</small><p class="customer-event-desc">'.e(mbSafe($description,135)).'</p>';
     echo '<p class="customer-event-venue"><span aria-hidden="true">⌖</span> '.e($venueLabel).' · SICC</p>';
     echo '<div class="customer-event-categories"><strong>'.e(tr('Ticket categories')).'</strong><span>'.e($catList!==''?$catList:tr('Ticket options coming soon')).'</span></div>';
     echo '<div class="customer-event-price"><span>'.e(tr('Ticket price')).'</span><strong>'.e($price).'</strong></div>';
@@ -105,11 +109,7 @@ function customerEventsView(bool $dashboard, array $u): void {
     $categories = array_values(array_unique(array_map(static fn(array $x): string=>(string)$x['category_tag'], $events)));
     sort($categories, SORT_NATURAL | SORT_FLAG_CASE);
     if ($category !== '' && !in_array($category, $categories, true)) $category='';
-    $filtered = array_values(array_filter($events, static function(array $ev) use ($search,$category): bool {
-        if ($category!=='' && $category !== $ev['category_tag']) return false;
-        if ($search==='') return true;
-        return stripos($ev['title'].' '.$ev['description'].' '.$ev['category_tag'].' '.$ev['venue_name'], $search)!==false;
-    }));
+    $filtered=($search!==''||$category!=='')?customerVisibleEvents($search,$category):$events;
     $saved = array_map('intval', array_column(all('SELECT event_id FROM favorites WHERE user_id=?',[$u['id']]),'event_id'));
     // Dashboard offers a small recommendation preview; the full directory retains its search and filters.
     $recommended=false;

@@ -224,6 +224,7 @@ function layoutBottom(?array $resolvedUser=null,bool $userResolved=false): void 
  if(in_array($page,['support','policy'],true))echo '<script src="assets/care-dashboard.js?v='.e((string)filemtime(dirname(__DIR__).'/assets/care-dashboard.js')).'" defer></script>';
  if($page==='checkin')echo '<script src="assets/jsqr.min.js?v='.e((string)filemtime(dirname(__DIR__).'/assets/jsqr.min.js')).'" defer></script><script src="assets/admission-control.js?v='.e((string)filemtime(dirname(__DIR__).'/assets/admission-control.js')).'" defer></script>';
  uamClientAssets();
+ echo '<link rel="stylesheet" href="assets/live-search.css?v='.e((string)filemtime(dirname(__DIR__).'/assets/live-search.css')).'"><script defer src="assets/live-search.js?v='.e((string)filemtime(dirname(__DIR__).'/assets/live-search.js')).'"></script>';
  echo '<script defer src="assets/account-ui.js?v='.e((string)filemtime(dirname(__DIR__).'/assets/account-ui.js')).'"></script>';
  if($page==='customer_bookings')echo '<script src="assets/booking-history.js?v='.e((string)filemtime(dirname(__DIR__).'/assets/booking-history.js')).'" defer></script>';
  if((adminWorkspaceActive($u,$page)||roleOperationsWorkspace($u,$page)==='organiser')&&in_array($page,['booking','category'],true))echo '<script defer src="assets/ticket-operations.js?v='.e((string)filemtime(dirname(__DIR__).'/assets/ticket-operations.js')).'"></script>';

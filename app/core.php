@@ -1,5 +1,7 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/search.php';
+require_once __DIR__.'/search.php';
 require_once __DIR__.'/demo_email_policy.php';
 require_once dirname(__DIR__) . '/config.php';
 

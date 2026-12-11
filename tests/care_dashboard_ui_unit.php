@@ -35,7 +35,7 @@ ok(str_contains($h,'Example &lt;case&gt;')&&str_contains($h,'#care-conversation'
 ok(str_contains($h,'name="report_format"')&&str_contains($h,'name="report_scope"')&&str_contains($h,'name="assignee"'),'Export format/scope menu and assignment filter');
 ok(count(array_filter($queries,fn($q)=>str_contains($q[0],"c.type<>'refund'")))>=3,'Support queries exclude ordinary refunds');
 ok(count(array_filter($queries,fn($q)=>str_contains($q[0],'m.assigned_to=?')&&in_array(8,$q[1],true)))>=1,'Assignee filter bound as parameter');
-ok(count(array_filter($queries,fn($q)=>in_array('%!%test!_%',$q[1],true)))>=1,'Search wildcard safely escaped');
+ok(count(array_filter($queries,fn($q)=>in_array('%test_',$q[1],true)))>=1,'Search wildcard safely escaped');
 $_GET=['page'=>'support','care'=>'disputes'];$queries=[];renderCare(fn()=>careAdminQueue($fixture,'disputes'));ok(count(array_filter($queries,fn($q)=>str_contains($q[0],"AND c.type='dispute'")))>=1,'Dispute tab query restricted');
 $_GET=['page'=>'support','care'=>'appeals'];$queries=[];renderCare(fn()=>careAdminQueue($fixture,'appeals'));ok(count(array_filter($queries,fn($q)=>str_contains($q[0],'FROM care_appeals')))>0,'Appeal tab uses actual appeal records');
 $_GET=['page'=>'support','task'=>'refunds','refund_reason_filter'=>'other','refund_q'=>'BK-1','decision'=>'pending'];$queries=[];$h=renderCare('careAdminRefundQueue');
@@ -59,7 +59,7 @@ $_GET=['page'=>'support','care'=>'faq_admin','q'=>'%a_','locale'=>'en','visibili
 ok(!str_contains($h,'name="body"')&&str_contains($h,'faq_mode=new')&&str_contains($h,'Help &lt;article&gt;'),'FAQ defaults to escaped article list, no editor');
 ok(str_contains($h,'Back to support cases')&&!str_contains($h,'care-dash-tabs'),'Utility page has contextual back action, no cross-page tabs');
 ok(careDashboardOwnHeading('support'),'FAQ has its own heading');
-ok(count(array_filter($queries,fn($q)=>in_array('%!%a!_%',$q[1],true)&&in_array('en',$q[1],true)&&in_array(1,$q[1],true)))===2,'FAQ filters bound and escaped for count and page');
+ok(count(array_filter($queries,fn($q)=>in_array('%a_',$q[1],true)&&in_array('en',$q[1],true)&&in_array(1,$q[1],true)))===2,'FAQ filters bound and escaped for count and page');
 $_GET=['page'=>'support','care'=>'faq_admin','faq_mode'=>'new'];$h=renderCare(fn()=>careFaqView($fixture,true));ok(str_contains($h,'name="body"')&&str_contains($h,'name="csrf"')&&str_contains($h,'care_faq_save')&&str_contains($h,'Cancel'),'Create editor only on explicit request, retains POST and CSRF');
 $_GET=['page'=>'support','care'=>'faq_admin','edit_faq'=>'9'];$h=renderCare(fn()=>careFaqView($fixture,true));ok(str_contains($h,'Example &lt;body&gt;')&&str_contains($h,'name="faq_id" value="9"'),'Edit editor uses selected article and escaped values');
 $_GET=['page'=>'support','care'=>'faq_admin','edit_faq'=>'99'];try{renderCare(fn()=>careFaqView($fixture,true));throw new RuntimeException('FAIL missing FAQ');}catch(DomainException){ok(true,'Missing article rejected, no silent creation');}

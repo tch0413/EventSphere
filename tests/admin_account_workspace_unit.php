@@ -22,7 +22,7 @@ foreach(['staff'=>'Staff','organiser'=>'Organizer','customer'=>'Customer'] as $s
  ck(str_contains($html,'account_type='.$scope)&&str_contains($html,'user_page=2'),'Pagination retains scope '.$scope);
  ck(str_contains($html,'Example &lt;test&gt;')&&!str_contains($html,'Example <test>'),'HTML escaped '.$scope);
 }
-$_GET=['page'=>'uam','task'=>'list','account_type'=>'staff','category_id'=>'1','search'=>'5'];$html=capture(fn()=>uamP02UserResults());ck($GLOBALS['countParams']===['%5%','%5%','%5%','5','staff',1],'Staff search and category filters parameterized');ck(str_contains($html,'All accounts'),'All account access preserved');
+$_GET=['page'=>'uam','task'=>'list','account_type'=>'staff','category_id'=>'1','search'=>'5'];$html=capture(fn()=>uamP02UserResults());ck($GLOBALS['countParams']===array_merge(array_fill(0,5,'5'),['staff',1]),'Staff search and category filters parameterized');ck(str_contains($html,'All accounts'),'All account access preserved');
 $_GET=['page'=>'uam','task'=>'list'];ck(adminAccountScope('uam')==='all','Legacy all-account route retained');
 foreach(['create','permissions','organize','assign','revoke','roles'] as $task){$_GET=['page'=>'uam','task'=>$task];ck(adminTaskCurrent('uam')===$task,'Legacy handler retained: '.$task);}
 foreach(['staff_tasks','schedule'] as $route){$_GET=['page'=>$route,'task'=>'create'];ck(adminAccountScope($route)==='staff'&&str_contains(capture(fn()=>adminAccountToolbar($route)),'aria-current="page"'),'Staff operation navigation: '.$route);}
@@ -53,7 +53,7 @@ ck(str_contains($css,'.es-admin-accounts .es-account-table .table td{padding:7px
 $_GET=['page'=>'uam','task'=>'list','account_type'=>'organiser'];$html=capture(fn()=>uamP02UserResults());ck(!str_contains($html,'scope="col">Roles')&&str_contains($html,'View details'),'Organizer list removes redundant Roles column');
 $_GET=['page'=>'uam','task'=>'organize','search'=>'<test>','assignment'=>'assigned','role'=>'staff'];$bar=capture(fn()=>adminAccountToolbar('uam'));$html=capture(fn()=>uamP02OrganizerEvents());
 ck(str_contains($GLOBALS['countSql'],"f.role='organiser'")&&str_contains($GLOBALS['countSql'],'eo.event_id IS NOT NULL'),'Event overview enforces organiser role and assignment filter');
-ck($GLOBALS['countParams']===['%<test>%','%<test>%','<test>','%<test>%'],'Organizer event search parameterized');
+ck($GLOBALS['countParams']===array_fill(0,5,'<test>'),'Organizer event search parameterized');
 ck(str_contains($html,'Event &lt;test&gt;')&&str_contains($html,'task=organize&amp;selected_user=5&amp;selected_event=7')&&str_contains($html,'>Permission</a>'),'Event row opens scoped permission and escapes title');
 ck(!str_contains($html,'All roles')&&!str_contains($bar,'Assign event access')&&!str_contains($bar,'Create staff account'),'Organize event has no unrelated actions');
 ck(str_contains($html,'assignment=assigned')&&str_contains($html,'user_page=2'),'Event pagination preserves filters');
@@ -61,7 +61,7 @@ $_GET=['page'=>'uam','task'=>'organize','assignment'=>'unassigned'];$html=captur
 $_GET=['page'=>'uam','task'=>'assign','role'=>'staff','status'=>'inactive'];$bar=capture(fn()=>adminAccountToolbar('uam'));$html=capture(fn()=>uamP02UserResults('assign'));ck($GLOBALS['countParams']===['organiser']&&str_contains($GLOBALS['countSql'],"u.status='active'")&&!str_contains($html,'All roles'),'Grant picker restricted to active organisers');
 ck(str_contains($bar,'es-account-tab active')&&str_contains($bar,'task=revoke" aria-current="page"'),'Grant form stays in central permissions tab');
 $_GET=['page'=>'uam','task'=>'revoke','search'=>'abc'];$html=capture(fn()=>uamP02Assignments());ck(str_contains($html,'task=revoke&amp;selected_user=5&amp;selected_event=7')&&str_contains($html,'Revoke access')&&!str_contains($html,'method="post"'),'Central revocation opens existing review route only');
-ck($GLOBALS['countParams']===['%abc%','%abc%','%abc%']&&str_contains($html,'user_page=2'),'Permission search and pagination');
+ck($GLOBALS['countParams']===array_fill(0,5,'abc')&&str_contains($html,'user_page=2'),'Permission search and pagination');
 require_once dirname(__DIR__).'/app/uam_phase02.php';
 function one(string $sql,array $params=[]):?array{if(str_contains($sql,'FROM users WHERE'))return ['id'=>$params[0],'full_name'=>'Organizer <test>','email'=>'org@example.invalid','status'=>$GLOBALS['testStatus']??'active'];if(str_contains($sql,'FROM event_organisers eo JOIN'))return $params===[5,7]?['id'=>7,'title'=>'Event <test>','status'=>'published']:null;return null;}
 $_GET=['page'=>'uam','task'=>'organize','selected_user'=>'5','selected_event'=>'7'];$html=capture(fn()=>uamP02OrganizerEventPermission(5));ck(str_contains($html,'Granted')&&str_contains($html,'Event &lt;test&gt;')&&str_contains($html,'task=revoke&amp;selected_user=5&amp;selected_event=7')&&!str_contains($html,'method="post"'),'Permission detail uses existing review route, no direct mutation');

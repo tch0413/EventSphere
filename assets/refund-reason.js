@@ -52,10 +52,20 @@
     form.addEventListener('submit',event=>{if(!sync()){event.preventDefault();error.setAttribute('tabindex','-1');error.focus();}});
     source.parentElement.hidden=true; enhanced.hidden=false; sync();
   });
-  document.querySelectorAll('[data-refund-print]').forEach(button => button.addEventListener('click', () => {
-    document.body.classList.add('refund-printing');
-    try { window.print(); } finally { document.body.classList.remove('refund-printing'); }
-  }));
+  document.addEventListener('click',event=>{
+    const button=event.target.closest('[data-refund-print]');if(!button)return;
+    const summary=button.closest('#refund-print-summary');if(!summary)return;
+    const dialog=document.createElement('dialog');dialog.className='es-refund-preview';
+    const heading=document.createElement('h2');heading.textContent='Print preview';
+    const print=document.createElement('button');print.type='button';print.className='btn btn-primary';print.textContent='Print / Save as PDF';
+    const close=document.createElement('button');close.type='button';close.className='btn btn-outline-secondary';close.textContent='Cancel';
+    const controls=document.createElement('div');controls.className='es-refund-preview-controls';controls.append(print,close);
+    const copy=summary.cloneNode(true);copy.id='es-refund-preview-document';copy.querySelectorAll('.refund-no-print').forEach(node=>node.remove());
+    dialog.append(heading,controls,copy);document.body.append(dialog);
+    dialog.addEventListener('close',()=>dialog.remove(),{once:true});close.addEventListener('click',()=>dialog.close());
+    print.addEventListener('click',()=>{document.body.classList.add('es-refund-preview-printing');try{window.print();}finally{document.body.classList.remove('es-refund-preview-printing');}});
+    dialog.showModal();
+  });
 })();
 
 // V6 same-booking multi-ticket selection. Server independently revalidates every quote.

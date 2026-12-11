@@ -32,6 +32,6 @@ $edited=$items;$edited[0]['qty']=1;
 eq(bookingCheckoutVersion($o,$items)===bookingCheckoutVersion($o,$edited),false,'Stale checkout version detected');
 eq(bookingCheckoutVersion($o,$items)===bookingCheckoutVersion(array_replace($o,['discount_source'=>'promo','discount_ref'=>9,'discount_total'=>'5.00','grand_total'=>'71.00']),$items),false,'Discount selection invalidates stale checkout forms');
 $f=bookingHistoryFilters(17,['booking_search'=>"x' OR 1=1",'booking_status'=>'paid']);
-eq($f['params'],[17,"x' OR 1=1","x' OR 1=1",'paid'],'Search is bound, not interpolated');
+eq($f['params'],array_merge([17],array_fill(0,8,"x' OR 1=1"),['paid']),'Search is bound, not interpolated');
 eq(str_contains($f['where'],"x' OR 1=1"),false,'No raw user text in SQL');
 eq(bookingHistoryFilters(17,['booking_status'=>'unknown'])['params'],[17],'Unknown status ignored, owner scope retained');

@@ -3,7 +3,7 @@ declare(strict_types=1);
 /** Presentation routing only: existing view/POST authorization remains authoritative. */
 function adminTaskGroups(): array {
  return [
- 'Overview'=>[['dashboard','analytics','Sales & analytics'],['report','','Reports']],
+ 'Overview'=>[['dashboard','decisions','Decision centre'],['dashboard','automation','Automation centre'],['dashboard','analytics','Sales & analytics'],['report','','Reports']],
  'Events'=>[['events','requests','Event applications'],['events','list','Event directory'],['event_category','list','Event categories'],['session','list','Event sessions']],
  'Venue directory'=>[['venue','list','Venue directory']],
  'Booking Management'=>[['booking','list','Bookings'],['checkin','scan','Admission control']],

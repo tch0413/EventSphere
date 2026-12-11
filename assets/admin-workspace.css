@@ -1,5 +1,5 @@
 /* Administrator-only presentation; no customer or authentication styles changed. */
-.admin-workspace{--admin-ink:#16283d;--admin-muted:#52647a;font-family:"DM Sans",system-ui,-apple-system,"Segoe UI",sans-serif;font-size:15px;line-height:1.55;color:var(--admin-ink)}
+.admin-workspace{--admin-ink:#16283d;--admin-muted:#52647a;font-family:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif;font-size:15px;line-height:1.55;color:var(--admin-ink)}
 .admin-workspace .customer-workspace{grid-template-columns:252px minmax(0,1fr);gap:24px}
 .admin-workspace .admin-sidebar{padding:14px 12px;border-radius:12px;box-shadow:none;scrollbar-width:thin}
 .admin-sidebar .customer-side-logo{margin-bottom:12px;padding-bottom:14px}

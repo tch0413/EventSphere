@@ -5,6 +5,7 @@ require_once dirname(__DIR__).'/app/venue_booking_policy.php';
 require_once dirname(__DIR__).'/app/venue_manage.php';
 require_once dirname(__DIR__).'/app/venue_availability.php';
 require_once dirname(__DIR__).'/app/venue_periods.php';
+require_once dirname(__DIR__).'/app/ops_holds.php';
 /** All allocation writers acquire the same venue rows first, in primary-key order.
  * The SICC directory is small; this conservative mutex also serializes hierarchy edits.
  * Independently usable siblings may still commit overlapping periods in sequence. */
@@ -37,6 +38,7 @@ function venueFree(int $venueId,string $start,string $end,?int $omitSession=null
  if(!venueRequestable($h['venue'])||!venueRequestable($h['root']))return false;
  $ids=$h['related'];$marks=implode(',',array_fill(0,count($ids),'?'));
  $params=array_merge($ids,[$end,$start]);
+ if(esHoldConflict($ids,$start,$end))return false;
  if(one("SELECT id FROM venue_blocks WHERE venue_id IN ($marks) AND status='active' AND start_at<? AND end_at>? LIMIT 1 FOR UPDATE",$params))return false;
  $sql="SELECT id FROM event_sessions WHERE venue_id IN ($marks) AND status IN ('scheduled','postponed') AND DATE_SUB(start_at,INTERVAL setup_minutes MINUTE)<? AND DATE_ADD(end_at,INTERVAL teardown_minutes MINUTE)>?";
  if($omitSession){$sql.=' AND id<>?';$params[]=$omitSession;}

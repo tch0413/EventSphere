@@ -37,10 +37,10 @@ function eventDetailsView(): void {
           'event_status'=>$event['status'],'sales_start'=>$event['sales_start'],'sales_end'=>$event['sales_end']
         ]));
         $available=inventory((int)$s['id'])['available'];
-        echo '<article class="event-detail-session"><div class="event-detail-session-head"><div><h3>'.e($s['label']).'</h3>';
+        echo '<article class="event-detail-session" data-ops-session="'.(int)$s['id'].'"><div class="event-detail-session-head"><div><h3>'.e($s['label']).'</h3>';
         echo '<p class="text-muted mb-0">'.e(date('D, d M Y',$start)).' · '.e(date('g:i A',$start)).'–'.e(date('g:i A',$end)).' MYT<br>⌖ '.e($s['session_venue']).' · '.e(tr('Level')).' '.e($s['session_level']).'</p></div>';
-        if($onSale && $available>0 && $catRows)echo '<a class="btn btn-primary" href="'.e(url('booking',['event_id'=>$eid])).'">'.e(tr('Book now')).' ↗</a>';
-        else echo '<span class="badge text-bg-secondary">'.e($available<=0?tr('Sold out'):tr('Not currently on sale')).'</span>';
+        echo '<a data-ops-book class="btn btn-primary"'.($onSale&&$available>0&&$catRows?'':' hidden').' href="'.e(url('booking',['event_id'=>$eid])).'">'.e(tr('Book now')).' ↗</a>';
+        echo '<span class="ops-status" data-ops-status role="status">Checking availability…</span>';
         echo '</div>';
         if(!$catRows){echo '<p class="text-muted mt-3">'.e(tr('Ticket categories are not available yet.')).'</p>';}else{
             echo '<div class="event-detail-category-list">';
@@ -50,7 +50,7 @@ function eventDetailsView(): void {
                 echo '<div class="event-detail-category"><strong>'.e($cat['name']).'</strong><span class="price">'.e($price).'</span>';
                 if(!empty($cat['description']))echo '<small>'.e($cat['description']).'</small>';
                 if(!empty($cat['eligibility']))echo '<small>'.e(tr('Eligibility')).': '.e($cat['eligibility']).'</small>';
-                echo '<small>'.e($catAvailable).' '.e(tr('available')).'</small></div>';
+                echo '<small data-ops-category="'.(int)$cat['id'].'">'.e($catAvailable).' '.e(tr('available')).'</small></div>';
             }
             echo '</div>';
         }

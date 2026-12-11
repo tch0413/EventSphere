@@ -781,7 +781,7 @@ function bookingManagementEvent(int $eventId,array $u): ?array {
 function bookingManagementEventHeader(array $event,int $eventId): void {
  [$title]=eventText($eventId,(string)$event['title'],(string)($event['description']??''));
  $status=(string)$event['status'];
- echo '<section class="booking-management-event-header" aria-label="'.e(bookingManagementText('Event details')).'"><div class="booking-management-event-header__title"><p>Event ID: #'.e($eventId).'</p><h2>'.e($title).'</h2></div><dl><div><dt>'.e(bookingManagementText('Event date')).'</dt><dd>'.e($event['event_date']?bookingManagementFormatDate((string)$event['event_date']):tr('Not scheduled')).'</dd></div><div><dt>'.e(tr('Venue')).'</dt><dd>'.e($event['venue_name']).'</dd></div></dl>'.bookingManagementStatusBadge($status).'</section>';
+ echo '<section class="booking-management-event-header" data-ops-event="'.(int)$eventId.'" aria-label="'.e(bookingManagementText('Event details')).'"><div class="booking-management-event-header__title"><p>Event ID: #'.e($eventId).'</p><h2>'.e($title).'</h2></div><dl><div><dt>'.e(bookingManagementText('Event date')).'</dt><dd>'.e($event['event_date']?bookingManagementFormatDate((string)$event['event_date']):tr('Not scheduled')).'</dd></div><div><dt>'.e(tr('Venue')).'</dt><dd>'.e($event['venue_name']).'</dd></div></dl>'.bookingManagementStatusBadge($status).'<span class="ops-status" data-ops-status>Checking availability…</span></section>';
 }
 function bookingManagementTabs(int $eventId,string $task,string $page='booking'): void {
  $activeKey=$page==='category'?'types':match($task){
@@ -1065,11 +1065,10 @@ function bookingView(): void {
    $cats=all("SELECT * FROM ticket_categories WHERE session_id=? AND status='active' AND type!='complimentary' ORDER BY price ASC,id",[$s['id']]);
    $availableByCategory=[];foreach($cats as $category)$availableByCategory[(int)$category['id']]=(int)inventory((int)$s['id'],(int)$category['id'])['available'];
    $hasAvailableCategory=(bool)array_filter($availableByCategory,static fn(int $available):bool=>$available>0);
-   $info=sessionBookingInfo((int)$s['id']);$open=$info&&venueSessionBookingAllowed((int)$s['id'])&&eventIsOnSale($info);$canReserve=$u&&!(int)$u['force_password_change']&&in_array('customer',$u['roles'],true)&&$open&&$sessionAvailable>0&&$hasAvailableCategory;
+   $info=sessionBookingInfo((int)$s['id']);$open=$info&&venueSessionBookingAllowed((int)$s['id'])&&eventIsOnSale($info);$canReserve=$u&&!(int)$u['force_password_change']&&in_array('customer',$u['roles'],true)&&$cats;$sessionAvailable=min($sessionAvailable,array_sum($availableByCategory));
    $start=strtotime((string)$s['start_at']);$end=strtotime((string)$s['end_at']);
-   echo '<article class="customer-booking-session"><header class="customer-booking-session__head"><div><p class="customer-booking-eyebrow">'.e(tr('Session')).'</p><h3>'.e($s['label']).'</h3><p>'.e(date('D, d M Y',$start)).' · '.e(date('g:i A',$start)).'–'.e(date('g:i A',$end)).' MYT</p><p class="customer-booking-session__venue">'.e(tr('Venue')).': '.e($s['session_venue']).' · '.e(tr('Level')).' '.e($s['session_level']).'</p></div><div class="customer-booking-availability"><span>'.e(tr('Tickets available')).'</span><strong>'.e($sessionAvailable).'</strong><small>'.e(tr('of')).' '.e($s['capacity']).' '.e(tr('allocated')).'</small></div></header>';
-   if(!$open)echo '<p class="alert alert-info">'.e(tr('Ticket sales are currently closed.')).'</p>';
-   elseif(!$sessionAvailable)echo '<p class="alert alert-warning">'.e(tr('Sold out')).'</p>';
+   echo '<article class="customer-booking-session" data-ops-session="'.(int)$s['id'].'" data-ops-order-limit="'.(int)$ev['max_per_order'].'"><header class="customer-booking-session__head"><div><p class="customer-booking-eyebrow">'.e(tr('Session')).'</p><h3>'.e($s['label']).'</h3><p>'.e(date('D, d M Y',$start)).' · '.e(date('g:i A',$start)).'–'.e(date('g:i A',$end)).' MYT</p><p class="customer-booking-session__venue">'.e(tr('Venue')).': '.e($s['session_venue']).' · '.e(tr('Level')).' '.e($s['session_level']).'</p></div><div class="customer-booking-availability"><span>'.e(tr('Tickets available')).'</span><strong data-ops-count>'.e($sessionAvailable).'</strong><small>'.e(tr('of')).' '.e($s['capacity']).' '.e(tr('allocated')).'</small></div></header>';
+   echo '<p class="ops-status" data-ops-status role="status">'.e($open?($sessionAvailable?'Available':'No tickets currently available'):'Ticket sales are currently closed.').'</p>';
    if(!$cats)echo '<p class="text-muted">'.e(tr('No public ticket categories are available for this session.')).'</p>';
    elseif($canReserve)startForm('reserve',['session_id'=>$s['id']]);
    if($cats){
@@ -1083,8 +1082,8 @@ function bookingView(): void {
      if(!empty($c['description']))echo '<p>'.e($c['description']).'</p>';
      echo '<strong class="customer-booking-ticket__price">'.e($c['type']==='free'?tr('Free admission'):money($c['price'])).'</strong>';
      if($c['type']==='paid'&&(float)$ev['fee_per_ticket']>0)echo '<small>'.e(tr('Plus fee per ticket')).': '.e(money($ev['fee_per_ticket'])).'</small>';
-     echo '<small>'.e($available).' '.e(tr('available')).'</small></div>';
-     if($canReserve)echo '<div class="customer-booking-quantity"><label for="'.e($fieldId).'">'.e(tr('Quantity')).'</label><input id="'.e($fieldId).'" aria-label="'.e(tr('Quantity')).' '.e($c['name']).'" aria-describedby="'.e($fieldId).'-help" class="form-control" type="number" inputmode="numeric" name="qty['.(int)$c['id'].']" min="0" max="'.$quantityMax.'" step="1" value="0"'.($available===0?' disabled':'').'><small id="'.e($fieldId).'-help">'.e(tr('Maximum')).' '.$quantityMax.'</small></div>';
+     echo '<small data-ops-category="'.(int)$c['id'].'">'.e($available).' '.e(tr('available')).'</small></div>';
+     if($canReserve)echo '<div class="customer-booking-quantity"><label for="'.e($fieldId).'">'.e(tr('Quantity')).'</label><input id="'.e($fieldId).'" aria-label="'.e(tr('Quantity')).' '.e($c['name']).'" aria-describedby="'.e($fieldId).'-help" class="form-control" type="number" inputmode="numeric" name="qty['.(int)$c['id'].']" min="0" max="'.$quantityMax.'" step="1" value="0"'.('').'><small id="'.e($fieldId).'-help">'.e(tr('Maximum')).' '.$quantityMax.'</small></div>';
      elseif(!$available)echo '<span class="badge text-bg-secondary">'.e(tr('Sold out')).'</span>';
      echo '</article>';
     }
@@ -1107,7 +1106,7 @@ function bookingView(): void {
     echo '<div class="mb-3"><label class="form-label" for="'.$bundleField.'">'.e(tr('Optional bundle offer')).'</label><select class="form-select" id="'.$bundleField.'" name="bundle_id"><option value="0" data-ticket-count="0">'.e(tr('None (use category quantities)')).'</option>';
     foreach($bundles as $bundle)echo '<option value="'.(int)$bundle['id'].'" data-ticket-count="'.(int)$bundle['ticket_count'].'">'.e($bundle['name'].' · '.money($bundle['price'])).'</option>';
     echo '</select></div>';
-    echo '<p class="small text-muted" data-booking-selection role="status" aria-live="polite" data-limit="'.min((int)$info['max_per_order'],$sessionAvailable).'" data-empty="'.e(tr('Select at least one ticket or a valid bundle.')).'" data-invalid="'.e(tr('Enter valid non-negative whole ticket quantities.')).'" data-over="'.e(tr('The selected quantity exceeds the booking limit.')).'" data-ready="'.e(tr('Ready to reserve.')).'">'.e(tr('Select at least one ticket or a valid bundle.')).'</p>';
+    echo '<p class="small text-muted" data-booking-selection data-ops-open="'.($open&&$sessionAvailable>0&&$hasAvailableCategory?'1':'0').'" role="status" aria-live="polite" data-limit="'.min((int)$info['max_per_order'],$sessionAvailable).'" data-empty="'.e(tr('Select at least one ticket or a valid bundle.')).'" data-invalid="'.e(tr('Enter valid non-negative whole ticket quantities.')).'" data-over="'.e(tr('The selected quantity exceeds the booking limit.')).'" data-ready="'.e(tr('Ready to reserve.')).'">'.e(tr('Select at least one ticket or a valid bundle.')).'</p>';
     endForm(tr('Reserve selected tickets'));
    }elseif($u&&$open&&!in_array('customer',$u['roles'],true))echo '<p>'.e(tr('Only customer accounts can book tickets.')).'</p>';
   }

@@ -73,7 +73,8 @@ function uamP02UserResults(string $task='list'): void {
  if($filter['category_id']){$where[]='u.staff_category_id=?';$params[]=$filter['category_id'];}
  if(in_array($task,['roles','assign'],true))$where[]="u.status='active'";
  $clause=$where?' WHERE '.implode(' AND ',$where):'';$total=(int)scalar('SELECT COUNT(*) FROM users u'.$clause,$params);$pages=max(1,(int)ceil($total/25));$page=min($filter['user_page'],$pages);$offset=($page-1)*25;
- $users=all('SELECT u.id,u.full_name,u.email,u.staff_id,u.status,u.force_password_change,sc.name staff_category,(SELECT GROUP_CONCAT(r.role ORDER BY r.role) FROM user_roles r WHERE r.user_id=u.id) roles'.($codeReady?" ,(SELECT GROUP_CONCAT(CONCAT(ac.role,':',ac.account_code) ORDER BY ac.role) FROM user_roles ac WHERE ac.user_id=u.id) role_codes":'').' FROM users u LEFT JOIN staff_categories sc ON sc.id=u.staff_category_id'.$clause.' ORDER BY u.id DESC LIMIT 25 OFFSET '.$offset,$params);
+ $users=all('SELECT u.id,u.full_name,u.email,u.staff_id,u.status,u.force_password_change,sc.name staff_category,(SELECT GROUP_CONCAT(r.role ORDER BY r.role) FROM user_roles r WHERE r.user_id=u.id) roles'.($codeReady?" ,(SELECT GROUP_CONCAT(CONCAT(ac.role,':',ac.account_code) ORDER BY ac.role) FROM user_roles ac WHERE ac.user_id=u.id) role_codes":'').' FROM users u LEFT JOIN staff_categories sc ON sc.id=u.staff_category_id'.$clause.''.esAccountSortOrder($scope,$codeReady).' LIMIT 25 OFFSET '.$offset,$params);
+ esSortBar('accounts');
  $fixed=($task==='list'&&$scope!=='all')||$task==='assign';$hideRoles=$scope==='organiser'&&in_array($task,['list','assign'],true);$staff=$scope==='staff'&&in_array($task,['list'],true);
  echo '<form method="get" class="es-account-filter">';uamP02Hidden('page','uam');uamP02Hidden('task',$task);uamP02Hidden('account_type',$scope);
  echo '<div class="es-account-search"><label class="visually-hidden" for="uam-search">'.e(adminAccountLabel('Search by name, email or ID')).'</label><input class="form-control" id="uam-search" name="search" maxlength="80" placeholder="'.e(adminAccountLabel('Search by name, email or ID')).'" value="'.e($filter['search']).'"></div>';
@@ -108,7 +109,8 @@ function uamP02EventResults(int $userId): void {
  $errors=[];$search=uamScalar($_GET,'event_search',80,false,$errors);if($errors)throw new UamFormError($errors);$wanted=uamP02Id($_GET,'event_page',true)??1;
  $params=[];$where=$search!==''?' WHERE '.esSearchSql(['title','id','status','category_tag'],$search,$params):'';$total=(int)scalar('SELECT COUNT(*) FROM events'.$where,$params);$pages=max(1,(int)ceil($total/25));$page=min($wanted,$pages);
  echo '<form method="get" class="es-account-filter">';foreach(['page'=>'uam','task'=>'assign','selected_user'=>$userId] as $k=>$v)uamP02Hidden($k,$v);echo '<div class="es-account-search"><label class="visually-hidden" for="uam-event-search">'.e(tr('Search events')).'</label><input class="form-control" id="uam-event-search" name="event_search" maxlength="80" placeholder="'.e(tr('Search events')).'" value="'.e($search).'"></div><button class="btn btn-primary">'.e(tr('Search')).'</button></form><p>'.e(tr('Matching events')).': '.$total.'</p>';
- $rows=all('SELECT id,title,status FROM events'.$where.' ORDER BY id DESC LIMIT 25 OFFSET '.(($page-1)*25),$params);
+ $rows=all('SELECT id,title,status FROM events'.$where.esSortOrder('assignment_events').' LIMIT 25 OFFSET '.(($page-1)*25),$params);
+ esSortBar('assignment_events');
  echo '<section class="es-account-table">';tbl(['Event','Status','Action'],array_map(fn($r)=>[e($r['title']),e($r['status']),'<a class="btn btn-sm btn-outline-primary" href="'.e(url('uam',['task'=>'assign','selected_user'=>$userId,'selected_event'=>$r['id']])).'">'.e(tr('Select')).'</a>'],$rows));uamP02PageLinks('event_page',$page,$pages,['task'=>'assign','selected_user'=>$userId,'event_search'=>$search]);echo '</section>';
 }
 /** Shared compact search/pagination for organiser event records and central permission records. */
@@ -138,7 +140,8 @@ function uamP02OrganizerEvents(): void {
  if($assignment==='assigned')$where[]='eo.event_id IS NOT NULL';if($assignment==='unassigned')$where[]='eo.event_id IS NULL';
  $join=' FROM users u LEFT JOIN event_organisers eo ON eo.user_id=u.id LEFT JOIN events e ON e.id=eo.event_id WHERE '.implode(' AND ',$where);
  $total=(int)scalar('SELECT COUNT(*)'.$join,$params);$pages=max(1,(int)ceil($total/25));$page=min($filter['user_page'],$pages);
- $records=all('SELECT u.id user_id,u.full_name,u.email,eo.event_id,e.title,e.status event_status'.$join.' ORDER BY u.id DESC,eo.event_id DESC LIMIT 25 OFFSET '.(($page-1)*25),$params);
+ $records=all('SELECT u.id user_id,u.full_name,u.email,eo.event_id,e.title,e.status event_status'.$join.esSortOrder('organiser_assignments').' LIMIT 25 OFFSET '.(($page-1)*25),$params);
+ esSortBar('organiser_assignments');
  uamP02OrganizerFilter('organize',$filter['search'],$assignment);$rows=[];
  foreach($records as $r){$link=['task'=>'organize','selected_user'=>$r['user_id']];if($r['event_id']!==null)$link['selected_event']=$r['event_id'];$event=$r['event_id']!==null?'<a class="es-organizer-event" href="'.e(url('events',['id'=>$r['event_id'],'task'=>'details'])).'">'.e($r['title']).'</a>':e(adminAccountLabel('No assigned events'));
   $rows[]=[uamP02OrganizerName($r),e($r['email']),$event,'<a class="btn btn-sm es-organizer-permission" href="'.e(url('uam',$link)).'">'.e(adminAccountLabel('Permission')).'</a>'];}
@@ -158,7 +161,8 @@ function uamP02Assignments(): void {
  $filter=uamP02Query($_GET);$p=[];$where=$filter['search']!==''?' WHERE '.esSearchSql(['u.full_name','u.email','u.id','e.title','e.id'],$filter['search'],$p):'';
  $join=' FROM event_organisers eo JOIN users u ON u.id=eo.user_id JOIN events e ON e.id=eo.event_id';$total=(int)scalar('SELECT COUNT(*)'.$join.$where,$p);$pages=max(1,(int)ceil($total/25));$page=min($filter['user_page'],$pages);
  uamP02OrganizerFilter('revoke',$filter['search']);
- $records=all('SELECT eo.user_id,eo.event_id,u.full_name,e.title'.$join.$where.' ORDER BY eo.event_id,eo.user_id LIMIT 25 OFFSET '.(($page-1)*25),$p);
+ $records=all('SELECT eo.user_id,eo.event_id,u.full_name,e.title'.$join.$where.esSortOrder('event_assignments').' LIMIT 25 OFFSET '.(($page-1)*25),$p);
+ esSortBar('event_assignments');
  $rows=array_map(fn($r)=>[uamP02OrganizerName($r),e($r['title']),'<a class="btn btn-sm btn-outline-danger" href="'.e(url('uam',['task'=>'revoke','selected_user'=>$r['user_id'],'selected_event'=>$r['event_id']])).'">'.e(adminAccountLabel('Revoke access')).'</a>'],$records);
  echo '<section class="es-account-table es-organizer-table">';tbl(['Organizer','Assigned event','Action'],$rows);uamP02OrganizerFooter('revoke',$total,$page,$pages,count($records),['search'=>$filter['search']]);echo '</section>';
 }

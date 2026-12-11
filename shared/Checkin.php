@@ -290,7 +290,8 @@ function checkinHistoryView(array $u): void {
  $joins=checkinHistoryJoins();
  $total=(int)scalar('SELECT COUNT(*)'.$joins.$where,$params);
  $perPage=25;$pages=max(1,(int)ceil($total/$perPage));$page=min($criteria['page'],$pages);$offset=($page-1)*$perPage;
- $rows=all('SELECT c.ticket_id,t.ticket_code,e.title event_title,cat.name ticket_type,s.label session_label,v.name venue_name,u.full_name staff_name,c.checked_in_at'.$joins.$where.' ORDER BY c.checked_in_at DESC,c.ticket_id DESC LIMIT '.$perPage.' OFFSET '.$offset,$params);
+ $rows=all('SELECT c.ticket_id,t.ticket_code,e.title event_title,cat.name ticket_type,s.label session_label,v.name venue_name,u.full_name staff_name,c.checked_in_at'.$joins.$where.esSortOrder('admissions').' LIMIT '.$perPage.' OFFSET '.$offset,$params);
+ esSortBar('admissions');
  $eventOptions=checkinHistoryOptionRows('events',$admin,$staffId);
  $sessionOptions=checkinHistoryOptionRows('sessions',$admin,$staffId,$criteria['event_id']);
  $staffOptions=$admin?checkinHistoryOptionRows('staff',true,$staffId):[];

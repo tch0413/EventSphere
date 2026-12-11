@@ -138,7 +138,8 @@ function eventCategoryView(): void {
  }
  if($f['status']!=='all'){$where[]='c.active=?';$p[]=$f['status']==='active'?1:0;}
  $match=eventCategoryMatch('e.category_tag');
- $rows=all('SELECT c.id,c.name,c.description,c.icon,c.active,c.image_mime,c.created_at,c.updated_at,(SELECT COUNT(*) FROM events e WHERE '.$match.'=c.name) AS event_count FROM event_categories c'.($where?' WHERE '.implode(' AND ',$where):'').' ORDER BY c.name',$p);
+ $rows=all('SELECT c.id,c.name,c.description,c.icon,c.active,c.image_mime,c.created_at,c.updated_at,(SELECT COUNT(*) FROM events e WHERE '.$match.'=c.name) AS event_count FROM event_categories c'.($where?' WHERE '.implode(' AND ',$where):'').esSortOrder('event_categories'),$p);
+ esSortBar('event_categories');
  $stats=one('SELECT COUNT(*) total,COALESCE(SUM(active=1),0) active FROM event_categories');
  $editId=(int)($_GET['edit']??0);$editing=$editId?one('SELECT id,name,description,icon,active,image_mime FROM event_categories WHERE id=?',[$editId]):null;
  must(!$editId||$editing!==null,'Event category not found.');

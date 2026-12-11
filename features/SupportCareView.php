@@ -52,7 +52,8 @@ function careAdminQueue(array $u,string $view,?array $reportFilter=null): void {
  if($reportFilter!==null&&esReportRequested()){[$period,$eventId]=$reportFilter;if($period){$where.=' AND c.submitted_at>=? AND c.submitted_at<?';array_push($params,$period['from'].' 00:00:00',$period['end_exclusive'].' 00:00:00');}if($eventId){$where.=' AND c.event_id=?';$params[]=$eventId;}}
  $count=(int)scalar('SELECT COUNT(*) FROM support_cases c LEFT JOIN care_cases m ON m.case_id=c.id'.$where,$params);$pages=max(1,(int)ceil($count/25));$page=min($page,$pages);$offset=($page-1)*25;
  $export=esReportRequested()?esReportOptions():null;if($export&&$export[1]!=='page')esReportLimit($count);
- $rows=all(careSelect().$where.' ORDER BY (m.response_due_at<NOW() AND m.first_response_at IS NULL AND m.workflow NOT IN (\'resolved\',\'closed\',\'archived\')) DESC,c.id DESC'.($export&&$export[1]!=='page'?'':' LIMIT 25 OFFSET '.$offset),$params);
+ $rows=all(careSelect().$where.esSortOrder('support_cases').($export&&$export[1]!=='page'?'':' LIMIT 25 OFFSET '.$offset),$params);
+ esSortBar('support_cases');
  if($export){$data=[];foreach($rows as $c){if(!careReadAccess($u,$c))continue;$id=(int)$c['id'];$full=careFullAccess($u,$c);$unread=$full?(int)scalar('SELECT COUNT(*) FROM case_messages m WHERE m.case_id=? AND m.user_id<>? AND m.id>COALESCE((SELECT last_message_id FROM care_reads WHERE case_id=? AND user_id=?),0)',[$id,$uid,$id,$uid]):0;$due=$full?$c['response_due_at']:null;$data[]=['#'.$id,$full?$c['subject']:'Organiser response requested',careLabel(careCategories()[careCategory($c)]??careCategory($c)),careLabel(carePriorities()[$c['priority']]??$c['priority']),careLabel(careStates()[careState($c)]??careState($c)),esReportDate($due),$unread];}
  esReportDeliver('Support_Cases','Support cases',[['Case',16],['Subject',55],['Category',25],['Priority',16,'status'],['Status',23,'status'],['Response due',25,'date'],['Unread',13,'integer']],$data,$export[0],esReportScopeLabel($export[1]),$export[2],$reportFilter!==null?esReportCentreScopeNotes(...$reportFilter):[]);}
 
@@ -89,7 +90,8 @@ function careQueue(array $u,string $view): void {
  // Organiser-only participants cannot search confidential subjects or descriptions.
  if($search!==''){$idMatch=esSearchSql(["CONCAT('#',c.id)"],$search,$params);$params[]=$uid;$params[]=$uid;$privateMatch=esSearchSql(['c.subject','c.description','c.status','(SELECT full_name FROM users WHERE id=c.user_id)','(SELECT booking_ref FROM booking_orders WHERE id=m.booking_id)'],$search,$params);$where.=' AND ('.$idMatch.' OR (NOT (COALESCE(m.organiser_id,0)=? AND c.user_id<>?) AND '.$privateMatch.'))';}
  $count=(int)scalar('SELECT COUNT(*) FROM support_cases c LEFT JOIN care_cases m ON m.case_id=c.id'.$where,$params);$pages=max(1,(int)ceil($count/25));$page=min($page,$pages);$offset=($page-1)*25;
- $rows=all(careSelect().$where.' ORDER BY (m.response_due_at<NOW() AND m.first_response_at IS NULL AND m.workflow NOT IN (\'resolved\',\'closed\',\'archived\')) DESC,c.id DESC LIMIT 25 OFFSET '.$offset,$params);
+ $rows=all(careSelect().$where.esSortOrder('support_cases').' LIMIT 25 OFFSET '.$offset,$params);
+ esSortBar('support_cases');
  $metrics=one("SELECT COUNT(*) total,COALESCE(SUM($stateExpr NOT IN ('resolved','closed','archived')),0) active,COALESCE(SUM($stateExpr IN ('resolved','closed')),0) resolved,COALESCE(SUM(m.response_due_at<NOW() AND m.first_response_at IS NULL AND $stateExpr NOT IN ('resolved','closed','archived')),0) overdue FROM support_cases c LEFT JOIN care_cases m ON m.case_id=c.id WHERE c.type<>'refund' AND ".$scope,careScope($u)[1]);
  echo '<div class="care-hero"><div><span class="care-kicker">EVENTSPHERE · CUSTOMER CARE</span><h2>'.careText(careRole($u,'admin')?'Customer Care':(careRole($u,'staff')?'Support workspace':'How can we help?')).'</h2><p>'.careText('Track requests, replies and resolutions in one place.').'</p></div>'.careAnchor('Create request',['care'=>'new'],'btn care-gold').'</div><div class="care-metrics">';
  foreach(['total'=>'Total cases','active'=>'Active cases','resolved'=>'Resolved cases','overdue'=>'Overdue cases'] as $k=>$label)echo '<div class="care-metric"><small>'.careText($label).'</small><strong>'.e($metrics[$k]??0).'</strong></div>';echo '</div>';
@@ -201,7 +203,8 @@ function careAdminFaqView(array $u): void {
  if($search!=='')$where[]=esSearchSql(['title','body','id'],$search,$args);
  $filter=$where?' WHERE '.implode(' AND ',$where):'';
  $count=(int)scalar('SELECT COUNT(*) FROM care_faq'.$filter,$args);$pages=max(1,(int)ceil($count/25));$page=min($pages,max(1,careQueryInt('p')));$offset=($page-1)*25;
- $rows=all('SELECT id,category,locale,title,published,updated_at FROM care_faq'.$filter.' ORDER BY updated_at DESC,id DESC LIMIT 25 OFFSET '.$offset,$args);
+ $rows=all('SELECT id,category,locale,title,published,updated_at FROM care_faq'.$filter.esSortOrder('faq').' LIMIT 25 OFFSET '.$offset,$args);
+ esSortBar('faq');
  echo '<section class="care-panel"><div class="care-section-heading"><h2>'.careText('Articles').'</h2>'.careDashLink('Create article',careLink(['care'=>'faq_admin','faq_mode'=>'new']),'plus',true).'</div>';
  echo '<form method="get" class="care-filters"><input type="hidden" name="page" value="support"><input type="hidden" name="care" value="faq_admin"><label>'.careText('Search').'<input class="form-control" name="q" maxlength="120" value="'.e($search).'"></label>';
  careDashSelect('category','Category',[''=>'All']+careCategories(),$cat);careDashSelect('locale','Language',[''=>'All']+$languages,$locale);careDashSelect('visibility','Visibility',[''=>'All','0'=>'Draft','1'=>'Published'],$visibility);

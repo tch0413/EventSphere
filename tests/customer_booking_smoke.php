@@ -32,6 +32,7 @@ function one(string $sql,array $params=[]):?array{
  if(str_contains($sql,'FROM events e JOIN venues v')){$bookingEventQuery=$sql;return $privateBookingEvent?null:['id'=>5,'title'=>'Community arts night','description'=>'A family event','venue_id'=>2,'venue_name'=>'Kinabatangan I','max_per_order'=>4,'hold_minutes'=>10,'fee_per_ticket'=>'2.00','visible_before_sales'=>1,'sales_start'=>'2026-01-01 00:00:00'];}
  if(str_contains($sql,'FROM venues WHERE id=?'))return ['id'=>2,'name'=>'Kinabatangan I','code'=>'KIN-I','status'=>'active','capacity'=>100,'parent_id'=>null];
  if(str_contains($sql,'SELECT s.venue_id,e.venue_id assigned_venue_id'))return ['venue_id'=>2,'assigned_venue_id'=>2];
+ if(str_contains($sql,'JOIN payment_transactions p'))return $bookingOrder['status']==='paid'?['id'=>31,'booking_ref'=>'T4Y-OFFLINE','payment_id'=>77,'attempt_key'=>'DEMO-TXN','method'=>'fpx','provider'=>null,'amount'=>'20.00','payment_at'=>'2026-12-11 10:00:00','title'=>'Community arts night','session_label'=>'Morning session','start_at'=>$bookingOrder['start_at'],'end_at'=>$bookingOrder['end_at'],'venue_name'=>'Kinabatangan I','subtotal'=>'18.00','discount_total'=>'0.00','fee_total'=>'2.00']:null;
  if(str_contains($sql,'FROM booking_orders o JOIN event_sessions'))return $bookingViewMode==='checkout'?$bookingOrder:null;
  if(str_contains($sql,'FROM reward_programs'))return $bookingRewardProgram;
  return null;
@@ -114,7 +115,7 @@ bookingSmokeCheck(str_contains($checkout,'data-t4y-step="method" aria-current="s
 bookingSmokeCheck(str_contains($appliedCheckout,'Remove the selected discount before changing ticket quantities')&&!str_contains($appliedCheckout,'name="action" value="update_booking"'),'Discounted checkout guides removal without bypassing edit restrictions');
 $bookingOrder['status']='paid';
 ob_start();bookingView();$confirmation=(string)ob_get_clean();
-bookingSmokeCheck(str_contains($confirmation,'Booking confirmed')&&str_contains($confirmation,'T4Y-OFFLINE')&&str_contains($confirmation,'View my tickets'),'Paid booking renders confirmation and ticket access');
+bookingSmokeCheck(str_contains($confirmation,'Payment successful!')&&str_contains($confirmation,'T4Y-OFFLINE')&&str_contains($confirmation,'View my tickets'),'Paid booking renders confirmation and ticket access');
 
 $bookingOrder['status']='pending';$bookingOrder['grand_total']='0.00';$bookingOrder['subtotal']='0.00';$bookingOrder['fee_total']='0.00';$bookingItems=[['id'=>72,'category_id'=>43,'qty'=>1,'unit_price'=>'0.00','unit_fee'=>'0.00','category_name'=>'Community pass','category_type'=>'free']];
 ob_start();bookingView();$freeCheckout=(string)ob_get_clean();
@@ -131,3 +132,15 @@ bookingSmokeCheck(!str_contains($freeCheckout,'data-t4y-stage'),'Free booking ha
 bookingSmokeCheck(str_contains($checkout,'data-t4y-proceed')&&str_contains($checkout,'data-t4y-submit')&&str_contains($checkout,'type="submit" disabled')&&!str_contains($checkout,'Testing options')&&str_contains($checkout,'Back to payment method'),'Paid checkout requires a separate stage and hides developer controls');
 
 bookingSmokeCheck(str_contains($checkout,'data-t4y-qr-canvas')&&str_contains($checkout,'data-t4y-qr-refresh')&&str_contains($checkout,'data-t4y-qr-countdown')&&str_contains($checkout,'name="demo_qr_token"')&&str_contains($checkout,'Non-payable demonstration QR')&&!str_contains($freeCheckout,'data-t4y-qr-refresh'),'Dynamic non-payable QR controls only on paid checkout');
+
+bookingSmokeCheck(str_contains($checkout,'<dialog class="t4y-confirm-dialog"')&&str_contains($checkout,'Yes, confirm')&&str_contains($checkout,'data-t4y-confirm-cancel')&&!str_contains($freeCheckout,'data-t4y-confirm'),'Paid checkout renders simple native confirmation; free bookings remain direct');
+bookingSmokeCheck(str_contains($confirmation,'DEMO-TXN')&&str_contains($confirmation,'document=receipt_pass')&&!str_contains($confirmation,'View my bookings')&&!str_contains($confirmation,'Remaining admissions'),'Receipt has payment reference, combined printable link and no duplicate booking action or counters');
+bookingSmokeCheck(str_contains($checkout,'data-es-qr-enlarge')&&str_contains($checkout,'es-payment-qr-frame')&&str_contains($checkout,'assets/brand/eventsphere-mark.svg')&&str_contains($checkout,'booking-qr-viewer.js')&&!str_contains($freeCheckout,'data-es-qr-enlarge'),'Branded QR viewer is rendered only for paid checkout');
+
+bookingSmokeCheck(str_contains($checkout,'data-t4y-result="failed" hidden')&&str_contains($checkout,'Payment unsuccessful')&&str_contains($checkout,'Check payment status')&&str_contains($checkout,'data-t4y-retry')&&!str_contains($confirmation,'data-t4y-results'),'Checkout provides dedicated retry and verification states; paid receipt is separate');
+$bookingOrder['status']='failed';$bookingOrder['grand_total']='20.00';$bookingOrder['subtotal']='18.00';$bookingOrder['fee_total']='2.00';
+ob_start();bookingView();$failedCheckout=(string)ob_get_clean();
+bookingSmokeCheck(str_contains($failedCheckout,'data-initial-state="failed"')&&str_contains($failedCheckout,'data-t4y-result="failed"')&&str_contains($failedCheckout,'Change payment method'),'Reloaded failed booking has a dedicated recovery state');
+$bookingOrder['hold_expires_at']=date('Y-m-d H:i:s',time()-1);
+ob_start();bookingView();$expiredCheckout=(string)ob_get_clean();
+bookingSmokeCheck(str_contains($expiredCheckout,'Reservation expired')&&str_contains($expiredCheckout,'Book again')&&str_contains($expiredCheckout,'?page=booking&amp;event_id=5')&&!str_contains($expiredCheckout,'data-t4y-submit')&&!str_contains($expiredCheckout,'data-es-qr-enlarge'),'Expired booking has a new-booking link and no payment or admission controls');

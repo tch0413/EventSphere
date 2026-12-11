@@ -45,6 +45,8 @@ verify(decodeBookingAdmissionPayload(substr($payload,0,-1).(str_ends_with($paylo
 verify(decodeBookingAdmissionPayload(bookingAdmissionPayload(14,'ANOTHER-BOOKING'))===null,'Signature is bound to immutable booking reference');
 verify(decodeBookingAdmissionPayload('T4Y:14:'.str_repeat('a',32).':'.str_repeat('b',28))===null,'Legacy payload does not decode as booking QR');
 $preview=fn()=>['order_id'=>14,'event'=>7,'session'=>9,'payload'=>$payload,'data'=>checkinBookingRows(14,$staff,7,9)];
+$auto=checkinBookingRows(14,$staff,null,null);verify($auto['order']['event_id']===7&&$auto['order']['session_id']===9&&count($checkins)===0,'Automatic booking context is read-only');
+$allowed=false;reject(fn()=>checkinBookingRows(14,$staff,null,null),'Automatic context does not bypass shift authorisation');$allowed=true;
 $p=$preview();verify($p['data']['total']===8&&$p['data']['remaining']===5&&$p['data']['admitted']===0,'Refunded, pending refund and void tickets excluded');
 $tickets[5]['status']='refund_pending';
 reject(fn()=>checkinBookingCommit($p,$staff,[1=>'1'],false),'Pending refund invalidates a stale admission preview');

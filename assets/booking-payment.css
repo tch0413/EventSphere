@@ -75,3 +75,19 @@
 .t4y-booking-editor :focus-visible{outline:3px solid #b69245;outline-offset:2px}
 @media(max-width:400px){.t4y-booking-editor .t4y-editor-ticket{flex-wrap:wrap}.t4y-booking-editor .t4y-editor-stepper{margin-left:auto}}
 @media(prefers-reduced-motion:reduce){.t4y-booking-editor .t4y-editor-stepper button{transition:none}}
+
+/* Checkout-only confirmation; native dialog traps focus and supports Escape. */
+.t4y-confirm-dialog{box-sizing:border-box;border:1px solid #ded7c6;border-radius:16px;padding:26px;width:min(420px,calc(100vw - 32px));max-height:calc(100dvh - 32px);overflow:auto;text-align:center;color:#142e43;background:#fff;box-shadow:0 20px 65px #0004;margin:auto}
+.t4y-confirm-dialog::backdrop{background:rgba(10,20,30,.58)}
+.t4y-confirm-dialog[open]{animation:t4y-confirm-enter .18s ease-out}
+@keyframes t4y-confirm-enter{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:scale(1)}}
+.t4y-confirm-icon{width:64px;height:64px;margin:0 auto 16px;border:3px solid #c8ad70;background:#faf7ee;border-radius:50%;display:grid;place-items:center;color:#ac8a40;font-size:36px;font-weight:600}
+.t4y-confirm-dialog h3{font-size:1.35rem;font-weight:750}.t4y-confirm-dialog p{line-height:1.6}
+.t4y-confirm-amount{background:#f5f7f9;border-radius:9px;padding:12px;margin:16px 0;display:grid;gap:4px}.t4y-confirm-amount span{font-size:.8rem;color:#526476}.t4y-confirm-amount strong{font-size:1.65rem}
+.t4y-confirm-actions{display:grid;grid-template-columns:1fr 1.3fr;gap:10px}.t4y-confirm-actions .btn{min-height:44px}
+@media(prefers-reduced-motion:reduce){.t4y-confirm-dialog[open]{animation:none}}
+
+/* Recovery cards are intentionally scoped to checkout; no shared loader or layout changes. */
+.t4y-result-card{max-width:660px;margin:1rem auto;padding:clamp(1rem,4vw,2rem);border:1px solid #dce1e6;border-radius:16px;background:#fff;color:#142e43;text-align:center;box-shadow:0 8px 26px #182a4210}
+.t4y-result-card[hidden]{display:none!important}.t4y-result-card h3{font-size:1.4rem;font-weight:750;margin:.7rem 0}.t4y-result-card p{color:#526476;line-height:1.6}.t4y-result-icon{display:grid;place-items:center;width:68px;height:68px;border-radius:50%;background:#faf1dc;color:#91671f;font-size:40px;font-weight:600;margin:0 auto}.t4y-result-card[data-t4y-result=failed] .t4y-result-icon{background:#fcebec;color:#b72a3b}.t4y-result-card[data-t4y-result=failed] h3{color:#b72a3b}.t4y-result-card dl{margin:1.2rem 0;border-block:1px solid #e6e9ed;padding:.6rem 0}.t4y-result-card dl div{display:flex;gap:1rem;justify-content:space-between;padding:.4rem 0;text-align:left}.t4y-result-card dt{color:#526476;font-size:.9rem;font-weight:500}.t4y-result-card dd{margin:0;text-align:right;overflow-wrap:anywhere;font-weight:650}.t4y-result-actions{display:grid;gap:.6rem}.t4y-result-actions .btn{min-height:44px}.t4y-result-actions .btn-primary{background:#142e43;border-color:#142e43;color:#fff}.t4y-result-actions .btn-primary:disabled{opacity:.6}.t4y-result-card:focus-visible{outline:3px solid #b69245;outline-offset:3px}
+#booking-edit[hidden],[data-checkout-discounts][hidden]{display:none!important}

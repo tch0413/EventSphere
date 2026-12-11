@@ -29,7 +29,7 @@ verify($lastMessage==='Repeated payment submission safely ignored.','Same paymen
 verify($writes===0,'Replayed payment attempt creates no transaction or reward writes');
 verify($lastRoute==='booking','Unpaid booking remains in checkout');
 $orderStatus='paid';try{bookingHandle();}catch(RuntimeException $error){if($error->getMessage()!=='Redirected')throw $error;}
-verify($lastRoute==='customer_tickets'&&$writes===0,'Paid replay redirects to My tickets without duplicate writes');
+verify($lastRoute==='booking'&&$writes===0,'Paid replay redirects to booking receipt without duplicate writes');
 
 $GLOBALS['priorPayment']=['order_id'=>99,'status'=>'success'];
 try{bookingHandle();throw new RuntimeException('FAIL Attempt key replay across bookings was accepted');}

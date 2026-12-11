@@ -7,6 +7,7 @@ require_once dirname(__DIR__).'/features/BundleOffers.php';
 require_once dirname(__DIR__).'/features/EarlyBird.php';
 require_once dirname(__DIR__).'/features/RewardLedger.php';
 require_once __DIR__.'/BookingPayment.php';
+require_once dirname(__DIR__).'/shared/CustomerTickets.php';
 function bookingText(string $message): string {return function_exists('tr')?tr($message):$message;}
 function proportionalDiscounts(array $prices,int $discount): array {
  $subtotal=array_sum($prices);must($discount>=0&&$discount<=$subtotal,'Invalid allocated discount.');
@@ -386,6 +387,13 @@ function bookingHandle(): void {
    header('Content-Type: application/json; charset=UTF-8');header('Cache-Control: no-store, private');
    echo json_encode($challenge,JSON_THROW_ON_ERROR);exit;
   }
+  if(array_key_exists('payment_status_check',$_POST)){
+   must($_POST['payment_status_check']==='1','Invalid payment status request.');
+   $key=req('attempt_key',100);$version=req('checkout_version',64);
+   must(preg_match('/\A[a-f0-9]{32}\z/',$key)===1&&preg_match('/\A[a-f0-9]{64}\z/',$version)===1,'Invalid payment status request.');
+   $snapshot=bookingPaymentRecoverySnapshot($orderId,(int)$u['id'],$key,$version);
+   header('Content-Type: application/json; charset=UTF-8');header('Cache-Control: no-store, private');echo json_encode($snapshot,JSON_THROW_ON_ERROR);exit;
+  }
   $key=req('attempt_key',100);
   $orderInfo=one('SELECT session_id FROM booking_orders WHERE id=? AND user_id=?',[$orderId,$u['id']]);must((bool)$orderInfo,'Unknown booking.');
   $paidRedirect=false;
@@ -466,10 +474,14 @@ function bookingHandle(): void {
    $program=one('SELECT * FROM reward_programs WHERE active=1 ORDER BY id LIMIT 1');
    if($program && cents($o['grand_total'])>0){$earned=rewardEarnedPoints(cents($o['grand_total']),(float)$program['points_per_myr']);
     if($earned>0){$expiry=rewardsSchemaReady()?rewardsExpiryAt((int)($program['points_expiry_days']??0)):null;rewardsWriteLedgerEntry((int)$u['id'],$orderId,$earned,'earn','earn-'.$orderId,$expiry);}}
-   notify((int)$u['id'],'Booking confirmed: '.$o['booking_ref'],'Tickets issued. Access your individual QR tickets in your '.APP_NAME.' dashboard.');
+   notify((int)$u['id'],'Booking confirmed: '.$o['booking_ref'],'Tickets issued. Access your shared booking QR and manual entry codes in your '.APP_NAME.' dashboard.');
    audit('booking_paid','booking_orders',$orderId);
-   $paidRedirect=true;return 'Simulated payment successful. Individual QR tickets issued.';
-  });message($notice);if($paidRedirect)go('customer_tickets',['order_id'=>$orderId]);go('booking',['order_id'=>$orderId]);
+   $paidRedirect=true;return 'Simulated payment successful. Your receipt and admission pass are ready.';
+  });message($notice);
+  if(($_SERVER['HTTP_X_ES_PAYMENT']??'')==='1'){
+   header('Content-Type: application/json; charset=UTF-8');header('Cache-Control: no-store, private');echo json_encode(['paid'=>$paidRedirect],JSON_THROW_ON_ERROR);exit;
+  }
+  go('booking',['order_id'=>$orderId]);
  }
  if($a==='cancel_order'){
   $u=requireLogin();$id=positive('order_id');$lookup=one('SELECT session_id FROM booking_orders WHERE id=? AND user_id=?',[$id,$u['id']]);must((bool)$lookup,'Booking access denied.');tx(function()use($u,$id,$lookup){
@@ -1127,15 +1139,19 @@ function bookingView(): void {
   $status=bookingDisplayStatus($o);
   if(!adminTaskEnabled()&&$owner&&$status==='paid'){
    bookingProgress('confirmed');
-   echo '<section class="customer-booking-confirmation" aria-labelledby="customer-booking-confirmation-title"><p class="customer-booking-eyebrow">'.e(tr('Booking reference')).' · '.e($o['booking_ref']).'</p><h2 id="customer-booking-confirmation-title">'.e(tr('Booking confirmed')).'</h2><p role="status">'.e(tr('Your booking is confirmed. Your tickets are ready in My tickets.')).'</p><dl><div><dt>'.e(tr('Event')).'</dt><dd>'.e($o['event_title']).'</dd></div><div><dt>'.e(tr('Session')).'</dt><dd>'.e($o['session_label']).' · '.e($o['start_at']).' MYT</dd></div><div><dt>'.e(tr('Venue')).'</dt><dd>'.e($o['venue_name']).'</dd></div></dl><dl class="customer-booking-totals"><div><dt>'.e(tr('Subtotal')).'</dt><dd>'.e(money($o['subtotal'])).'</dd></div><div><dt>'.e(tr('Discount')).'</dt><dd>−'.e(money($o['discount_total'])).'</dd></div><div><dt>'.e(tr('Fees')).'</dt><dd>'.e(money($o['fee_total'])).'</dd></div><div class="customer-booking-totals__grand"><dt>'.e(tr('Total paid')).'</dt><dd>'.e(money($o['grand_total'])).'</dd></div></dl><div class="customer-booking-confirmation__actions"><a class="btn btn-primary" href="'.e(url('customer_tickets',['order_id'=>$id])).'">'.e(tr('View my tickets')).'</a><a class="btn btn-outline-primary" href="'.e(url('customer_bookings')).'">'.e(tr('View my bookings')).'</a><a class="btn btn-outline-primary" href="'.e(url('ticket_pdf',['order_id'=>$id,'document'=>'receipt'])).'">'.e(tr('Payment receipt')).'</a></div></section>';
+   customerBookingReceiptPage($u,$o,$items);
    return;
+  }
+  if(!adminTaskEnabled()&&$owner&&$status==='expired'){
+   bookingPaymentExpiredView($o);return;
   }
   if(!adminTaskEnabled()&&$owner){
    echo '<p class="mb-3"><a class="btn btn-outline-secondary" href="'.e(url('customer_bookings')).'">← '.e(bookingNavigationText('Back to my bookings')).'</a></p>';
    bookingProgress('checkout');
+   if(($_GET['payment_review']??'')==='1')echo '<p class="alert alert-warning" role="status">'.e(bookingNavigationText('The payment response could not be confirmed. Review the current booking status before retrying.')).'</p>';
   }
   if(adminTaskEnabled()&&adminTaskIs('order_payments')){panel('Payment attempts');$pay=all('SELECT method,status,amount,created_at FROM payment_transactions WHERE order_id=? ORDER BY id DESC',[$id]);tbl(['Method','Status','Amount','Recorded at'],array_map(fn($t)=>[e($t['method']),b($t['status']),money($t['amount']),e($t['created_at'])],$pay));endPanel();return;}
-  if(adminTaskIs('detail')){panel('Order '.$o['booking_ref']);if(!adminTaskEnabled()&&$owner)echo '<div id="booking-review" tabindex="-1" class="t4y-booking-review"></div>';echo '<p>Event: '.e($o['event_title']).' · Session: '.e($o['session_label']).' · '.e($o['start_at']).' MYT · Status: '.b($status).'</p>';
+  if(adminTaskIs('detail')){panel('Order '.$o['booking_ref']);if(!adminTaskEnabled()&&$owner)echo '<div id="booking-review" tabindex="-1" class="t4y-booking-review"></div>';echo '<p>Event: '.e($o['event_title']).' · Session: '.e($o['session_label']).' · '.e($o['start_at']).' MYT · Status: <span data-t4y-order-status data-failed-label="'.e(tr('failed')).'">'.b($status).'</span></p>';
   if(!adminTaskEnabled())echo '<p class="customer-booking-context">'.e(tr('Venue')).': '.e($o['venue_name']).'</p>';
   if(!adminTaskEnabled()){
    echo '<div class="table-responsive customer-booking-summary-table"><table class="table"><thead><tr><th>'.e(tr('Ticket')).'</th><th>'.e(tr('Quantity')).'</th><th>'.e(tr('Ticket price')).'</th><th>'.e(tr('Fee')).'</th><th>'.e(tr('Line total')).'</th></tr></thead><tbody>';

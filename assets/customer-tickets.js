@@ -33,7 +33,7 @@
   if(expand){const dialog=document.getElementById(expand.dataset.ticketExpand);if(dialog && typeof dialog.showModal==='function'){dialog.showModal();draw(dialog);}return;}
   const close=event.target.closest('[data-ticket-close]');if(close){close.closest('dialog')?.close();return;}
   const copy=event.target.closest('[data-ticket-copy]');
-  if(copy){try{await navigator.clipboard.writeText(copy.dataset.ticketCopy);copy.textContent=copy.dataset.copied;}catch(_){const code=copy.closest('.es-ticket-manual')?.querySelector('code');if(code){const range=document.createRange();range.selectNodeContents(code);const selection=window.getSelection();selection.removeAllRanges();selection.addRange(range);}}return;}
+  if(copy){try{await navigator.clipboard.writeText(copy.dataset.ticketCopy);copy.textContent=copy.dataset.copied;}catch(_){const code=copy.closest('.es-receipt-code,.es-ticket-manual')?.querySelector('code');if(code){const range=document.createRange();range.selectNodeContents(code);const selection=window.getSelection();selection.removeAllRanges();selection.addRange(range);}}return;}
   if(event.target.closest('[data-ticket-print]')){if(!preparePrint())return;await Promise.all([...document.querySelectorAll('.es-ticket-print-qr')].map(img=>img.decode().catch(()=>{})));if(document.fonts)await document.fonts.ready;window.print();}
  });
 })();

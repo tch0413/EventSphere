@@ -118,7 +118,7 @@ check(str_contains($tickets,'page=support&amp;ticket_id=1')&&str_contains($ticke
 $testUser['roles']=['customer'];
 $pending=array_replace(ticketFixture(1),['status'=>'refund_pending']);
 ob_start();customerBookingTicketCard([$pending,ticketFixture(2)],$testUser);$mixed=ob_get_clean();
-check(substr_count($mixed,'data-admission-qr=')===1&&str_contains($mixed,'<dt>Remaining admissions</dt><dd>1</dd>'),'A pending refund leaves the sibling ticket eligible under the shared QR');
+check(substr_count($mixed,'data-admission-qr=')===1&&!str_contains($mixed,'<dt>Remaining admissions</dt>'),'A pending refund leaves the sibling ticket eligible under the shared QR');
 check(str_contains($mixed,'ticket_id=1">View refund status')&&str_contains($mixed,'ticket_id=2">Request refund'),'Pending and valid tickets have separate refund actions');
 $refunded=array_replace(ticketFixture(2),['status'=>'refunded']);
 ob_start();customerBookingTicketCard([$pending,$refunded],$testUser);$none=ob_get_clean();

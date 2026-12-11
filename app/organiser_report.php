@@ -104,7 +104,7 @@ function oeReportPreview(array $ev,array $d,string $format): void {
  if($format==='csv'){echo '<p class="small text-muted">'.e(oeReportCopy('CSV plain text preview')).'</p><pre class="oe-preview-csv">'.e(substr(oeReportCsvBytes($groups),3)).'</pre>';}
  else{echo '<p class="small text-muted">'.e(oeReportCopy($format==='xlsx'?'Spreadsheet layout preview':'PDF layout preview; pagination may differ.')).'</p><div class="oe-preview-document '.($format==='xlsx'?'oe-preview-sheet':'oe-preview-paper').'">'.oeReportBody($ev,$groups,$format==='xlsx').'</div>';}
  if($fallback)echo '<p class="small text-muted">'.e(oeReportCopy('Direct PDF generation is not installed. Use the browser print dialog to save as PDF.')).'</p>';
- echo '</div><footer><a class="btn btn-outline-primary" href="'.e($back).'">'.e(tr('Cancel')).'</a><a class="btn btn-primary" href="'.e($download).'">'.e(oeReportCopy($fallback?'Print / Save as PDF':$actions[$format])).'</a></footer></dialog>';
+ echo '</div><footer><a class="btn btn-outline-primary" href="'.e($back).'">'.e(tr('Cancel')).'</a><a class="btn btn-primary" href="'.e($download).'">'.e(oeReportCopy($format==='pdf'?'Print / Save as PDF':$actions[$format])).'</a></footer></dialog>';
 }
 function oeReportDownload(array $ev,array $d,string $format): never {
  $format=oeReportFormat($format);$groups=oeReportGroups($ev,$d);[$rows]=oeReportProjection($groups,$format);esReportLimit(count($rows));
@@ -112,7 +112,9 @@ function oeReportDownload(array $ev,array $d,string $format): never {
  if($format==='xlsx')esReportSend($name.'.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',oeReportXlsxBytes($ev,$groups));
  if($format==='csv')esReportSend($name.'.csv','text/csv; charset=UTF-8',oeReportCsvBytes($groups));
  if(count($rows)>5000)throw new DomainException('PDF export is limited to 5,000 rows. Choose Excel or CSV.');
- $body=oeReportBody($ev,$groups);$css=oeReportPdfCss();$autoload=dirname(__DIR__).'/shared/report-pdf/vendor/autoload.php';if(is_file($autoload))require_once $autoload;
+ $body=oeReportBody($ev,$groups);$css=oeReportPdfCss();$autoload=dirname(__DIR__).'/shared/report-pdf/vendor/autoload.php';
+ $query=esReportPrintQuery();if(($query['print_download']??null)!=='1'){$download=$query;$download['print_download']='1';esReportPrintPreview(oeReportTitle($ev),$body,$css,url('events',['id'=>(int)$ev['id'],'performance'=>1,'report_preview'=>'pdf']),is_file($autoload)&&extension_loaded('mbstring')&&extension_loaded('gd')?'?'.http_build_query($download):null);}
+ if(is_file($autoload)&&extension_loaded('mbstring')&&extension_loaded('gd'))require_once $autoload;
  if(class_exists('Mpdf\\Mpdf')){
   $pdf=new \Mpdf\Mpdf(['mode'=>'utf-8','format'=>'A4','autoScriptToLang'=>true,'autoLangToFont'=>true,'useAdobeCJK'=>true]);$pdf->SetTitle(oeReportTitle($ev));$pdf->SetHTMLFooter('<div style="border-top:1px solid #d5b36b;color:#526476;font-size:9pt">EventSphere · SICC <span style="float:right">{PAGENO} / {nbpg}</span></div>');$pdf->WriteHTML($css,\Mpdf\HTMLParserMode::HEADER_CSS);$pdf->WriteHTML($body,\Mpdf\HTMLParserMode::HTML_BODY);esReportSend($name.'.pdf','application/pdf',$pdf->Output('','S'));
  }

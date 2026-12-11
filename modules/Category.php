@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once dirname(__DIR__).'/app/search.php';
 function categoryHandle(): void {
  $a=(string)($_POST['action']??'');if(!in_array($a,['category_create','category_update','category_delete'],true))return;requireRole('admin');
  if($a==='category_delete'){
@@ -45,7 +46,7 @@ function categoryView(): void {
   foreach(['active','archived'] as $status)echo '<option value="'.e($status).'"'.($categoryStatus===$status?' selected':'').'>'.e(ucfirst($status)).'</option>';
   echo '</select></label><label><span>'.e(bookingManagementText('From date')).'</span><input class="form-control" type="date" name="ticket_type_from" value="'.e($f['from']).'"></label><label><span>'.e(bookingManagementText('To date')).'</span><input class="form-control" type="date" name="ticket_type_to" value="'.e($f['to']).'"></label><button class="btn btn-primary" type="submit">'.e(bookingManagementText('Apply filters')).'</button><a class="btn btn-outline-secondary" href="'.e(url('category',['task'=>'list','event_id'=>$eventId])).'">'.e(bookingManagementText('Clear')).'</a>'.bookingManagementFilterLoading().'</form>';
   $where=['e.id=?'];$params=[$eventId];
-  if($f['search']!==''){$where[]='(c.name LIKE ? OR c.eligibility LIKE ? OR CAST(c.id AS CHAR)=?)';$like='%'.$f['search'].'%';array_push($params,$like,$like,$f['search']);}
+  if($f['search']!=='')$where[]=esSearchSql(['c.name','c.eligibility','c.id','c.status','c.type','s.label','s.id'],$f['search'],$params);
   if($f['session']>0){$where[]='s.id=?';$params[]=$f['session'];}
   if($f['from']!==''){$where[]='DATE(s.start_at)>=?';$params[]=$f['from'];}
   if($f['to']!==''){$where[]='DATE(s.start_at)<=?';$params[]=$f['to'];}

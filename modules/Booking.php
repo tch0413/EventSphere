@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once dirname(__DIR__).'/app/search.php';
 require_once dirname(__DIR__).'/app/demo_email_policy.php';
 require_once dirname(__DIR__).'/app/venue_booking_policy.php';
 require_once dirname(__DIR__).'/features/BundleOffers.php';
@@ -499,7 +500,7 @@ function bookingHistoryFilters(?int $userId,array $query): array {
  $where=[];$params=[];$search=is_string($query['booking_search']??null)?trim(substr($query['booking_search'],0,100)):'';
  $status=is_string($query['booking_status']??null)?$query['booking_status']:'';
  if($userId!==null){$where[]='o.user_id=?';$params[]=$userId;}
- if($search!==''){$where[]='(LOCATE(?,o.booking_ref)>0 OR LOCATE(?,e.title)>0)';$params[]=$search;$params[]=$search;}
+ if($search!=='')$where[]=esSearchSql(['o.booking_ref','o.id','e.title','e.id','s.label','s.id','o.status','(SELECT full_name FROM users WHERE id=o.user_id)'],$search,$params);
  $expr="CASE WHEN o.status IN ('pending','failed') AND o.hold_expires_at<=NOW() THEN 'expired' ELSE o.status END";
  if(in_array($status,['pending','failed','paid','cancelled','expired'],true)){$where[]="($expr)=?";$params[]=$status;}else $status='';
  return ['where'=>$where?' WHERE '.implode(' AND ',$where):'','params'=>$params,'search'=>$search,'status'=>$status];
@@ -640,7 +641,7 @@ function bookingManagementQuery(array $input,string $prefix=''): array {
  };
  if(!$validDate($from))$from='';
  if(!$validDate($to))$to='';
- $page=max(1,is_scalar($input[$prefix.'page']??null)?(int)$input[$prefix.'page']:1);
+ $pageKey=$prefix===''?'record_page':$prefix.'page';$page=max(1,is_scalar($input[$pageKey]??null)?(int)$input[$pageKey]:1);
  $sessionId=preg_match('/^\d+$/D',$session)?(int)$session:0;
  return ['search'=>$search,'status'=>$status,'method'=>$method,'session'=>$sessionId,'from'=>$from,'to'=>$to,'page'=>$page];
 }
@@ -710,7 +711,7 @@ function bookingManagementEvents(array $u): void {
  [$scope,$scopeParams]=bookingManagementEventScope($u);
  $where=ltrim($scope);if(str_starts_with($where,'AND '))$where=substr($where,4);
  $params=$scopeParams;
- if($f['search']!==''){$where.=($where?' AND ':'').' (e.title LIKE ? OR e.category_tag LIKE ? OR CAST(e.id AS CHAR)=?)';$like='%'.$f['search'].'%';$params[]=$like;$params[]=$like;$params[]=$f['search'];}
+ if($f['search']!=='')$where.=($where?' AND ':'').esSearchSql(['e.title','e.category_tag','e.id','e.description','e.status'],$f['search'],$params);
  if($f['status']!==''){$where.=($where?' AND ':'').' e.status=?';$params[]=$f['status'];}
  if($f['from']!==''){$where.=($where?' AND ':'').' EXISTS (SELECT 1 FROM event_sessions df WHERE df.event_id=e.id AND DATE(df.start_at)>=?)';$params[]=$f['from'];}
  if($f['to']!==''){$where.=($where?' AND ':'').' EXISTS (SELECT 1 FROM event_sessions dt WHERE dt.event_id=e.id AND DATE(dt.start_at)<=?)';$params[]=$f['to'];}
@@ -853,7 +854,7 @@ function bookingIssuedTicketManagementView(int $eventId): void {
  bookingTicketFilterForm('booking','tickets',$eventId,$f,$sessions,$categories,'ticket_status');
  bookingManagementSurfaceStart(bookingManagementText('Issued tickets'));
  $where=['s.event_id=?'];$params=[$eventId];
- if($f['search']!==''){$where[]='(e.title LIKE ? OR CAST(t.id AS CHAR)=? OR t.ticket_code LIKE ? OR CAST(o.id AS CHAR)=? OR o.booking_ref LIKE ? OR u.full_name LIKE ? OR u.email LIKE ? OR t.holder_email LIKE ?)';$like='%'.$f['search'].'%';array_push($params,$like,$f['search'],$like,$f['search'],$like,$like,$like,$like);}
+ if($f['search']!=='')$where[]=esSearchSql(['e.title','e.id','t.id','t.ticket_code','o.id','o.booking_ref','u.full_name','u.email','t.holder_email','s.label','t.status','c.name','u.id'],$f['search'],$params);
  if(in_array($f['status'],['valid','refund_pending','refunded','void'],true)){$where[]='t.status=?';$params[]=$f['status'];}
  if($f['session']>0){$where[]='s.id=?';$params[]=$f['session'];}
  if($f['category']>0){$where[]='c.id=?';$params[]=$f['category'];}
@@ -915,7 +916,7 @@ function bookingComplimentaryHistory(int $eventId): void {
  foreach(['valid','refund_pending','refunded','void'] as $status)echo '<option value="'.e($status).'"'.($f['status']===$status?' selected':'').'>'.e(ucwords(str_replace('_',' ',$status))).'</option>';
  echo '</select></label><label><span>'.e(bookingManagementText('From date')).'</span><input class="form-control" type="date" name="comp_from" value="'.e($f['from']).'"></label><label><span>'.e(bookingManagementText('To date')).'</span><input class="form-control" type="date" name="comp_to" value="'.e($f['to']).'"></label><button class="btn btn-primary" type="submit">'.e(bookingManagementText('Apply filters')).'</button><a class="btn btn-outline-secondary" href="'.e(url('booking',['task'=>'complimentary','event_id'=>$eventId])).'">'.e(bookingManagementText('Clear')).'</a>'.bookingManagementFilterLoading().'</form>';
  $where=["s.event_id=?","c.type='complimentary'"];$params=[$eventId];
- if($f['search']!==''){$where[]='(e.title LIKE ? OR CAST(t.id AS CHAR)=? OR t.ticket_code LIKE ? OR CAST(o.id AS CHAR)=? OR o.booking_ref LIKE ? OR u.full_name LIKE ? OR u.email LIKE ? OR t.holder_email LIKE ?)';$like='%'.$f['search'].'%';array_push($params,$like,$f['search'],$like,$f['search'],$like,$like,$like,$like);}
+ if($f['search']!=='')$where[]=esSearchSql(['e.title','e.id','t.id','t.ticket_code','o.id','o.booking_ref','u.full_name','u.email','t.holder_email','s.label','t.status','c.name','u.id'],$f['search'],$params);
  if(in_array($f['status'],['valid','refund_pending','refunded','void'],true)){$where[]='t.status=?';$params[]=$f['status'];}
  if($f['session']>0){$where[]='s.id=?';$params[]=$f['session'];}
  if($f['from']!==''){$where[]='DATE(t.issued_at)>=?';$params[]=$f['from'];}
@@ -987,7 +988,7 @@ function bookingManagementView(array $u): void {
   $validStatus=['','success','failed'];if(!in_array($f['status'],$validStatus,true))$f['status']='';
   $validMethods=['','fpx','card','ewallet','free','duitnow_qr'];if(!in_array($f['method'],$validMethods,true))$f['method']='';
   $where=['s.event_id=?'];$params=[$eventId];
-  if($f['search']!==''){$providerExpr=bookingPaymentProviderColumnReady()?' OR p.provider LIKE ?':'';$where[]='(CAST(p.id AS CHAR)=? OR p.attempt_key LIKE ? OR o.booking_ref LIKE ? OR u.full_name LIKE ? OR u.email LIKE ?'.$providerExpr.')';$like='%'.$f['search'].'%';$params[]=$f['search'];$params[]=$like;$params[]=$like;$params[]=$like;$params[]=$like;if($providerExpr!=='')$params[]=$like;}
+  if($f['search']!==''){$fields=['p.id','p.attempt_key','o.id','o.booking_ref','u.full_name','u.email','s.label','p.status','p.method'];if(bookingPaymentProviderColumnReady())$fields[]='p.provider';$where[]=esSearchSql($fields,$f['search'],$params);}
   if($f['status']!==''){$where[]='p.status=?';$params[]=$f['status'];}
   if($f['method']!==''){$where[]='p.method=?';$params[]=$f['method'];}
   if($f['session']>0){$where[]='s.id=?';$params[]=$f['session'];}
@@ -1005,7 +1006,7 @@ function bookingManagementView(array $u): void {
  }else{
   $validStatus=['','pending','paid','cancelled','failed','expired'];if(!in_array($f['status'],$validStatus,true))$f['status']='';
   $where=['s.event_id=?'];$params=[$eventId];
-  if($f['search']!==''){$where[]='(CAST(o.id AS CHAR)=? OR o.booking_ref LIKE ? OR u.full_name LIKE ? OR u.email LIKE ?)';$like='%'.$f['search'].'%';$params[]=$f['search'];$params[]=$like;$params[]=$like;$params[]=$like;}
+  if($f['search']!=='')$where[]=esSearchSql(['o.id','o.booking_ref','u.full_name','u.email','s.label','s.id','o.status','(SELECT title FROM events WHERE id=s.event_id)'],$f['search'],$params);
   if($f['status']!=='' && in_array($f['status'],['pending','failed','paid','cancelled','expired'],true)){if($f['status']==='expired')$where[]="(o.status IN ('pending','failed') AND o.hold_expires_at<=NOW())";else{$where[]='o.status=?';$params[]=$f['status'];}}
   if($f['session']>0){$where[]='s.id=?';$params[]=$f['session'];}
   if($f['from']!==''){$where[]='DATE(o.created_at)>=?';$params[]=$f['from'];}
@@ -1021,9 +1022,9 @@ function bookingManagementView(array $u): void {
   $base=['task'=>'list','event_id'=>$eventId,'search'=>$f['search'],'status'=>$f['status'],'session'=>$f['session']?$f['session']:'','from'=>$f['from'],'to'=>$f['to']];
  }
  echo '<div class="event-pagination booking-management-pagination"><span>'.($total?($offset+1).'–'.min($offset+$perPage,$total):'0').' / '.$total.'</span><nav aria-label="'.e(tr('Pagination')).'">';
- if($page>1)echo '<a class="btn btn-sm btn-outline-secondary" href="'.e(url('booking',$base+['page'=>$page-1])).'">'.e(bookingManagementText('Previous')).'</a>';
+ if($page>1)echo '<a class="btn btn-sm btn-outline-secondary" href="'.e(url('booking',$base+['record_page'=>$page-1])).'">'.e(bookingManagementText('Previous')).'</a>';
  echo '<span>Page '.$page.' / '.$pages.'</span>';
- if($page<$pages)echo '<a class="btn btn-sm btn-outline-secondary" href="'.e(url('booking',$base+['page'=>$page+1])).'">'.e(bookingManagementText('Next')).'</a>';
+ if($page<$pages)echo '<a class="btn btn-sm btn-outline-secondary" href="'.e(url('booking',$base+['record_page'=>$page+1])).'">'.e(bookingManagementText('Next')).'</a>';
  echo '</nav></div>';bookingManagementSurfaceEnd();
 }
 function bookingProgress(string $active): void {

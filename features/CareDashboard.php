@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once dirname(__DIR__).'/app/search.php';
 require_once dirname(__DIR__).'/shared/ReportExport.php';
 /** Shared presentation for the three admin Customer Care workspaces. */
 function careDashIcon(string $key): string {
@@ -70,7 +71,7 @@ function careAdminRefundQueue(?array $reportFilter=null): void {
  if($tab==='paid')$where.=" AND c.approval_status='approved' AND c.financial_status='completed'";
  if(isset($decisions[$decision])){$where.=' AND c.approval_status=?';$args[]=$decision;}
  if(isset($payouts[$payout])){$where.=' AND c.financial_status=?';$args[]=$payout;}
- if($search!==''){$like='%'.str_replace(['!','%','_'],['!!','!%','!_'],$search).'%';$where.=" AND (CAST(c.id AS CHAR)=? OR o.booking_ref LIKE ? ESCAPE '!' OR u.full_name LIKE ? ESCAPE '!' OR c.subject LIKE ? ESCAPE '!' OR c.description LIKE ? ESCAPE '!')";array_push($args,ltrim($search,'#'),$like,$like,$like,$like);}
+ if($search!=='')$where.=' AND '.esSearchSql(["CONCAT('#',c.id)",'o.booking_ref','u.full_name','u.email','c.subject','c.description','c.status','t.ticket_code'],$search,$args);
  $reasons=refundReasonOptions();
  // Match the original reason parser: exact prefix or prefix followed by a newline.
  if(isset($reasons[$reason])||$reason==='legacy'){
@@ -120,7 +121,7 @@ function careAdminPolicyHistory(string $view,?array $reportFilter=null): void {
  [$search,$scope]=refundPolicyHistoryFilters($_GET);$state=careQueryText('policy_state');if(!in_array($state,['current','previous'],true))$state='';if($view==='previous')$state='previous';
  $current=carePolicyCurrentSql();$base=' FROM refund_policy_versions v LEFT JOIN events e ON e.id=v.event_id LEFT JOIN ticket_categories c ON c.id=v.category_id LEFT JOIN refund_policy_templates t ON t.id=v.template_id';
  $where=[];$args=[];
- if($search!==''){$like='%'.str_replace(['!','%','_'],['!!','!%','!_'],$search).'%';$where[]="(v.name LIKE ? ESCAPE '!' OR e.title LIKE ? ESCAPE '!' OR c.name LIKE ? ESCAPE '!' OR t.name LIKE ? ESCAPE '!')";$args=array_fill(0,4,$like);}
+ if($search!=='')$where[]=esSearchSql(['v.name','v.id','e.title','e.id','c.name','c.id','t.name','t.id'],$search,$args);
  if($scope==='platform')$where[]='v.event_id IS NULL AND v.category_id IS NULL';if($scope==='event')$where[]='v.event_id IS NOT NULL AND v.category_id IS NULL';if($scope==='category')$where[]='v.category_id IS NOT NULL';
  if($state==='current')$where[]=$current;if($state==='previous')$where[]='NOT ('.$current.')';
  if($reportFilter!==null&&esReportRequested()){[$period,$eventId]=$reportFilter;if($period){$where[]='v.published_at>=? AND v.published_at<?';array_push($args,$period['from'].' 00:00:00',$period['end_exclusive'].' 00:00:00');}if($eventId){$where[]='v.event_id=?';$args[]=$eventId;}}

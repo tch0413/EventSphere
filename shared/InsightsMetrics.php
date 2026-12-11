@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once dirname(__DIR__).'/app/search.php';
 /** Read-only Insights helpers. All comparisons use the same event scope and metric definition. */
 function esInsightsText(string $label): string {
  $labels=[
@@ -116,7 +117,7 @@ function esInsightsEventWhere(?array $p,int $eventId,string $search=''): array {
  $where=[];$params=[];
  if($p){$where[]='s.start_at>=? AND s.start_at<?';array_push($params,$p['from'].' 00:00:00',$p['end_exclusive'].' 00:00:00');}
  if($eventId){$where[]='e.id=?';$params[]=$eventId;}
- if($search!==''){$where[]="e.title LIKE ? ESCAPE '!'";$params[]='%'.str_replace(['!','%','_'],['!!','!%','!_'],$search).'%';}
+ if($search!=='')$where[]=esSearchSql(['e.title','e.id','e.category_tag','e.status'],$search,$params);
  return [$where?' WHERE '.implode(' AND ',$where):'',$params];
 }
 function esInsightsEventRows(?array $p,int $eventId,string $search='',int $limit=25,int $offset=0): array {

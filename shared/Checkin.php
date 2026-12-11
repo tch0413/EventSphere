@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once dirname(__DIR__).'/app/search.php';
 
 function checkinText(string $label): string {
  $index=array_search(localeCode(),['ms','zh-CN','zh-TW'],true);
@@ -261,8 +262,7 @@ function checkinHistoryWhere(array $criteria,bool $admin,int $staffId): array {
  if($criteria['date_from']!==''){$where[]='c.checked_in_at>=?';$params[]=$criteria['date_from'].' 00:00:00';}
  if($criteria['date_to']!==''){$where[]='c.checked_in_at<?';$params[]=(new DateTimeImmutable($criteria['date_to']))->modify('+1 day')->format('Y-m-d').' 00:00:00';}
  if($criteria['search']!==''){
-  $where[]='(CAST(c.ticket_id AS CHAR) LIKE ? OR t.ticket_code LIKE ? OR e.title LIKE ? OR cat.name LIKE ? OR s.label LIKE ? OR v.name LIKE ? OR u.full_name LIKE ?)';
-  $search='%'.$criteria['search'].'%';array_push($params,$search,$search,$search,$search,$search,$search,$search);
+  $where[]=esSearchSql(['c.ticket_id','t.ticket_code','e.title','e.id','cat.name','s.label','s.id','v.name','u.full_name','u.staff_id','o.booking_ref','o.id'],$criteria['search'],$params);
  }
  return [$where?' WHERE '.implode(' AND ',$where):'',$params];
 }

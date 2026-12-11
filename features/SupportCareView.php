@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once dirname(__DIR__).'/app/search.php';
 require_once __DIR__.'/SupportCareI18n.php';
 require_once __DIR__.'/CareDashboard.php';
 function careText(string $s): string {return e(careTranslate($s));}
@@ -47,7 +48,7 @@ function careAdminQueue(array $u,string $view,?array $reportFilter=null): void {
  if(isset(careCategories()[$cat])){$where.=' AND COALESCE(m.category,c.type)=?';$params[]=$cat;}
  if(isset(carePriorities()[$priority])){$where.=' AND c.priority=?';$params[]=$priority;}
  // Organiser-only participants cannot search confidential subjects or descriptions.
- if($search!==''){$like='%'.str_replace(['!','%','_'],['!!','!%','!_'],$search).'%';$where.=" AND (CAST(c.id AS CHAR)=? OR (NOT (COALESCE(m.organiser_id,0)=? AND c.user_id<>?) AND c.subject LIKE ? ESCAPE '!'))";array_push($params,ltrim($search,'#'),$uid,$uid,$like);}
+ if($search!==''){$idMatch=esSearchSql(["CONCAT('#',c.id)"],$search,$params);$params[]=$uid;$params[]=$uid;$privateMatch=esSearchSql(['c.subject','c.description','c.status','(SELECT full_name FROM users WHERE id=c.user_id)','(SELECT booking_ref FROM booking_orders WHERE id=m.booking_id)'],$search,$params);$where.=' AND ('.$idMatch.' OR (NOT (COALESCE(m.organiser_id,0)=? AND c.user_id<>?) AND '.$privateMatch.'))';}
  if($reportFilter!==null&&esReportRequested()){[$period,$eventId]=$reportFilter;if($period){$where.=' AND c.submitted_at>=? AND c.submitted_at<?';array_push($params,$period['from'].' 00:00:00',$period['end_exclusive'].' 00:00:00');}if($eventId){$where.=' AND c.event_id=?';$params[]=$eventId;}}
  $count=(int)scalar('SELECT COUNT(*) FROM support_cases c LEFT JOIN care_cases m ON m.case_id=c.id'.$where,$params);$pages=max(1,(int)ceil($count/25));$page=min($page,$pages);$offset=($page-1)*25;
  $export=esReportRequested()?esReportOptions():null;if($export&&$export[1]!=='page')esReportLimit($count);
@@ -86,7 +87,7 @@ function careQueue(array $u,string $view): void {
  if(isset(careCategories()[$cat])){$where.=' AND COALESCE(m.category,c.type)=?';$params[]=$cat;}
  if(isset(carePriorities()[$priority])){$where.=' AND c.priority=?';$params[]=$priority;}
  // Organiser-only participants cannot search confidential subjects or descriptions.
- if($search!==''){$like='%'.str_replace(['!','%','_'],['!!','!%','!_'],$search).'%';$where.=" AND (CAST(c.id AS CHAR)=? OR (NOT (COALESCE(m.organiser_id,0)=? AND c.user_id<>?) AND c.subject LIKE ? ESCAPE '!'))";array_push($params,ltrim($search,'#'),$uid,$uid,$like);}
+ if($search!==''){$idMatch=esSearchSql(["CONCAT('#',c.id)"],$search,$params);$params[]=$uid;$params[]=$uid;$privateMatch=esSearchSql(['c.subject','c.description','c.status','(SELECT full_name FROM users WHERE id=c.user_id)','(SELECT booking_ref FROM booking_orders WHERE id=m.booking_id)'],$search,$params);$where.=' AND ('.$idMatch.' OR (NOT (COALESCE(m.organiser_id,0)=? AND c.user_id<>?) AND '.$privateMatch.'))';}
  $count=(int)scalar('SELECT COUNT(*) FROM support_cases c LEFT JOIN care_cases m ON m.case_id=c.id'.$where,$params);$pages=max(1,(int)ceil($count/25));$page=min($page,$pages);$offset=($page-1)*25;
  $rows=all(careSelect().$where.' ORDER BY (m.response_due_at<NOW() AND m.first_response_at IS NULL AND m.workflow NOT IN (\'resolved\',\'closed\',\'archived\')) DESC,c.id DESC LIMIT 25 OFFSET '.$offset,$params);
  $metrics=one("SELECT COUNT(*) total,COALESCE(SUM($stateExpr NOT IN ('resolved','closed','archived')),0) active,COALESCE(SUM($stateExpr IN ('resolved','closed')),0) resolved,COALESCE(SUM(m.response_due_at<NOW() AND m.first_response_at IS NULL AND $stateExpr NOT IN ('resolved','closed','archived')),0) overdue FROM support_cases c LEFT JOIN care_cases m ON m.case_id=c.id WHERE c.type<>'refund' AND ".$scope,careScope($u)[1]);
@@ -197,7 +198,7 @@ function careAdminFaqView(array $u): void {
  if(isset(careCategories()[$cat])){$where[]='category=?';$args[]=$cat;}
  if(isset($languages[$locale])){$where[]='locale=?';$args[]=$locale;}
  if(in_array($visibility,['0','1'],true)){$where[]='published=?';$args[]=(int)$visibility;}
- if($search!==''){$like='%'.str_replace(['!','%','_'],['!!','!%','!_'],$search).'%';$where[]="(title LIKE ? ESCAPE '!' OR body LIKE ? ESCAPE '!')";array_push($args,$like,$like);}
+ if($search!=='')$where[]=esSearchSql(['title','body','id'],$search,$args);
  $filter=$where?' WHERE '.implode(' AND ',$where):'';
  $count=(int)scalar('SELECT COUNT(*) FROM care_faq'.$filter,$args);$pages=max(1,(int)ceil($count/25));$page=min($pages,max(1,careQueryInt('p')));$offset=($page-1)*25;
  $rows=all('SELECT id,category,locale,title,published,updated_at FROM care_faq'.$filter.' ORDER BY updated_at DESC,id DESC LIMIT 25 OFFSET '.$offset,$args);
@@ -212,7 +213,7 @@ function careAdminFaqView(array $u): void {
  $params=['care'=>'faq_admin','q'=>$search,'category'=>$cat,'locale'=>$locale,'visibility'=>$visibility];if($page>1)echo careAnchor('Previous',$params+['p'=>$page-1],'btn btn-sm btn-outline-secondary');if($page<$pages)echo careAnchor('Next',$params+['p'=>$page+1],'btn btn-sm btn-outline-secondary');echo '</div></section>';
 }
 function careFaqView(array $u,bool $manage): void {
- if($manage){careAdminFaqView($u);return;}$qtext=careQueryText('q');$cat=careQueryText('category');$params=[localeCode()];$where=' WHERE published=1 AND locale=?';if(isset(careCategories()[$cat])){$where.=' AND category=?';$params[]=$cat;}if($qtext!==''){$where.=" AND (title LIKE ? ESCAPE '!' OR body LIKE ? ESCAPE '!')";$like='%'.str_replace(['!','%','_'],['!!','!%','!_'],$qtext).'%';array_push($params,$like,$like);}
+ if($manage){careAdminFaqView($u);return;}$qtext=careQueryText('q');$cat=careQueryText('category');$params=[localeCode()];$where=' WHERE published=1 AND locale=?';if(isset(careCategories()[$cat])){$where.=' AND category=?';$params[]=$cat;}if($qtext!=='')$where.=' AND '.esSearchSql(['title','body','id'],$qtext,$params);
  carePanel('Help centre');echo '<form method="get" class="care-filters"><input type="hidden" name="page" value="support"><input type="hidden" name="care" value="faq"><label>'.careText('Search').'<input class="form-control" name="q" value="'.e($qtext).'"></label>';careChoices('category',careLabel('Category'),[''=>careLabel('All')]+careOptions(careCategories()),$cat);echo '<button type="submit" class="btn care-primary">'.careText('Search').'</button></form>';
  foreach(all('SELECT id,category,locale,title,body,published FROM care_faq'.$where.' ORDER BY updated_at DESC LIMIT 100',$params) as $f){echo '<details class="care-faq"><summary>'.e($f['title']).'</summary><p>'.nl2br(e($f['body'])).'</p>';echo '</details>';}
  echo '<p>'.careAnchor('Create request',['care'=>'new'],'btn care-primary').'</p>';carePanelEnd();

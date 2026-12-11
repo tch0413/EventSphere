@@ -40,7 +40,7 @@ $admin=checkinHistoryCriteria([
 ],true,1);
 admissionVerify($admin['staff_id']===11&&$admin['date_from']===''&&$admin['date_to']===''&&$admin['page']===1,'Admin filters accept staff selection and discard reversed dates or malformed page values');
 [$adminWhere,$adminParams]=checkinHistoryWhere($admin,true,1);
-admissionVerify(str_contains($adminWhere,'e.id=?')&&str_contains($adminWhere,'s.id=?')&&str_contains($adminWhere,'u.full_name LIKE ?')&&$adminParams===[11,7,9,'%ticket%','%ticket%','%ticket%','%ticket%','%ticket%','%ticket%','%ticket%'],'Admin history search and event/session/staff filters stay bound to query parameters');
+admissionVerify(str_contains($adminWhere,'e.id=?')&&str_contains($adminWhere,'s.id=?')&&str_contains($adminWhere,'CAST(u.full_name AS CHAR)')&&$adminParams===array_merge([11,7,9],array_fill(0,12,'ticket')),'Admin history search and event/session/staff filters stay bound to query parameters');
 foreach(['en','ms','zh-CN','zh-TW'] as $locale){
  $GLOBALS['testLocale']=$locale;
  admissionVerify(checkinText('Admission control')!==''&&checkinText('Admission history')!=='','Admission navigation labels are available in '.$locale);

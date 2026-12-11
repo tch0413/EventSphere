@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/search.php';
 require_once __DIR__.'/demo_email_policy.php';
 require_once __DIR__.'/staff_credentials.php';
 function uamP02PermissionText(array $values): string {return implode(', ',array_map(fn($p)=>tr(is_string($p)?(uamPermissions()[$p]??'Unknown permission'):'Unknown permission'),$values));}
@@ -66,7 +67,7 @@ function uamP02UserResults(string $task='list'): void {
  if($task==='list'&&$scope!=='all')$filter['role']=$scope;
  if($task==='assign'){$filter['role']='organiser';$filter['status']='';$filter['category_id']=null;}
  $codeReady=roleCodeSchemaReady();
- if($filter['search']!==''){$where[]='(u.full_name LIKE ? OR u.email LIKE ? OR u.staff_id LIKE ? OR CAST(u.id AS CHAR)=?'.($codeReady?' OR EXISTS (SELECT 1 FROM user_roles ac WHERE ac.user_id=u.id AND ac.account_code LIKE ?)':'').')';$like='%'.$filter['search'].'%';array_push($params,$like,$like,$like,$filter['search']);if($codeReady)$params[]=$like;}
+ if($filter['search']!==''){$fields=['u.full_name','u.email','u.staff_id','u.id','u.status'];$match=esSearchSql($fields,$filter['search'],$params);if($codeReady)$match='('.$match.' OR EXISTS (SELECT 1 FROM user_roles ac WHERE ac.user_id=u.id AND '.esSearchSql(['ac.account_code'],$filter['search'],$params).'))';$where[]=$match;}
  if($filter['role']!==''){$where[]='EXISTS (SELECT 1 FROM user_roles f WHERE f.user_id=u.id AND f.role=?)';$params[]=$filter['role'];}
  if($filter['status']!==''){$where[]='u.status=?';$params[]=$filter['status'];}
  if($filter['category_id']){$where[]='u.staff_category_id=?';$params[]=$filter['category_id'];}
@@ -105,7 +106,7 @@ function uamP02UserResults(string $task='list'): void {
 function uamP02Identity(array $u,string $action=''): void {echo '<div class="alert alert-light border"'.($action?' id="uam-'.e($action).'-id" tabindex="-1"':'').'><strong>'.e($u['full_name']).'</strong> · '.e($u['email']).'<br>'.e(tr('Status')).': '.e(tr(ucfirst($u['status']))).' · '.e(tr('Roles')).': '.e(implode(', ',array_map(fn($r)=>tr(ucfirst($r)),$u['roles']))).'</div>';}
 function uamP02EventResults(int $userId): void {
  $errors=[];$search=uamScalar($_GET,'event_search',80,false,$errors);if($errors)throw new UamFormError($errors);$wanted=uamP02Id($_GET,'event_page',true)??1;
- $where=$search!==''?' WHERE title LIKE ?':'';$params=$search!==''?['%'.$search.'%']:[];$total=(int)scalar('SELECT COUNT(*) FROM events'.$where,$params);$pages=max(1,(int)ceil($total/25));$page=min($wanted,$pages);
+ $params=[];$where=$search!==''?' WHERE '.esSearchSql(['title','id','status','category_tag'],$search,$params):'';$total=(int)scalar('SELECT COUNT(*) FROM events'.$where,$params);$pages=max(1,(int)ceil($total/25));$page=min($wanted,$pages);
  echo '<form method="get" class="es-account-filter">';foreach(['page'=>'uam','task'=>'assign','selected_user'=>$userId] as $k=>$v)uamP02Hidden($k,$v);echo '<div class="es-account-search"><label class="visually-hidden" for="uam-event-search">'.e(tr('Search events')).'</label><input class="form-control" id="uam-event-search" name="event_search" maxlength="80" placeholder="'.e(tr('Search events')).'" value="'.e($search).'"></div><button class="btn btn-primary">'.e(tr('Search')).'</button></form><p>'.e(tr('Matching events')).': '.$total.'</p>';
  $rows=all('SELECT id,title,status FROM events'.$where.' ORDER BY id DESC LIMIT 25 OFFSET '.(($page-1)*25),$params);
  echo '<section class="es-account-table">';tbl(['Event','Status','Action'],array_map(fn($r)=>[e($r['title']),e($r['status']),'<a class="btn btn-sm btn-outline-primary" href="'.e(url('uam',['task'=>'assign','selected_user'=>$userId,'selected_event'=>$r['id']])).'">'.e(tr('Select')).'</a>'],$rows));uamP02PageLinks('event_page',$page,$pages,['task'=>'assign','selected_user'=>$userId,'event_search'=>$search]);echo '</section>';
@@ -133,7 +134,7 @@ function uamP02OrganizerEvents(): void {
  $filter=uamP02Query($_GET);$assignment=$_GET['assignment']??'';
  if(!is_string($assignment)||!in_array($assignment,['','assigned','unassigned'],true))uamP02Fail('_form','Choose one of the available options.');
  $where=["EXISTS (SELECT 1 FROM user_roles f WHERE f.user_id=u.id AND f.role='organiser')"];$params=[];
- if($filter['search']!==''){$where[]='(u.full_name LIKE ? OR u.email LIKE ? OR CAST(u.id AS CHAR)=? OR e.title LIKE ?)';$like='%'.$filter['search'].'%';$params=[$like,$like,$filter['search'],$like];}
+ if($filter['search']!=='')$where[]=esSearchSql(['u.full_name','u.email','u.id','e.title','e.id'],$filter['search'],$params);
  if($assignment==='assigned')$where[]='eo.event_id IS NOT NULL';if($assignment==='unassigned')$where[]='eo.event_id IS NULL';
  $join=' FROM users u LEFT JOIN event_organisers eo ON eo.user_id=u.id LEFT JOIN events e ON e.id=eo.event_id WHERE '.implode(' AND ',$where);
  $total=(int)scalar('SELECT COUNT(*)'.$join,$params);$pages=max(1,(int)ceil($total/25));$page=min($filter['user_page'],$pages);
@@ -154,7 +155,7 @@ function uamP02OrganizerEventPermission(int $id): void {
  echo '<a class="btn btn-outline-secondary" href="'.e(url('uam',['task'=>'organize'])).'">'.e(tr('Close')).'</a></div></section>';
 }
 function uamP02Assignments(): void {
- $filter=uamP02Query($_GET);$where=$filter['search']!==''?' WHERE (u.full_name LIKE ? OR u.email LIKE ? OR e.title LIKE ?)':'';$p=$where?array_fill(0,3,'%'.$filter['search'].'%'):[];
+ $filter=uamP02Query($_GET);$p=[];$where=$filter['search']!==''?' WHERE '.esSearchSql(['u.full_name','u.email','u.id','e.title','e.id'],$filter['search'],$p):'';
  $join=' FROM event_organisers eo JOIN users u ON u.id=eo.user_id JOIN events e ON e.id=eo.event_id';$total=(int)scalar('SELECT COUNT(*)'.$join.$where,$p);$pages=max(1,(int)ceil($total/25));$page=min($filter['user_page'],$pages);
  uamP02OrganizerFilter('revoke',$filter['search']);
  $records=all('SELECT eo.user_id,eo.event_id,u.full_name,e.title'.$join.$where.' ORDER BY eo.event_id,eo.user_id LIMIT 25 OFFSET '.(($page-1)*25),$p);

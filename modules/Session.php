@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once dirname(__DIR__).'/app/search.php';
 require_once dirname(__DIR__).'/app/venue_booking_policy.php';
 function notifySessionChange(int $eventId,array $sessionIds,string $subject,string $body): void {
  $ids=array_values(array_unique(array_filter(array_map('intval',$sessionIds),fn($id)=>$id>0)));
@@ -204,7 +205,7 @@ function sessionView(): void {
   if($eventId){$where[]='e.id=?';$params[]=$eventId;}
   elseif(!isAdmin()){$where[]='e.id IN (SELECT event_id FROM event_organisers WHERE user_id=?)';$params[]=(int)$u['id'];}
   if($eventFilter){$where[]='e.id=?';$params[]=$eventFilter;}
-  if($sessionName!==''){$where[]='s.label LIKE ?';$params[]='%'.$sessionName.'%';}
+  if($sessionName!=='')$where[]=esSearchSql(['s.label','s.id','e.title','e.id','s.status'],$sessionName,$params);
   if($status!==''){$where[]='s.status=?';$params[]=$status;}
   if($from!==''){$where[]='s.start_at>=?';$params[]=$from.' 00:00:00';}
   if($to!==''){$toDate=new DateTimeImmutable($to,new DateTimeZone(APP_TZ));$where[]='s.start_at<?';$params[]=$toDate->modify('+1 day')->format('Y-m-d').' 00:00:00';}

@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/search.php';
 require_once dirname(__DIR__).'/shared/ReportExport.php';
 require_once __DIR__.'/organiser_report.php';
 /** Organiser-only event selection and performance, with assignment checks at every entry. */
@@ -62,16 +63,16 @@ function oeDirectory(array $u): void {
  $size=oeInt($_GET['rows']??10,10);if(!in_array($size,[10,20,50],true))$size=10;
  $page=oeInt($_GET['event_page']??1,1);
  $where=' WHERE EXISTS(SELECT 1 FROM event_organisers eo WHERE eo.event_id=e.id AND eo.user_id=?)';$args=[(int)$u['id']];
- if($search!==''){$where.=' AND (e.title LIKE ? OR v.name LIKE ?)';$term='%'.$search.'%';array_push($args,$term,$term);}
+ if($search!=='')$where.=' AND '.esSearchSql(['e.title','e.id','e.description','v.name','e.category_tag','e.status'],$search,$args);
  $total=(int)scalar('SELECT COUNT(*) FROM events e JOIN venues v ON v.id=e.venue_id'.$where,$args);
  $pages=max(1,(int)ceil($total/$size));$page=min($page,$pages);$offset=($page-1)*$size;
  $rows=all('SELECT e.id,e.title,e.status,v.name venue_name,(SELECT MIN(s.start_at) FROM event_sessions s WHERE s.event_id=e.id) first_start FROM events e JOIN venues v ON v.id=e.venue_id'.$where.' ORDER BY e.id DESC LIMIT '.$size.' OFFSET '.$offset,$args);
  $base=['organiser_view'=>'events','search'=>$search,'rows'=>$size,'event_page'=>$page];
  panel(oeText('Manage your events'));echo '<p class="text-muted">'.e(oeText('Double-click an event to open its details. On touch screens, tap the event name.')).'</p><div class="oe-toolbar"><form method="get" class="oe-filter" data-oe-filter><input type="hidden" name="page" value="events"><input type="hidden" name="organiser_view" value="events"><label>'.e(oeText('Search events')).'<input class="form-control" type="search" name="search" maxlength="100" value="'.e($search).'" placeholder="'.e(oeText('Search events')).'"></label><label>'.e(oeText('Rows per page')).'<select class="form-select" name="rows">';
  foreach([10,20,50] as $n)echo '<option value="'.$n.'"'.($n===$size?' selected':'').'>'.$n.'</option>';
- echo '</select></label></form></div><p class="small text-muted">'.e(oeText('Press Enter to search.')).'</p><div class="table-responsive"><table class="table align-middle oe-table"><thead><tr>';
+ echo '</select></label></form></div><div class="table-responsive"><table class="table align-middle oe-table"><thead><tr>';
  foreach(['Event','Status','Venue','Event date'] as $label)echo '<th scope="col">'.e(oeText($label)).'</th>';echo '</tr></thead><tbody>';
- foreach($rows as $row){$id=(int)$row['id'];echo '<tr data-oe-row><td><a class="oe-row-link" href="'.e(url('events',['id'=>$id])).'">'.e($row['title']).'</a></td><td>'.b($row['status'],$row['status']==='published'?'success':'secondary').'</td><td>'.e($row['venue_name']).'</td><td>'.e(oeDate($row['first_start'])).'</td></tr>';}
+ foreach($rows as $row){$id=(int)$row['id'];echo '<tr data-oe-row><td><a class="oe-row-link" href="'.e(url('events',['id'=>$id])).'">'.e($row['title']).'</a><small class="d-block text-muted">'.e(tr('Event ID')).': #'.e($id).'</small></td><td>'.b($row['status'],$row['status']==='published'?'success':'secondary').'</td><td>'.e($row['venue_name']).'</td><td>'.e(oeDate($row['first_start'])).'</td></tr>';}
  if(!$rows)echo '<tr><td colspan="4" class="text-muted py-4">'.e(oeText('No assigned events match your search.')).'</td></tr>';
  echo '</tbody></table></div><div class="oe-pagination"><span>'.e(tr('Showing')).' '.($total?$offset+1:0).'–'.min($offset+$size,$total).' / '.$total.' '.e(tr('Events')).'</span><nav aria-label="'.e(tr('Pagination')).'">';
  if($page>1)echo '<a class="oe-page-link" href="'.e(url('events',array_merge($base,['event_page'=>$page-1]))).'">'.e(tr('Previous')).'</a>';

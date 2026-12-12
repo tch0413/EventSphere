@@ -74,7 +74,6 @@ function uamP02UserResults(string $task='list'): void {
  if(in_array($task,['roles','assign'],true))$where[]="u.status='active'";
  $clause=$where?' WHERE '.implode(' AND ',$where):'';$total=(int)scalar('SELECT COUNT(*) FROM users u'.$clause,$params);$pages=max(1,(int)ceil($total/25));$page=min($filter['user_page'],$pages);$offset=($page-1)*25;
  $users=all('SELECT u.id,u.full_name,u.email,u.staff_id,u.status,u.force_password_change,sc.name staff_category,(SELECT GROUP_CONCAT(r.role ORDER BY r.role) FROM user_roles r WHERE r.user_id=u.id) roles'.($codeReady?" ,(SELECT GROUP_CONCAT(CONCAT(ac.role,':',ac.account_code) ORDER BY ac.role) FROM user_roles ac WHERE ac.user_id=u.id) role_codes":'').' FROM users u LEFT JOIN staff_categories sc ON sc.id=u.staff_category_id'.$clause.''.esAccountSortOrder($scope,$codeReady).' LIMIT 25 OFFSET '.$offset,$params);
- esSortBar('accounts');
  $fixed=($task==='list'&&$scope!=='all')||$task==='assign';$hideRoles=$scope==='organiser'&&in_array($task,['list','assign'],true);$staff=$scope==='staff'&&in_array($task,['list'],true);
  echo '<form method="get" class="es-account-filter">';uamP02Hidden('page','uam');uamP02Hidden('task',$task);uamP02Hidden('account_type',$scope);
  echo '<div class="es-account-search"><label class="visually-hidden" for="uam-search">'.e(adminAccountLabel('Search by name, email or ID')).'</label><input class="form-control" id="uam-search" name="search" maxlength="80" placeholder="'.e(adminAccountLabel('Search by name, email or ID')).'" value="'.e($filter['search']).'"></div>';
@@ -83,6 +82,10 @@ function uamP02UserResults(string $task='list'): void {
  elseif(!$fixed)$options['role']=[''=>'All roles','admin'=>'Administrator','organiser'=>'Organiser','staff'=>'Staff','customer'=>'Customer'];
  foreach($options as $key=>$values){$label=$key==='category_id'?'Staff category':ucfirst($key);echo '<div><label class="visually-hidden" for="uam-'.$key.'">'.e(adminAccountLabel($label)).'</label><select class="form-select" id="uam-'.$key.'" name="'.$key.'">';foreach($values as $v=>$name)echo '<option value="'.e($v).'"'.((string)$filter[$key]===(string)$v?' selected':'').'>'.e(adminAccountLabel($name)).'</option>';echo '</select></div>';}
  if(!$staff&&$filter['category_id'])uamP02Hidden('category_id',$filter['category_id']);
+ $sortKey=esSortKey('accounts');$sortValue=esSortValue('accounts');
+ echo '<div><label class="visually-hidden" for="'.e($sortKey).'">'.e(tr('Sort by')).'</label><select class="form-select" id="'.e($sortKey).'" name="'.e($sortKey).'"><option value="">'.e(tr('Default order')).'</option>';
+ foreach(esSortOptions('accounts') as $id=>[$label,$sql])echo '<option value="'.e($id).'"'.($sortValue===$id?' selected':'').'>'.e(tr($label)).'</option>';
+ echo '</select></div>';
  echo '<button class="btn btn-primary">'.e(tr('Search')).'</button><a class="es-account-reset" href="'.e(url('uam',['task'=>$task,'account_type'=>$scope])).'">'.e(tr('Reset filters')).'</a></form>';
  $headers=$hideRoles?['ID','Name','Email','Status','Action']:($staff?['Staff ID','Name','Staff category','Email','Status','Password setup','Action']:['ID','Name',$scope==='all'?'Email / Staff ID':'Email','Roles','Status','Action']);$rows=[];
  foreach($users as $u){$initial=function_exists('mb_substr')?mb_substr(trim($u['full_name']),0,1):substr(trim($u['full_name']),0,1);$name='<span class="es-account-name"><span class="es-account-avatar" aria-hidden="true">'.e(strtoupper($initial)).'</span><span>'.e($u['full_name']).'</span></span>';
@@ -177,11 +180,8 @@ function uamP02AdminAction(string $task,int $id): void {
   $eligible=in_array($u['status'],['active','inactive'],true)&&(int)user()['id']!==$id;
   $review=($_GET['review_status']??'')==='1'||($GLOBALS['uam_feedback']['action']??'')==='user_status';
   if(!$review){
+   if(!$eligible){echo '<p>'.e(tr('No lifecycle action is available for this account.')).'</p>';return;}
    echo '<section class="es-staff-action-panel"><h2>'.e(tr('Action')).'</h2><div class="es-staff-actions">';
-   if($u['status']==='active'){
-    foreach(($scope==='organiser'?['roles'=>'Assign account roles']:['roles'=>'Assign account roles','assign'=>'Assign event organisers']) as $t=>$label)echo '<a class="btn btn-outline-primary" href="'.e(url('uam',['task'=>$t,'selected_user'=>$id,'account_type'=>$scope])).'">'.e(tr($label)).'</a>';
-
-   }
    if($eligible)echo '<a class="btn btn-outline-danger" href="'.e(url('uam',['task'=>'list','account_type'=>$scope,'selected_user'=>$id,'review_status'=>'1'])).'">'.e(tr($u['status']==='active'?'Deactivate account':'Activate account')).'</a>';
    echo '</div></section>';return;
   }

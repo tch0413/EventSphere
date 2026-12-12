@@ -72,17 +72,21 @@ function adminAccountToolbar(string $page): void {
  if($scope==='staff'&&in_array($page,['schedule','staff_tasks'],true)&&$task==='list')$primary=[$page,'create',$page==='schedule'?'Create shift':'Create task',[]];
  if($scope==='organiser'&&$task==='revoke'&&!isset($_GET['selected_user']))$primary=['uam','assign','Assign event access',[]];
  if($primary)echo '<a class="es-account-create btn" href="'.e(adminTaskLink($primary[0],$primary[1],$primary[3])).'">+ '.e(adminAccountLabel($primary[2])).'</a>';
- echo '</div></div><nav class="es-account-tabs es-account-tabs-'.e($scope).'" aria-label="'.e(adminAccountLabel('User account')).'">';
- foreach(adminAccountTabs($scope) as [$route,$key,$label,$icon]){
-  $active=$page===$route&&($task===$key||($route!=='uam'&&$task==='create')||($scope==='staff'&&$key==='list'&&$task==='create')||($scope==='organiser'&&$key==='revoke'&&$task==='assign'));
-  $params=$route==='uam'&&$key==='list'?['account_type'=>$scope]:[];
-  echo '<a class="es-account-tab'.($active?' active':'').'" href="'.e(adminTaskLink($route,$key,$params)).'"'.($active?' aria-current="page"':'').'>'.esUiIcon($icon).'<span>'.e(adminAccountLabel($label)).'</span></a>';
+ echo '</div></div>';
+ $tabs=adminAccountTabs($scope);
+ if(count($tabs)>1){
+  echo '<nav class="es-account-tabs es-account-tabs-'.e($scope).'" aria-label="'.e(adminAccountLabel('User account')).'">';
+  foreach($tabs as [$route,$key,$label,$icon]){
+   $active=$page===$route&&($task===$key||($route!=='uam'&&$task==='create')||($scope==='staff'&&$key==='list'&&$task==='create')||($scope==='organiser'&&$key==='revoke'&&$task==='assign'));
+   $params=$route==='uam'&&$key==='list'?['account_type'=>$scope]:[];
+   echo '<a class="es-account-tab'.($active?' active':'').'" href="'.e(adminTaskLink($route,$key,$params)).'"'.($active?' aria-current="page"':'').'>'.esUiIcon($icon).'<span>'.e(adminAccountLabel($label)).'</span></a>';
+  }
+  echo '</nav>';
  }
- echo '</nav>';
  if($scope==='organiser'&&$task==='assign')echo '<div class="es-account-secondary"><a href="'.e(adminTaskLink('uam','revoke')).'">← '.e(adminAccountLabel('Organizer permission')).'</a></div>';
  if($scope==='staff'&&in_array($page,['schedule','staff_tasks'],true)&&$task==='create')echo '<div class="es-account-secondary"><a href="'.e(adminTaskLink($page,'list')).'">← '.e(tr('Back to records')).'</a></div>';
  if($page==='uam'&&($task==='create'||$task==='permissions'&&(isset($_GET['edit_category'])||isset($_GET['create_category']))))echo '<div class="es-account-secondary"><a href="'.e(adminTaskLink('uam',$task==='create'?'list':'permissions',['account_type'=>'staff'])).'">← '.e(tr('Back to records')).'</a></div>';
- if($page==='uam'&&isset($_GET['selected_user']))echo '<div class="es-account-secondary"><a href="'.e(adminTaskLink('uam',$task,['account_type'=>$scope])).'">← '.e(tr('Back to records')).'</a></div>';
+ if($page==='uam'&&isset($_GET['selected_user']))echo '<div class="es-account-secondary"><a class="btn btn-outline-secondary btn-sm" href="'.e(adminTaskLink('uam',$task,['account_type'=>$scope])).'">← '.e(tr('Back to records')).'</a></div>';
 }
 function adminTaskOptions(string $page): array {
  return match($page){

@@ -28,7 +28,7 @@ function adminAccountTabs(string $scope): array {
  'staff'=>[['uam','list','Staff account','users'],['uam','permissions','Staff permission','check'],['staff_tasks','list','Staff tasks','check'],['schedule','list','Staff shifts','calendar']],
  'organiser'=>[['uam','list','Organizer account','users'],['uam','organize','Organize event','calendar'],['uam','revoke','Organizer permission','shield']],
  'customer'=>[['uam','list','Customer account','users']],
- default=>[['uam','list','User accounts','users'],['uam','roles','Assign account roles','check']]};
+ default=>[['uam','list','User accounts','users']]};
 }
 function adminAccountLabel(string $label): string {
  $labels=[
@@ -79,8 +79,6 @@ function adminAccountToolbar(string $page): void {
   echo '<a class="es-account-tab'.($active?' active':'').'" href="'.e(adminTaskLink($route,$key,$params)).'"'.($active?' aria-current="page"':'').'>'.esUiIcon($icon).'<span>'.e(adminAccountLabel($label)).'</span></a>';
  }
  echo '</nav>';
- // Keep administrator accounts and legacy role assignment discoverable, without adding sidebar entries.
- if($scope==='all')echo '<div class="es-account-secondary"><a href="'.e(adminTaskLink('uam','list',['account_type'=>'staff'])).'">'.e(tr('Staff')).'</a></div>';
  if($scope==='organiser'&&$task==='assign')echo '<div class="es-account-secondary"><a href="'.e(adminTaskLink('uam','revoke')).'">← '.e(adminAccountLabel('Organizer permission')).'</a></div>';
  if($scope==='staff'&&in_array($page,['schedule','staff_tasks'],true)&&$task==='create')echo '<div class="es-account-secondary"><a href="'.e(adminTaskLink($page,'list')).'">← '.e(tr('Back to records')).'</a></div>';
  if($page==='uam'&&($task==='create'||$task==='permissions'&&(isset($_GET['edit_category'])||isset($_GET['create_category']))))echo '<div class="es-account-secondary"><a href="'.e(adminTaskLink('uam',$task==='create'?'list':'permissions',['account_type'=>'staff'])).'">← '.e(tr('Back to records')).'</a></div>';

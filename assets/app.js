@@ -29,7 +29,28 @@ function buildSafeAnalyticsSvg(markup) {
 }
 
 // Confirm actions that already opt into confirmation. No hidden form submissions.
-document.addEventListener('submit',event=>{const form=event.target;if(form.matches?.('form[data-confirm]')&&!window.confirm(form.dataset.confirm))event.preventDefault();});
+// Named confirmation dialogs only for explicitly opted-in actions; retain native fallback.
+const esConfirmedForms = new WeakSet();
+document.addEventListener('submit',event=>{
+ const form=event.target;
+ if(!form.matches?.('form[data-confirm]')||event.defaultPrevented)return;
+ if(esConfirmedForms.delete(form))return;
+ if(!form.dataset.esConfirmAction || typeof HTMLDialogElement==='undefined' || typeof HTMLDialogElement.prototype.showModal!=='function'){
+  if(!window.confirm(form.dataset.confirm))event.preventDefault();return;
+ }
+ event.preventDefault();event.stopImmediatePropagation();
+ const submitter=event.submitter, previous=document.activeElement;
+ const dialog=document.createElement('dialog');dialog.className='es-confirm-dialog';dialog.setAttribute('aria-labelledby','es-confirm-title');dialog.setAttribute('aria-describedby','es-confirm-message');
+ const heading=document.createElement('h2');heading.id='es-confirm-title';heading.textContent=form.dataset.esConfirmAction;
+ const description=document.createElement('p');description.id='es-confirm-message';description.textContent=form.dataset.confirm;
+ const actions=document.createElement('div');actions.className='es-confirm-actions';
+ const back=document.createElement('button');back.type='button';back.className='btn btn-outline-secondary';back.textContent=form.dataset.esConfirmBack;
+ const confirm=document.createElement('button');confirm.type='button';confirm.className='btn btn-danger';confirm.textContent=form.dataset.esConfirmAction;
+ actions.append(back,confirm);dialog.append(heading,description,actions);document.body.append(dialog);
+ dialog.addEventListener('close',()=>{const approved=dialog.returnValue==='confirm';dialog.remove();if(approved&&form.isConnected){esConfirmedForms.add(form);try{submitter&&submitter.form===form?form.requestSubmit(submitter):form.requestSubmit();}finally{esConfirmedForms.delete(form);}}else if(previous?.isConnected)previous.focus();},{once:true});
+ back.addEventListener('click',()=>dialog.close('back'));confirm.addEventListener('click',()=>dialog.close('confirm'));
+ dialog.showModal();back.focus();
+});
 // Optional QR display. Ticket validity always comes from the live server.
 if(window.QRCode)document.querySelectorAll('[data-qr]').forEach(node=>new QRCode(node,{
   text:node.dataset.qr,width:180,height:180,correctLevel:QRCode.CorrectLevel.M

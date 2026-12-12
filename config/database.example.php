@@ -9,5 +9,5 @@ return [
     'DB_PASSWORD' => '',
     'DB_SSL_CA' => '', // absolute path to trusted server CA PEM for shared mode
     'APP_KEY_FILE' => '', // shared: absolute path to the SAME private 32-byte base64 key file
-    'T4Y_BASE_URL' => 'http://localhost/T4Y/index.php', // change if your folder differs
+    'T4Y_BASE_URL' => 'http://localhost/EventSphere/index.php', // chan`ge if your folder differs
 ];

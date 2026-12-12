@@ -1,0 +1,65 @@
+/* EventSphere V1.1.0: incremental UI polish. Preserve existing brand and feature-specific layouts. */
+:root{--es-ux-ink:#24364b;--es-ux-muted:#526579;--es-ux-line:#dce4ec;--es-ux-focus:#275d91}
+@media screen {
+ /* Consistent, visible keyboard focus, including on navy navigation. */
+ body :is(a,button,input,select,textarea,summary,[tabindex]):focus-visible{
+  outline:2px solid var(--es-ux-focus);outline-offset:3px;
+ }
+ body :is(.site-header,.customer-sidebar) :is(a,button,summary):focus-visible{
+  outline:2px solid #e9c783;outline-offset:-2px;
+ }
+ body .skip-link:focus-visible{outline-offset:2px}
+ body .main-content:focus{outline:none}
+ .customer-workspace-content,.main-shell,.role-panel,.card-body{min-width:0}
+ .customer-workspace-content>.page-heading{flex-wrap:wrap;align-items:center;gap:12px}
+ .customer-workspace-content>.page-heading>div{min-width:0}
+ .page-heading h1{overflow-wrap:anywhere}
+ .customer-workspace-content :is(.card-header,.role-panel>header){overflow-wrap:anywhere}
+ .main-content .form-label{line-height:1.4}
+ .main-content .es-required-marker{color:#a12e28;font-weight:700}
+ .main-content :is(.form-control,.form-select)[aria-invalid="true"]{border-color:#b52f36}
+ .main-content :is(.invalid-feedback,.uam-field-error){color:#a1252d;line-height:1.45}
+ .main-content .alert{overflow-wrap:anywhere;line-height:1.5}
+ .main-content .es-routine-table-wrap{margin-block:8px 4px;min-width:0}
+ .main-content .es-routine-table th{color:var(--es-ux-muted);font-size:.76rem;letter-spacing:.035em}
+ .main-content .es-routine-table td{line-height:1.5;overflow-wrap:anywhere}
+ .main-content .es-routine-table td :is(a.btn,button.btn){margin-block:2px;white-space:normal}
+ .main-content .es-routine-table .es-table-empty{text-align:center;padding:26px 16px!important;color:var(--es-ux-muted)!important}
+ .es-table-empty strong,.es-table-empty small{display:block}
+ .es-table-empty small{margin-top:6px;font-size:.85rem;font-weight:400}
+ .main-content .pagination{flex-wrap:wrap;row-gap:5px}
+ .main-content .pagination .page-link{min-width:34px;text-align:center}
+ /* Routine shared tables become labelled cards; bespoke financial/analytics tables stay untouched. */
+ @media(max-width:767px){
+  .main-content .es-routine-table-wrap{overflow:visible;border:0;border-radius:0}
+  .main-content .es-routine-table,.main-content .es-routine-table tbody{display:block;width:100%;min-width:0!important}
+  .main-content .es-routine-table thead{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+  .main-content .es-routine-table tbody tr{display:block;background:#fff;border:1px solid var(--es-ux-line);border-radius:10px;padding:5px 12px;margin:0 0 10px;box-shadow:none}
+  .main-content .es-routine-table tbody td{display:block;width:100%!important;min-width:0!important;max-width:none!important;padding:9px 0;white-space:normal;border:0;border-bottom:1px solid #edf1f5;box-shadow:none;text-align:start!important;background:transparent}
+  .main-content .es-routine-table tbody td:last-child{border-bottom:0}
+  .main-content .es-routine-table tbody td[data-label]::before{content:attr(data-label);display:block;margin-bottom:4px;color:var(--es-ux-muted);font-size:.75rem;font-weight:700}
+  .main-content .es-routine-table tbody td.es-table-empty{padding:16px 0!important;text-align:center!important}
+  .main-content .es-routine-table :is(input,select,textarea){max-width:100%;min-width:0}
+  .main-content .es-routine-table .btn{max-width:100%;white-space:normal}
+  .customer-workspace-content>.page-heading{margin-bottom:16px;padding-bottom:12px}
+ }
+}
+@media(prefers-reduced-motion:reduce){
+ body{scroll-behavior:auto}
+ body :is(a,button,input,select,textarea,summary){transition:none!important}
+}
+
+/* Staff task statuses use the same text and visual semantics in both workspaces. */
+.es-admin .role-staff-task-status{display:inline-flex;align-items:center;border:1px solid transparent;border-radius:999px;padding:4px 10px;font-size:.76rem;font-weight:700;line-height:1.35;white-space:normal}
+.es-admin .role-staff-task-status--pending{background:#fef3c7;color:#92400e;border-color:#fcd34d}
+.es-admin .role-staff-task-status--accepted,.es-admin .role-staff-task-status--completed{background:#dcfce7;color:#166534;border-color:#86efac}
+.es-admin .role-staff-task-status--in-progress{background:#dbeafe;color:#1d4ed8;border-color:#93c5fd}
+.es-admin .role-staff-task-status--rejected{background:#fee2e2;color:#991b1b;border-color:#fca5a5}
+.es-admin .role-staff-task-status--cancelled,.es-admin .role-staff-task-status--neutral{background:#e5e7eb;color:#374151;border-color:#d1d5db}
+.es-confirm-dialog{width:min(440px,calc(100% - 32px));max-height:calc(100% - 32px);overflow:auto;border:1px solid #dce4ec;border-radius:14px;padding:24px;color:#24364b;background:#fff;box-shadow:0 18px 60px #101d2f33}
+.es-confirm-dialog::backdrop{background:#101d2f99}
+.es-confirm-dialog h2{font-size:1.22rem;font-weight:750;margin:0 0 12px}
+.es-confirm-dialog p{font-size:.95rem;line-height:1.55;margin:0 0 22px}
+.es-confirm-actions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:10px}
+.es-confirm-actions .btn{white-space:normal}
+.es-confirm-actions .btn-danger{color:white;background:#a52832;border-color:#a52832}

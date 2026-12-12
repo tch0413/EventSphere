@@ -66,9 +66,9 @@ function notify(int $userId,string $subject,string $body): void {
  q('INSERT INTO notifications(user_id,subject,body,next_attempt_at) VALUES(?,?,?,NOW())',[$userId,$subject,$body]);
 }
 function mailLink(string $page,string $raw,array $extra=[]): string {
- $fallback=is_file(dirname(__DIR__).'/config/development.lock')?'http://localhost/T4Y_Codex/index.php':'http://localhost/T4Y/index.php';
- $base=cfg('T4Y_BASE_URL',$fallback);
- return $base.url($page,array_merge($extra,['token'=>$raw]));
+  $fallback=is_file(dirname(__DIR__).'/config/development.lock')?'http://localhost/T4Y_Codex/index.php':'http://localhost/EventSphere/index.php';
+  $base=cfg('T4Y_BASE_URL',$fallback);
+  return $base.url($page,array_merge($extra,['token'=>$raw]));
 }
 function issueAuthToken(int $uid,string $purpose,?string $newEmail=null): string {
  return authIssueToken($uid,$purpose,$newEmail);
@@ -90,7 +90,7 @@ function postButton(string $action,string $label,string $css='btn btn-primary',a
  foreach($extra as $k=>$v)$out.='<input type="hidden" name="'.e($k).'" value="'.e($v).'">';
  return $out.'<button class="'.e($css).'" type="submit">'.e(function_exists('tr')?tr($label):$label).'</button></form>';
 }
-function safeText(string $value,int $min=1,int $max=1000): string { $v=securityPlainText($value); if(strlen($v)<$min||strlen($v)>$max)throw new DomainException("Text must be $min–$max characters");return $v; }
+function safeText(string $value,int $min=1,int $max=1000): string { $v=securityPlainText($value); if(strlen($v)<$min||strlen($v)>$max)throw new DomainException("Text must be {$min}–{$max} characters");return $v; }
 function ensureEmail(string $email): string {if(strlen($email)>255||!filter_var($email,FILTER_VALIDATE_EMAIL))throw new DomainException('Invalid email'); return strtolower($email);}
 function externalMail(string $email,string $subject,string $body): void {
  q('INSERT INTO external_mail(recipient_email,subject,body) VALUES(?,?,?)',[ensureEmail($email),$subject,$body]);

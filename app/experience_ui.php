@@ -20,6 +20,7 @@ function esUiText(string $label): string {
  'No assigned events yet'=>['ms'=>'Belum ada acara yang ditugaskan','zh-CN'=>'暂无已分配的活动','zh-TW'=>'暫無已分配的活動'],
  'Find a section'=>['ms'=>'Cari bahagian','zh-CN'=>'查找功能','zh-TW'=>'尋找功能'],
  'No matching sections'=>['ms'=>'Tiada bahagian sepadan','zh-CN'=>'没有匹配的功能','zh-TW'=>'沒有相符的功能'],
+ 'If filters are applied, try changing them.'=>['ms'=>'Jika penapis digunakan, cuba ubah penapis.','zh-CN'=>'如果已使用筛选条件，请尝试调整。','zh-TW'=>'如果已使用篩選條件，請嘗試調整。'],
  'Loading'=>['ms'=>'Memuatkan','zh-CN'=>'加载中','zh-TW'=>'載入中'],
  'Your SICC operations at a glance.'=>['ms'=>'Ringkasan operasi SICC anda.','zh-CN'=>'SICC 运营概览。','zh-TW'=>'SICC 營運概覽。'],
  'Upcoming sessions'=>['ms'=>'Sesi akan datang','zh-CN'=>'即将开始的场次','zh-TW'=>'即將開始的場次'],

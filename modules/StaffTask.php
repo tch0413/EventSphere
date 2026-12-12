@@ -134,7 +134,7 @@ function staffTaskView(): void {
   $actions='—';
   if($admin){
    if(!in_array($task['status'],['completed','cancelled'],true))$actions='<a href="'.e(url('staff_tasks',['task'=>'create','edit'=>$task['id']])).'">'.e(tr('Edit')).'</a> '.postButton('staff_task_cancel','Cancel task','btn btn-sm btn-outline-danger',['id'=>$task['id']]);
-   $rows[]=[$details,$event,e($task['staff_name']),$due,b(ucfirst(str_replace('_',' ',(string)$task['status']))),$actions];
+   $rows[]=[$details,$event,e($task['staff_name']),$due,roleStaffTaskStatusBadge((string)$task['status']),$actions];
   }else{
    $taskEvent='<strong class="role-staff-task-title'.(strtolower(trim((string)$task['status']))==='pending'?' role-staff-task-title--pending':'').'">'.e($task['title']).'</strong><span class="role-staff-task-event">'.e($task['event_title']).'</span>';
    if($task['session_label'])$taskEvent.='<small class="role-staff-task-details">'.e(tr('Session')).': '.e($task['session_label']).'</small>';

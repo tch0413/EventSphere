@@ -17,6 +17,12 @@ function localeName(?string $code=null): string {
 }
 function tr(string $label): string {
  $authLabels=[
+  'Go back'=>['ms'=>'Kembali','zh-CN'=>'返回','zh-TW'=>'返回'],
+  'Cancel this booking? The booking will be cancelled if eligible.'=>['ms'=>'Batalkan tempahan ini? Tempahan akan dibatalkan jika layak.','zh-CN'=>'取消此预订？符合条件的预订将被取消。','zh-TW'=>'取消此預訂？符合條件的預訂將被取消。'],
+  'Cancel this staff task? It will no longer be an active assignment.'=>['ms'=>'Batalkan tugas kakitangan ini? Tugas ini tidak lagi aktif.','zh-CN'=>'取消此工作人员任务？该任务将不再有效。','zh-TW'=>'取消此工作人員任務？該任務將不再有效。'],
+  'Archive this venue? It will no longer be available for new reservations if eligible.'=>['ms'=>'Arkibkan ruang ini? Jika layak, ruang ini tidak lagi tersedia untuk tempahan baharu.','zh-CN'=>'归档此场地？符合条件时，该场地将不再接受新预订。','zh-TW'=>'封存此場地？符合條件時，該場地將不再接受新預訂。'],
+  'Archive this layout? It will no longer be an active layout if eligible.'=>['ms'=>'Arkibkan susun atur ini? Jika layak, susun atur ini tidak lagi aktif.','zh-CN'=>'归档此布局？符合条件时，该布局将不再有效。','zh-TW'=>'封存此配置？符合條件時，該配置將不再有效。'],
+  'Archive this support case? It will leave the active case list if eligible.'=>['ms'=>'Arkibkan kes sokongan ini? Jika layak, kes ini tidak lagi dalam senarai aktif.','zh-CN'=>'归档此支持工单？符合条件时，该工单将移出活动列表。','zh-TW'=>'封存此支援案件？符合條件時，該案件將移出處理中清單。'],
   'Register Account'=>['ms'=>'Daftar Akaun','zh-CN'=>'注册账户','zh-TW'=>'註冊帳戶'],
   'Explore events, book tickets and manage your bookings.'=>['ms'=>'Terokai acara, tempah tiket dan urus tempahan anda.','zh-CN'=>'浏览活动、预订门票并管理您的预订。','zh-TW'=>'瀏覽活動、預訂門票並管理您的預訂。'],
   'Request SICC venues, organise events and manage event submissions.'=>['ms'=>'Mohon tempat acara di SICC, anjurkan acara dan urus permohonan acara.','zh-CN'=>'申请 SICC 场地、组织活动并管理活动申请。','zh-TW'=>'申請 SICC 場地、籌辦活動並管理活動申請。'],

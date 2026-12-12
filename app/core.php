@@ -77,7 +77,16 @@ function requireVerified(): array { $u=requireLogin(); if(!emailActionAllowed($u
 function must(bool $yes,string $error='Not permitted'): void {if(!$yes)throw new DomainException($error);}
 function posted(string $action): bool {return $_SERVER['REQUEST_METHOD']==='POST' && ($_POST['action']??'')===$action;}
 function postButton(string $action,string $label,string $css='btn btn-primary',array $extra=[]): string {
- $out='<form class="d-inline" method="post">'.csrfInput().'<input type="hidden" name="action" value="'.e($action).'">';
+ // Explicitly opt in only these existing consequential actions. Existing submit/CSRF logic is untouched.
+ $confirmation=match($action){
+  'cancel_order'=>'Cancel this booking? The booking will be cancelled if eligible.',
+  'staff_task_cancel'=>'Cancel this staff task? It will no longer be an active assignment.',
+  'archive_venue'=>'Archive this venue? It will no longer be available for new reservations if eligible.',
+  'archive_layout'=>'Archive this layout? It will no longer be an active layout if eligible.',
+  'case_archive'=>'Archive this support case? It will leave the active case list if eligible.',
+  default=>null
+ };
+ $out='<form class="d-inline" method="post"'.($confirmation!==null?' data-confirm="'.e(function_exists('tr')?tr($confirmation):$confirmation).'" data-es-confirm-action="'.e(function_exists('tr')?tr($label):$label).'" data-es-confirm-back="'.e(function_exists('tr')?tr('Go back'):'Go back').'"':'').'>'.csrfInput().'<input type="hidden" name="action" value="'.e($action).'">';
  foreach($extra as $k=>$v)$out.='<input type="hidden" name="'.e($k).'" value="'.e($v).'">';
  return $out.'<button class="'.e($css).'" type="submit">'.e(function_exists('tr')?tr($label):$label).'</button></form>';
 }

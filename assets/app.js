@@ -427,6 +427,90 @@ document.querySelectorAll('form:has(.application-date-input)').forEach(form=>{
  });
 });
 
+document.addEventListener('click',event=>{
+const button=event.target.closest('[data-session-status-id][data-bs-target="#sessionStatusModal"]');
+if(!button)return;
+const modal=document.getElementById('sessionStatusModal');
+if(!modal)return;
+const current=button.dataset.sessionStatusCurrent||'';
+const idInput=modal.querySelector('[data-session-status-id]');
+if(idInput)idInput.value=button.dataset.sessionStatusId||'';
+const eventName=modal.querySelector('[data-session-status-event]');
+if(eventName)eventName.textContent=button.dataset.sessionEvent||'';
+const label=modal.querySelector('[data-session-status-label]');
+if(label)label.textContent=button.dataset.sessionLabel||'';
+const schedule=modal.querySelector('[data-session-status-schedule]');
+if(schedule)schedule.textContent=[button.dataset.sessionStart,button.dataset.sessionEnd].filter(Boolean).join(' – ');
+const venue=modal.querySelector('[data-session-status-venue]');
+if(venue)venue.textContent=button.dataset.sessionVenue||'';
+const currentBadge=modal.querySelector('[data-session-status-current-badge]');
+if(currentBadge){
+ const badge=button.closest('td,td')?.querySelector('.session-status-badge');
+ currentBadge.innerHTML=badge?badge.outerHTML:'';
+}
+const select=modal.querySelector('[data-session-status-new]');
+if(select){
+ select.value=current;
+ select.dataset.currentStatus=current;
+ select.dispatchEvent(new Event('change',{bubbles:true}));
+}
+const reason=modal.querySelector('[data-session-status-reason]');
+if(reason)reason.value='';
+modal.querySelectorAll('[data-session-status-error],[data-session-status-reason-error]').forEach(error=>{error.hidden=true;error.textContent='';});
+});
+
+document.addEventListener('change',event=>{
+if(!event.target.matches('[data-session-status-new]'))return;
+const modal=event.target.closest('.modal');
+if(!modal)return;
+const current=event.target.dataset.currentStatus||'';
+const statusError=modal.querySelector('[data-session-status-error]');
+if(statusError){
+ if(event.target.value===current){statusError.textContent='Please select a different session status.';statusError.hidden=false;}
+ else{statusError.hidden=true;statusError.textContent='';}
+}
+const warning=modal.querySelector('[data-session-status-warning]');
+if(warning){
+ const warningText=event.target.value==='cancelled'
+  ?'Cancellation may affect existing bookings and tickets. Existing refund workflows will be evaluated.'
+  :event.target.value==='archived'
+   ?'Archiving will remove this session from normal scheduling and admission workflows.'
+   :'';
+ warning.hidden=!warningText;
+ warning.textContent=warningText;
+}
+});
+
+document.addEventListener('submit',event=>{
+const form=event.target.closest('[data-session-status-form]');
+if(!form)return;
+ event.preventDefault();
+ const select=form.querySelector('[data-session-status-new]');
+ const reason=form.querySelector('[data-session-status-reason]');
+ const statusError=form.querySelector('[data-session-status-error]');
+ const reasonError=form.querySelector('[data-session-status-reason-error]');
+ const current=select?.dataset.currentStatus||'';
+ let invalid=false;
+ if(statusError&&select){
+  if(select.value===current){statusError.textContent='Please select a different session status.';statusError.hidden=false;invalid=true;}
+  else{statusError.hidden=true;statusError.textContent='';}
+ }
+ if(reasonError&&reason){
+  if(!reason.value.trim()){reasonError.textContent='Please provide a reason for changing the session status.';reasonError.hidden=false;reason.setAttribute('aria-invalid','true');invalid=true;}
+  else{reasonError.hidden=true;reasonError.textContent='';reason.removeAttribute('aria-invalid');}
+ }
+ if(invalid)return;
+ const status=select?.value||'';
+ if(status==='cancelled'||status==='archived'){
+  const warning=status==='cancelled'
+   ?'Confirm cancellation? Existing bookings and tickets may be affected and applicable refund requests will be evaluated.'
+   :'Confirm archiving? This session will be removed from normal scheduling and admission workflows.';
+  if(!window.confirm(warning))return;
+ }
+ const button=form.querySelector('[data-session-status-confirm]');
+ if(button)button.disabled=true;
+ form.submit();
+});
 function syncLifecycle(select){
  const form=select.closest('[data-lifecycle-form]'),reasonBox=form?.querySelector('[data-lifecycle-reason]'),reason=reasonBox?.querySelector('textarea');
  const required=select.value!==select.options[0]?.value&&(select.dataset.reasonWhen||'').split(',').includes(select.value);

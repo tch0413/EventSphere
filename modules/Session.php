@@ -52,11 +52,19 @@ function sessionHandle(): void {
  $a=(string)($_POST['action']??'');if(!in_array($a,['session_create','session_update','session_delete','session_state','session_reschedule','event_reschedule'],true))return;
  requireRole('admin');
  if($a==='session_state'){
-  $id=positive('id');$new=req('status');$reason=safeText(req('reason',255),5,255);
+  $id=positive('id');
+  $new=is_string($_POST['status']??null)?trim((string)$_POST['status']):'';
+  if(!in_array($new,['scheduled','postponed','cancelled','archived'],true))throw new DomainException('Choose a valid session status.');
+  $rawReason=$_POST['reason']??'';
+  if(!is_string($rawReason))throw new DomainException('Please provide a reason for changing the session status.');
   $eventId=sessionEventId($id);
-  tx(function()use($id,$new,$reason,$eventId){
+  tx(function()use($id,$new,$rawReason,$eventId){
    [$event,$session]=sessionLockContext($id,$eventId);
-   must(in_array($new,sessionStatusTransitions()[$session['status']]??[],true),'Invalid session status transition.');
+   must($new!==$session['status'],'Please select a different session status.');
+   must(in_array($new,['scheduled','postponed','cancelled','archived'],true)&&in_array($new,sessionStatusTransitions()[$session['status']]??[],true),'Invalid session status transition.');
+   $reason=securityPlainText($rawReason);
+   if($reason==='')throw new DomainException('Please provide a reason for changing the session status.');
+   if(strlen($reason)>255)throw new DomainException('The status change reason must be 255 characters or fewer.');
    $eventId=(int)$session['event_id'];
    $eventState=$event['status'];must(!in_array($eventState,['cancelled','completed','archived'],true)||$new==='archived','Completed or archived events cannot change session status.');
    if($new==='scheduled'){
@@ -66,8 +74,12 @@ function sessionHandle(): void {
     $end=date('Y-m-d H:i:s',strtotime($session['end_at'])+(int)$session['teardown_minutes']*60);
     lockVenue((int)$session['venue_id']);must(venueFree((int)$session['venue_id'],$start,$end,$id),'Session venue is no longer available.');
    }
+   if($new==='archived'){
+    $used=(int)scalar('SELECT COUNT(*) FROM booking_orders WHERE session_id=?',[$id]);
+    must($used===0||$session['status']==='cancelled','Cancel the session before archiving it if it has bookings.');
+   }
    if($new==='postponed')q('UPDATE event_sessions SET status=?,postponed_at=NOW() WHERE id=?',[$new,$id]);
-   else q('UPDATE event_sessions SET status=? WHERE id=?',[$new,$id]);
+   else q('UPDATE event_sessions SET status=?,postponed_at=NULL WHERE id=?',[$new,$id]);
    if($new==='cancelled')cancellationRefundRequests($eventId,[$id],$reason,'Session cancelled');
    $body='Session "'.$session['label'].'" for "'.($event['title']??'Event').'" changed from '.$session['status'].' to '.$new.'. Reason: '.$reason;
    notifySessionChange($eventId,[$id],'Event session '.ucfirst($new),$body);
@@ -231,10 +243,12 @@ function sessionView(): void {
    if(isAdmin()){
     $actions='<details class="session-actions-menu"><summary aria-label="'.e(tr('Actions for session')).' #'.$id.'"><span aria-hidden="true">⋮</span></summary><div class="session-actions-menu-items"><a href="'.e(url('session',['task'=>'create','edit'=>$id])).'">'.e(tr('Edit')).'</a><form method="post" data-confirm="'.e(tr('Delete this session? If it has bookings or records, it will be archived instead.')).'">'.csrfInput().'<input type="hidden" name="action" value="session_delete"><input type="hidden" name="id" value="'.$id.'"><button type="submit">'.e(tr('Delete/Archive')).'</button></form></div></details>';
    }
-   echo '<tr><td><span class="event-session-label event-session-event">'.e($row['event_title']).'</span><small class="event-session-id">'.e(tr('Event ID')).': '.(int)$row['event_id'].'</small></td><td><span class="event-session-label">'.e($row['label']).'</span><small class="event-session-id">'.e(tr('Session ID')).': '.$id.'</small></td><td>'.e($start->format('D, j M Y')).'</td><td class="event-session-time">'.e($start->format('g:i A')).' – '.e($end->format('g:i A')).'</td><td>'.$venue.'</td><td>'.e(number_format((int)$row['capacity'])).'</td><td>'.sessionStatusBadge((string)$row['status']).'</td><td>'.$actions.'</td></tr>';
+   $status=isAdmin()?sessionStatusControl($row):sessionStatusBadge((string)$row['status']);
+   echo '<tr><td><span class="event-session-label event-session-event">'.e($row['event_title']).'</span><small class="event-session-id">'.e(tr('Event ID')).': '.(int)$row['event_id'].'</small></td><td><span class="event-session-label">'.e($row['label']).'</span><small class="event-session-id">'.e(tr('Session ID')).': '.$id.'</small></td><td>'.e($start->format('D, j M Y')).'</td><td class="event-session-time">'.e($start->format('g:i A')).' – '.e($end->format('g:i A')).'</td><td>'.$venue.'</td><td>'.e(number_format((int)$row['capacity'])).'</td><td>'.$status.'</td><td>'.$actions.'</td></tr>';
   }
   if(!$list)echo '<tr><td colspan="8" class="text-muted py-4">'.e(tr('No records match these filters.')).'</td></tr>';
   echo '</tbody></table></div></div>';
+  if(isAdmin())echo sessionStatusModal();
  }
  
  if(!isAdmin()||!adminTaskIs('create'))return;

@@ -217,6 +217,10 @@ a{color:#254d6d}a:hover{color:#142f4c}button,a,input,select,textarea{touch-actio
 .event-sessions-page .session-status-badge[data-status="postponed"],.event-session-details .session-status-badge[data-status="postponed"]{background:#FEF3C7;color:#92400E;border-color:#FCD34D}
 .event-sessions-page .session-status-badge[data-status="archived"],.event-session-details .session-status-badge[data-status="archived"]{background:#E5E7EB;color:#374151;border-color:#D1D5DB}
 .event-sessions-page .session-status-dot,.event-session-details .session-status-dot{width:7px;height:7px;flex:0 0 7px;border-radius:50%;background:currentColor}
+.session-status-modal .session-status-details{display:grid;grid-template-columns:140px minmax(0,1fr);gap:7px 14px;margin:0 0 18px}
+.session-status-modal .session-status-details dt{font-size:.78rem;color:#64748b;font-weight:800}
+.session-status-modal .session-status-details dd{margin:0;color:#1f2f43}
+.session-status-modal [aria-invalid="true"]{border-color:#dc3545}
 .session-actions-menu{position:relative;min-width:38px}
 .session-actions-menu summary{display:grid;place-items:center;list-style:none;width:36px;height:36px;border:1px solid #e1e6eb;border-radius:10px;background:#fff;color:#20364c;font-size:1.35rem;font-weight:800;line-height:1;cursor:pointer}
 .session-actions-menu summary::-webkit-details-marker{display:none}

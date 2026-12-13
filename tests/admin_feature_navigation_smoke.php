@@ -70,6 +70,7 @@ function postButton(string $action,string $label,string $css='btn btn-primary',a
  return $out.'<button class="'.e($css).'" type="submit">'.e(tr($label)).'</button></form>';
 }
 require_once dirname(__DIR__).'/app/i18n.php';require_once dirname(__DIR__).'/app/layout.php';
+require_once dirname(__DIR__).'/app/list_sort.php';
 foreach(['modules/Venue.php','modules/Session.php','modules/Category.php','modules/Scheduling.php','modules/StaffTask.php','modules/UserAccount.php','modules/Booking.php','modules/Support.php','modules/Event.php','features/RefundPolicy.php','features/Rewards.php','shared/Checkin.php'] as $file)require_once dirname(__DIR__).'/'.$file;
 function verify(bool $ok,string $msg):void{if(!$ok)throw new RuntimeException($msg);echo "PASS $msg\n";}
 function renderTask(string $page,string $task,array $params=[]):string{$_GET=['page'=>$page,'task'=>$task]+$params;ob_start();layoutTop('Admin');match($page){'venue'=>venueView(),'session'=>sessionView(),'category'=>categoryView(),'schedule'=>scheduleView(),'staff_tasks'=>staffTaskView(),'uam'=>uamView('uam'),'booking'=>bookingView(),'support'=>supportView(),'events'=>eventView(),'policy'=>policyView(),'rewards'=>rewardsView(),'checkin'=>checkinView()};layoutBottom();return (string)ob_get_clean();}
@@ -79,7 +80,7 @@ function featureContent(string $html):string{
 }
 $spec=[
  'venue'=>['list'=>[],'create'=>['create_venue'],'layouts'=>[],'layout_form'=>['create_layout'],'blocks'=>[],'block_form'=>['block']],
- 'session'=>['list'=>[],'create'=>['session_create']], 'category'=>['list'=>[],'create'=>['category_create']], 'schedule'=>['list'=>[],'create'=>['shift_create']], 'staff_tasks'=>['list'=>[],'create'=>['staff_task_create']],
+ 'session'=>['list'=>['session_state'],'create'=>['session_create']], 'category'=>['list'=>[],'create'=>['category_create']], 'schedule'=>['list'=>[],'create'=>['shift_create']], 'staff_tasks'=>['list'=>[],'create'=>['staff_task_create']],
  'uam'=>['list'=>[],'create'=>['staff_create'],'permissions'=>['category_staff'],'roles'=>['role_add'],'assign'=>['assign_organiser'],'revoke'=>['revoke_organiser']],
  'booking'=>['list'=>[],'tickets'=>[],'payments'=>[],'complimentary'=>[]], 'events'=>['requests'=>[],'list'=>[]],
  'support'=>['list'=>[],'refunds'=>[],'create'=>['case_create']], 'policy'=>['list'=>[],'template'=>['policy_template'],'publish'=>['policy_publish']],
@@ -100,6 +101,7 @@ $sessionListingFixtureEnabled=true;
 $sessionList=featureContent(renderTask('session','list',['session_event'=>'3','session_name'=>'Morning','session_status'=>'scheduled','session_from'=>'2027-02-01','session_to'=>'2027-02-01']));
 verify(str_contains($sessionList,'Event Name</th>')&&str_contains($sessionList,'Session Name</th>')&&str_contains($sessionList,'Date</th>')&&str_contains($sessionList,'Time</th>')&&str_contains($sessionList,'Venue</th>')&&str_contains($sessionList,'Capacity</th>')&&str_contains($sessionList,'Status</th>')&&str_contains($sessionList,'Actions</th>'),'Session listing renders the eight separate columns');
 verify(str_contains($sessionList,'name="session_event"')&&str_contains($sessionList,'name="session_name"')&&str_contains($sessionList,'name="session_status"')&&str_contains($sessionList,'name="session_from"')&&str_contains($sessionList,'name="session_to"'),'Session listing exposes all requested filters');
+verify(str_contains($sessionList,'Update Status')&&str_contains($sessionList,'id="sessionStatusModal"')&&str_contains($sessionList,'name="status"')&&str_contains($sessionList,'name="reason"'),'Session listing exposes the status update modal');
 verify(str_contains($sessionListingQuery,'e.id=?')&&str_contains($sessionListingQuery,'CAST(s.label AS CHAR)')&&str_contains($sessionListingQuery,'s.status=?')&&str_contains($sessionListingQuery,'s.start_at>=?')&&str_contains($sessionListingQuery,'s.start_at<?')&&$sessionListingParams===array_merge([3],array_fill(0,5,'Morning'),['scheduled','2027-02-01 00:00:00','2027-02-02 00:00:00']),'Session filters constrain the parameterized listing query');
 verify(str_contains($sessionList,'class="event-session-label event-session-event">Sample Event Title</span><small class="event-session-id">Event ID: 3</small>')&&str_contains($sessionList,'Session ID: 19</small>')&&str_contains($sessionList,'Mon, 1 Feb 2027')&&str_contains($sessionList,'9:00 AM – 12:00 PM'),'Session rows display both record IDs and the formatted MYT schedule');
 $sessionStatusCss=file_get_contents(dirname(__DIR__).'/assets/style.css');

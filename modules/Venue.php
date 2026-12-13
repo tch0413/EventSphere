@@ -55,12 +55,14 @@ function venueHandle(): void {
 }
 function venueView(): void {
  if(!venueDirectoryAccess())return;
+ // The calendar handoff includes venue_id; explicit admin form routing must win.
+ if(($_GET['task']??'')==='block_form'){vaPeriodView();return;}
  if(isset($_GET['venue_id'])){venueDetailView();return;}
  if(adminTaskCurrent('venue')==='list'){venueDirectoryView();return;}
  if(in_array(adminTaskCurrent('venue'),['create','layout_form'],true)){vmView();return;}
  if(adminTaskCurrent('venue')==='layouts'){vmLayoutsView();return;}
  if(adminTaskCurrent('venue')==='blocks'){
-  if(($_GET['calendar_view']??'')==='hierarchy')vaHierarchyView();else vaCalendarView();return;
+  if(($_GET['calendar_view']??'')==='hierarchy')vaHierarchyView();elseif(($_GET['calendar_view']??'')==='periods')vaRecordedView();else vaCalendarView();return;
  }
  if(adminTaskCurrent('venue')==='block_form'){vaPeriodView();return;}
 }

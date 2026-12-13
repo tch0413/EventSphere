@@ -51,6 +51,8 @@
  function reportDownload(target){
   const params=target.searchParams,page=params.get('page');
   if(page==='report'&&params.get('report_preview')==='1'&&params.has('report_kind'))return false;
+  // Report Centre direct PDF returns an attachment, not a new page.
+  if(page==='report'&&params.has('report_kind')&&params.get('direct_download')==='1'&&params.get('report_format')==='pdf')return true;
   if((params.get('report_format')==='pdf'||params.has('pdf')||page==='ticket_pdf')&&params.get('print_download')!=='1')return false;
   return (params.has('report_format')&&['report','dashboard','support','policy','ticket_pdf'].includes(page))||
    (page==='report'&&params.has('pdf'))||(page==='ticket_pdf'&&params.get('print_download')==='1');
@@ -81,6 +83,13 @@
    }
    const allowed=['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','application/pdf','text/csv'];
    const filename=disposition.match(/^attachment;\s*filename="([A-Za-z0-9_.-]+)"$/i)?.[1];
+   // Report Centre validation can return its configuration page with HTTP 200.
+   // Preserve the specific error instead of treating HTML as a downloaded file.
+   if(type==='text/html'&&!filename){
+    const doc=new DOMParser().parseFromString(await response.text(),'text/html');
+    const error=doc.querySelector('.alert-warning,.alert-danger');
+    throw new Error(error?.textContent.trim()||loader.dataset.downloadError||'Could not generate the file. Please try again.');
+   }
    if(!filename||!allowed.includes(type))throw new Error(loader.dataset.downloadError||'Could not generate the file. Please try again.');
    const bytes=await response.blob();
    if(!bytes.size)throw new Error(loader.dataset.downloadError||'Could not generate the file. Please try again.');

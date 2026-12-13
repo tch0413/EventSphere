@@ -22,10 +22,10 @@ function eventStatusTransitions(): array {
 }
 function sessionStatusTransitions(): array {
  return [
-  'scheduled'=>['postponed','cancelled'],
-  'postponed'=>['scheduled','cancelled'],
-  'cancelled'=>['archived'],
-  'archived'=>[]
+  'scheduled'=>['postponed','cancelled','archived'],
+  'postponed'=>['scheduled','cancelled','archived'],
+  'cancelled'=>['scheduled','postponed','archived'],
+  'archived'=>['scheduled','postponed','cancelled']
  ];
 }
 function cancellationRefundRequests(int $eventId,array $sessionIds,string $reason,string $subject): void {
@@ -198,14 +198,27 @@ function eventStatusControl(array $event): string {
  return $html.'</form>';
 }
 function sessionStatusControl(array $session): string {
- $status=(string)$session['status'];$options=sessionStatusTransitions()[$status]??[];$label=ucfirst(str_replace('_',' ',$status));
- $html='<form method="post" class="event-lifecycle-form" data-lifecycle-form data-event-name="'.e($session['label']).'">'.csrfInput().'<input type="hidden" name="action" value="session_state"><input type="hidden" name="id" value="'.(int)$session['id'].'">'.sessionStatusBadge($status);
- $html.='<label class="form-label" for="sessionStatus_'.(int)$session['id'].'">Session Status</label><select class="form-select form-select-sm" id="sessionStatus_'.(int)$session['id'].'" name="status" data-lifecycle-select data-reason-when="scheduled,postponed,cancelled,archived"><option value="'.e($status).'" selected>'.e($label).' (current)</option>';
- foreach($options as $option)$html.='<option value="'.e($option).'">'.e(ucfirst(str_replace('_',' ',$option))).'</option>';
- $html.='</select><div class="mt-2" data-lifecycle-reason hidden><label class="form-label" for="sessionReason_'.(int)$session['id'].'">Reason</label><textarea class="form-control form-control-sm" id="sessionReason_'.(int)$session['id'].'" name="reason" minlength="5" maxlength="255" rows="2"></textarea></div>';
- if($options)$html.='<button class="btn btn-sm btn-outline-primary mt-2" type="submit">Update session</button>';
- else $html.='<span class="small text-muted">No further status transitions.</span>';
- return $html.'</form>';
+ $status=(string)$session['status'];
+ $eventName=(string)($session['event_title']??'');
+ $start=(string)($session['start_at']??'');
+ $end=(string)($session['end_at']??'');
+ $venue=(string)($session['venue_name']??'');
+ return sessionStatusBadge($status).'<button type="button" class="btn btn-sm btn-outline-primary mt-2" data-bs-toggle="modal" data-bs-target="#sessionStatusModal" data-session-status-id="'.(int)$session['id'].'" data-session-status-current="'.e($status).'" data-session-event="'.e($eventName).'" data-session-label="'.e((string)$session['label']).'" data-session-start="'.e($start).'" data-session-end="'.e($end).'" data-session-venue="'.e($venue).'">'.e(tr('Update Status')).'</button>';
+}
+function sessionStatusModal(): string {
+ $statuses=['scheduled','postponed','cancelled','archived'];
+ $html='<div class="modal fade" id="sessionStatusModal" tabindex="-1" aria-labelledby="sessionStatusModalTitle" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content session-status-modal">';
+ $html.='<form method="post" data-session-status-form novalidate>'.csrfInput().'<input type="hidden" name="action" value="session_state"><input type="hidden" name="id" value="0" data-session-status-id>';
+ $html.='<div class="modal-header"><h2 class="modal-title fs-5" id="sessionStatusModalTitle">'.e(tr('Update Status')).'</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="'.e(tr('Close')).'"></button></div>';
+ $html.='<div class="modal-body"><dl class="session-status-details"><dt>'.e(tr('Event name')).'</dt><dd data-session-status-event></dd><dt>'.e(tr('Session')).'</dt><dd data-session-status-label></dd><dt>'.e(tr('Date and time')).'</dt><dd data-session-status-schedule></dd><dt>'.e(tr('Venue')).'</dt><dd data-session-status-venue></dd><dt>'.e(tr('Current status')).'</dt><dd data-session-status-current-badge></dd></dl>';
+ $html.='<label class="form-label" for="sessionStatusNew">'.e(tr('New status')).'</label><select class="form-select" id="sessionStatusNew" name="status" data-session-status-new>';
+ foreach($statuses as $status)$html.='<option value="'.e($status).'">'.e(tr(ucfirst($status))).'</option>';
+ $html.='</select><div class="invalid-feedback d-block" data-session-status-error role="alert" hidden></div>';
+ $html.='<div class="alert alert-warning mt-3" data-session-status-warning role="alert" hidden></div>';
+ $html.='<label class="form-label mt-3" for="sessionStatusReason">'.e(tr('Reason for status change')).'</label><textarea class="form-control" id="sessionStatusReason" name="reason" maxlength="255" rows="3" required data-session-status-reason></textarea><div class="invalid-feedback d-block" data-session-status-reason-error role="alert" hidden></div>';
+ $html.='</div><div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">'.e(tr('Cancel')).'</button><button type="submit" class="btn btn-primary" data-session-status-confirm>'.e(tr('Confirm')).'</button></div>';
+ $html.='</form></div></div></div>';
+ return $html;
 }
 function applicationReviewControl(array $application): string {
  $id=(int)$application['id'];
@@ -274,7 +287,7 @@ function eventView(): void {
  $id=oeInt($_GET['id']??null);$organiserSplit=!$admin&&$organiser&&roleWorkspaceName($u)==='organiser';$organiserView=$organiserSplit?roleOrganiserEventView():'';
  if(isset($_GET['performance'])){oePerformanceView($id);return;}
  if($id){$e=(!$admin&&$organiser)?oeAssignedEvent($id):one('SELECT e.*,v.name venue_name FROM events e JOIN venues v ON v.id=e.venue_id WHERE e.id=?',[$id]);must((bool)$e && eventAllowed($id),'Not authorised for this event.');
-  $sessions=all('SELECT * FROM event_sessions WHERE event_id=? ORDER BY start_at,id',[$id]);
+  $sessions=all('SELECT s.*,v.name AS venue_name FROM event_sessions s JOIN venues v ON v.id=s.venue_id WHERE s.event_id=? ORDER BY s.start_at,s.id',[$id]);
   echo '<section class="ops-calendar" data-ops-event="'.(int)$id.'"><strong>Live event availability</strong><p class="ops-status" data-ops-status>Checking availability…</p></section>';
   foreach(array_slice($sessions,0,50) as $session)echo '<p data-ops-session="'.(int)$session['id'].'" class="small">'.e($session['label']).' · <span data-ops-status>Checking availability…</span></p>';
   if(adminTaskIs('details')){
@@ -295,7 +308,8 @@ function eventView(): void {
   if(adminTaskIs('sessions')){
   panel('Event sessions');
   $sessionRows=[];foreach($sessions as $session){
-   $status=$admin?sessionStatusControl($session):sessionStatusBadge((string)$session['status']);
+   $sessionView=array_merge($session,['event_title'=>$e['title'],'venue_name'=>isset($session['venue_name'])?(string)$session['venue_name']:'']);
+   $status=$admin?sessionStatusControl($sessionView):sessionStatusBadge((string)$session['status']);
    $reschedule='—';
    if($admin&&in_array($session['status'],['scheduled','postponed'],true)){
     $reschedule='<form method="post" class="session-reschedule-form" data-session-reschedule>'.csrfInput().'<input type="hidden" name="action" value="session_reschedule"><input type="hidden" name="id" value="'.(int)$session['id'].'"><div class="small text-muted mb-1">Current: '.e($session['start_at']).'–'.e($session['end_at']).'</div><label class="form-label" for="sessionStart_'.(int)$session['id'].'">New start</label><input class="form-control form-control-sm mb-2" id="sessionStart_'.(int)$session['id'].'" name="start_at" type="datetime-local" value="'.e(datetimeInput($session['start_at'])).'" required><label class="form-label" for="sessionEnd_'.(int)$session['id'].'">New end</label><input class="form-control form-control-sm mb-2" id="sessionEnd_'.(int)$session['id'].'" name="end_at" type="datetime-local" value="'.e(datetimeInput($session['end_at'])).'" required><label class="form-label" for="rescheduleReason_'.(int)$session['id'].'">Reason</label><textarea class="form-control form-control-sm mb-2" id="rescheduleReason_'.(int)$session['id'].'" name="reason" minlength="5" maxlength="255" required></textarea><button class="btn btn-sm btn-outline-primary">Review reschedule</button></form>';
@@ -305,6 +319,7 @@ function eventView(): void {
   echo '<div class="event-session-details">';
   tbl(['Session','Date and start (MYT)','End (MYT)','Capacity','Session status','Reschedule session'],$sessionRows);
 echo '</div>';
+if($admin)echo sessionStatusModal();
 if ($admin || !$organiser || oeEditable($e, $sessions)) {
     echo '<a href="'.e(url('session',['event_id'=>$id])).'">Open Session Management</a>';
 }

@@ -96,6 +96,9 @@ function esReportCentrePreviewPage(string $title,array $cols,array $rows,string 
  echo '</tbody></table></div><div class="es-report-preview-actions"><a class="btn btn-outline-primary" href="'.e(url('report',$back)).'">'.e(tr('Back')).'</a><a class="btn btn-primary" href="'.e(url('report',$params)).'">'.esReportLabel('Download report').'</a></div></section>';
  layoutBottom();exit;
 }
+function esReportPdfReady(): bool {
+ return is_file(__DIR__.'/report-pdf/vendor/autoload.php')&&extension_loaded('mbstring')&&extension_loaded('gd');
+}
 function esReportDeliver(string $slug,string $title,array $cols,array $rows,string $format,string $scope,bool $summary=true,array $notes=[]): never {
  esReportLimit(count($rows));
  if($format==='pdf'&&count($rows)>5000)throw new DomainException('PDF export is limited to 5,000 rows. Narrow the filters or select Excel/CSV for the full report. No records have been downloaded.');
@@ -106,7 +109,7 @@ function esReportDeliver(string $slug,string $title,array $cols,array $rows,stri
  if($format!=='pdf')throw new DomainException('Unsupported report format.');
  $body=esReportBody($title,$cols,$rows,$scope,$summary,$notes);$css=esReportCss();$autoload=__DIR__.'/report-pdf/vendor/autoload.php';
  $query=esReportPrintQuery();
- if(($query['print_download']??null)!=='1'){
+ if(($query['print_download']??null)!=='1'&&empty($GLOBALS['esReportCentreDirectPdf'])){
   $back=$query;unset($back['report_format'],$back['report_scope'],$back['report_summary'],$back['report_preview'],$back['pdf'],$back['print_download']);
   if(($query['page']??'')==='ticket_pdf')$back=['page'=>isAdmin()?'booking':'customer_tickets'];
   if(($query['page']??'')==='report'&&isset($query['report_kind']))$back['config_format']='pdf';

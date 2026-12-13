@@ -5,6 +5,13 @@ require_once __DIR__.'/InsightsMetrics.php';
 /** Read-only analytics; all parameters are validated by AdminAnalytics.php. */
 function esAnalyticsText(string $s): string {
  $translations=[
+ 'Group by event name'=>['Kumpulkan mengikut nama acara','按活动名称分组','按活動名稱分組'],
+ 'Search event names'=>['Cari nama acara','搜索活动名称','搜尋活動名稱'],
+ 'Combines all matching event titles; overrides individual event selection.'=>['Gabungkan semua tajuk acara sepadan; mengatasi pilihan acara individu.','合并所有匹配的活动名称；优先于单个活动选择。','合併所有符合的活動名稱；優先於單個活動選擇。'],
+ 'Event group'=>['Kumpulan acara','活动分组','活動分組'],
+ 'matching events'=>['acara sepadan','个匹配活动','個符合活動'],
+ 'all dates'=>['semua tarikh','所有日期','所有日期'],
+ 'Clear group'=>['Kosongkan kumpulan','清除分组','清除分組'],
  'Enter valid start and end dates.'=>['Masukkan tarikh mula dan tamat yang sah.','请输入有效的开始和结束日期。','請輸入有效的開始和結束日期。'],
  'End date must be on or after the start date.'=>['Tarikh tamat mestilah pada atau selepas tarikh mula.','结束日期不得早于开始日期。','結束日期不得早於開始日期。'],
  'Reporting dates cannot be in the future.'=>['Tarikh laporan tidak boleh pada masa hadapan.','报告日期不能在未来。','報告日期不能在未來。'],
@@ -18,7 +25,7 @@ function esAnalyticsText(string $s): string {
  return $i!==null&&isset($translations[$s])?$translations[$s][$i]:tr($s);
 }
 function esAnalyticsRange(array $p,int $eventId): array {
- $args=[$p['from'].' 00:00:00',$p['end_exclusive'].' 00:00:00'];if($eventId)$args[]=$eventId;return $args;
+ [, $scopeArgs]=analyticsEventScope($p,$eventId);return array_merge([$p['from'].' 00:00:00',$p['end_exclusive'].' 00:00:00'],$scopeArgs);
 }
 function esAnalyticsGrouped(array $rows): array {
  $out=[];foreach($rows as $r){$key=(string)$r['label'];$out[$key]=($out[$key]??0)+(float)$r['value'];}return $out;
@@ -31,7 +38,7 @@ function esAnalyticsTopMix(array $values,int $limit=6): array {
  $label=esAnalyticsText('Other ticket categories');while(array_key_exists($label,$top))$label.=' ·';$top[$label]=$rest;return $top;
 }
 function esAnalyticsDataSet(array $p,int $eventId): array {
- $args=esAnalyticsRange($p,$eventId);$scope=$eventId?' AND s.event_id=?':'';
+ $args=esAnalyticsRange($p,$eventId);[$scope]=analyticsEventScope($p,$eventId);
  $data=[];foreach(array_keys(analyticsDefinitions()) as $key)$data['series'][$key]=analyticsSeries($key,$p,$eventId);
  $join=' FROM tickets t JOIN booking_items bi ON bi.id=t.booking_item_id JOIN ticket_categories c ON c.id=bi.category_id JOIN booking_orders o ON o.id=bi.order_id JOIN event_sessions s ON s.id=o.session_id';
  $data['ticket_types']=esAnalyticsGrouped(all("SELECT c.type label, COUNT(*) value $join WHERE o.status='paid' AND t.issued_at>=? AND t.issued_at<? $scope GROUP BY c.type",$args));
@@ -48,7 +55,7 @@ function esAnalyticsDataSet(array $p,int $eventId): array {
 }
 function esAnalyticsRefundData(array $p,int $eventId): array {
  // Use fixed reason prefixes only; no customer-supplied descriptions are exported.
- $scope=$eventId?' AND c.event_id=?':'';$cases=[];$params=[];
+ [$scope]=analyticsEventScope($p,$eventId,'c.event_id');$cases=[];$params=[];
  foreach(refundReasonOptions() as $label){$prefix='Reason: '.$label.'.';$cases[]="WHEN BINARY c.description=BINARY ? OR BINARY LEFT(c.description,CHAR_LENGTH(?)+1)=BINARY CONCAT(?,CHAR(10)) THEN ?";array_push($params,$prefix,$prefix,$prefix,$prefix);}
  $projection='CASE '.implode(' ',$cases)." ELSE '' END";
  $sql="SELECT type,approval_status,financial_status,subject,reason_prefix description,COUNT(*) case_count FROM (SELECT c.type,c.approval_status,c.financial_status,CASE WHEN c.subject='Ticket refund (withdrawn)' THEN 'Ticket refund (withdrawn)' ELSE '' END subject,$projection reason_prefix FROM support_cases c WHERE c.type='refund' AND c.submitted_at>=? AND c.submitted_at<?$scope) cohort GROUP BY type,approval_status,financial_status,subject,reason_prefix";
@@ -105,7 +112,7 @@ function esAnalyticsExportRows(array $data): array {
 }
 function esAnalyticsExport(array $data,array $p,int $eventId): never {
  requireRole('admin');[$format,$scope,$summary]=esReportOptions();if($scope!=='filtered')throw new DomainException('Analytics exports use the selected date and event filters.');
- esReportDeliver('Analytics',esAnalyticsText('Analytics overview'),[[esAnalyticsText('Metric'),32],[esAnalyticsText('Group'),54],[esAnalyticsText('Count'),18,'integer'],['MYR',18,'money'],[esAnalyticsText('Percent'),15]],array_map(static fn($r)=>[$r[0],$r[1],$r[3]==='count'?$r[2]:null,$r[3]==='MYR'?$r[2]:null,in_array($r[3],['%','pp'],true)?number_format($r[2],2,'.','').($r[3]==='pp'?' pp':'%'):null],esAnalyticsExportRows($data)),$format,$scope,$summary,['Period: '.$p['from'].' – '.$p['to'].' MYT','Event: '.($eventId?(string)$eventId:tr('All events')),isset($data['comparison'])?'Previous period: '.$data['comparison']['period']['from'].' – '.$data['comparison']['period']['to'].' MYT':'',esAnalyticsText('Ended scheduled sessions in the selected period; currently valid issued tickets only.'),esAnalyticsText('Events with sessions starting in the selected period; ticket configuration is not proof of admission type.'),esAnalyticsText('Top 8 events by recorded value')]);
+ esReportDeliver('Analytics',esAnalyticsText('Analytics overview'),[[esAnalyticsText('Metric'),32],[esAnalyticsText('Group'),54],[esAnalyticsText('Count'),18,'integer'],['MYR',18,'money'],[esAnalyticsText('Percent'),15]],array_map(static fn($r)=>[$r[0],$r[1],$r[3]==='count'?$r[2]:null,$r[3]==='MYR'?$r[2]:null,in_array($r[3],['%','pp'],true)?number_format($r[2],2,'.','').($r[3]==='pp'?' pp':'%'):null],esAnalyticsExportRows($data)),$format,$scope,$summary,['Period: '.$p['from'].' – '.$p['to'].' MYT',(($p['event_group']??'')!==''?esAnalyticsText('Event group').': '.$p['event_group']:'Event: '.($eventId?(string)$eventId:tr('All events'))),isset($data['comparison'])?'Previous period: '.$data['comparison']['period']['from'].' – '.$data['comparison']['period']['to'].' MYT':'',esAnalyticsText('Ended scheduled sessions in the selected period; currently valid issued tickets only.'),esAnalyticsText('Events with sessions starting in the selected period; ticket configuration is not proof of admission type.'),esAnalyticsText('Top 8 events by recorded value')]);
 }
 function esAnalyticsExportControl(array $p,int $eventId,string $section): void {
  echo '<details class="es-an-export"><summary class="btn btn-outline-primary btn-sm">'.e(esAnalyticsText('Export analytics')).'</summary><form method="get"><input type="hidden" name="page" value="dashboard"><input type="hidden" name="tab" value="analytics"><input type="hidden" name="section" value="'.e($section).'"><input type="hidden" name="report_scope" value="filtered">';foreach(analyticsPeriodParams($p,$eventId) as $k=>$v)echo '<input type="hidden" name="'.e($k).'" value="'.e((string)$v).'">';echo '<label>'.esReportLabel('File format').'<select name="report_format" class="form-select"><option value="xlsx">'.esReportLabel('Excel workbook (.xlsx)').'</option><option value="pdf">'.esReportLabel('PDF / print').'</option><option value="csv">'.esReportLabel('CSV (raw data)').'</option></select></label><button class="btn btn-primary btn-sm">'.esReportLabel('Download report').'</button></form></details>';

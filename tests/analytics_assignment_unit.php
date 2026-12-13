@@ -48,6 +48,24 @@ try{
  }
  $queries=[];esInsightsEventPage($p,0,['event_q'=>'Education']);
  checkAo(str_contains($queries[0][0],'LOCATE(LOWER(?)')&&in_array('Education',$queries[0][1],true),'AO-03 case-insensitive bound SQL');
+ // Event-name groups must scope every metric, not merely the displayed list.
+ $group='Youth Leadership Conference';
+ $gp=analyticsPeriod(['range'=>'custom','from'=>$from,'to'=>$to,'event_group'=>$group]);
+ checkAo(analyticsEventId(['event_id'=>'7','event_group'=>$group])===0&&analyticsEventId(['event_id'=>'7','event_group'=>''])===7,'Group overrides individual selection only when nonempty');
+ checkAo(analyticsPeriodParams($gp,7)['event_group']===$group&&!isset(analyticsPeriodParams($gp,7)['event_id']),'Group retained in navigation parameters');
+ checkAo(analyticsEventGroup(['event_group'=>'  Youth Leadership Conference  '])===$group,'Group keyword trimmed');
+ $queries=[];$gd=esAnalyticsDataSet($gp,0);esInsightsComparison($gd,$gp,0);esInsightsFinance($gd,$gp,0);esInsightsEventStatus($gp,0);esInsightsEventPage($gp,0,[]);
+ foreach($queries as [$sql,$args]){
+  if(!str_contains($sql,'LOCATE(LOWER(?),LOWER(eg.title))>0')||!in_array($group,$args,true)||substr_count($sql,'?')!==count($args))throw new RuntimeException('Missing or mismatched group scope: '.$sql);
+ }
+ checkAo(count($queries)>20,'Group bound across metrics, previous period, finance, status and event table');
+ checkAo(esInsightsPreviousPeriod($gp)['event_group']===$group,'Previous period preserves same group');
+ $literal="%' OR 1=1 --";[$scope,$bound]=analyticsEventScope(['event_group'=>$literal],0);
+ checkAo(!str_contains($scope,$literal)&&$bound===[$literal],'Group search is literal and parameterized');
+ $_GET=['tab'=>'analytics','range'=>'30d','event_group'=>'XYZ999'];$html=aoRender('adminAnalyticsOverview');
+ checkAo(str_contains($html,'name="event_group"')&&str_contains($html,'value="XYZ999"')&&str_contains($html,'No matching records.')&&str_contains($html,'Clear group'),'Group filter and empty result visible');
+ $_GET=['tab'=>'analytics','range'=>'custom','from'=>$to,'to'=>$from,'event_group'=>$group];$html=aoRender('adminAnalyticsOverview');
+ checkAo(str_contains($html,'value="'.$group.'"')&&str_contains($html,'End date must be on or after the start date.'),'Invalid dates preserve group');
  checkAo(esInsightsDelta(120,100,'money')['percent']===20.0&&esInsightsDelta(0,0,'count')['percent']===0.0&&esInsightsDelta(10,0,'count')['percent']===null,'AO-04 valid and zero-denominator comparisons');
  $_GET=['report_kind'=>'revenue','range'=>'custom','from'=>$to,'to'=>$from,'report_format'=>'pdf','report_scope'=>'filtered','direct_download'=>'1'];
  $queries=[];checkAo(aoReject('esReportCentreDownload','End date must be on or after the start date.')&&$queries===[],'AO-05 invalid report rejected before projection');

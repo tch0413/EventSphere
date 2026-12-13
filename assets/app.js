@@ -232,6 +232,7 @@ document.querySelectorAll('[data-analytics-zoom]').forEach(root => {
     url.searchParams.set('page', 'analytics_data');
     url.searchParams.set('chart', root.dataset.chart);
     url.searchParams.set('event_id', root.dataset.event || '0');
+    if (root.dataset.eventGroup) url.searchParams.set('event_group', root.dataset.eventGroup);
     url.searchParams.set('range', 'custom');
     url.searchParams.set('from', format(from));
     url.searchParams.set('to', format(to));

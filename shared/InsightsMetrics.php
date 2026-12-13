@@ -70,7 +70,7 @@ function esInsightsPreviousPeriod(array $p): array {
  $days=(int)$start->diff($end)->days;
  $first=$start->modify('-'.$days.' days');$keys=[];
  for($d=$first;$d<$start;$d=$d->modify('+1 day'))$keys[]=$d->format('Y-m-d');
- return ['range'=>'custom','from'=>$first->format('Y-m-d'),'to'=>$start->modify('-1 day')->format('Y-m-d'),'end_exclusive'=>$start->format('Y-m-d'),'monthly'=>false,'granularity'=>'daily','keys'=>$keys];
+ return ['range'=>'custom','from'=>$first->format('Y-m-d'),'to'=>$start->modify('-1 day')->format('Y-m-d'),'end_exclusive'=>$start->format('Y-m-d'),'monthly'=>false,'granularity'=>'daily','keys'=>$keys,'event_group'=>$p['event_group']??''];
 }
 function esInsightsDelta(?float $current,?float $previous,string $unit): array {
  if($current===null||$previous===null)return ['current'=>$current,'previous'=>$previous,'difference'=>null,'percent'=>null,'direction'=>'na'];
@@ -98,12 +98,12 @@ function esInsightsComparison(array $data,array $p,int $eventId): array {
  return ['period'=>$prior,'changes'=>$changes];
 }
 function esInsightsAttendance(array $p,int $eventId): array {
- $args=esAnalyticsRange($p,$eventId);$scope=$eventId?' AND s.event_id=?':'';
+ $args=esAnalyticsRange($p,$eventId);[$scope]=analyticsEventScope($p,$eventId);
  $row=all("SELECT COUNT(t.id) eligible,COUNT(ci.ticket_id) admitted FROM tickets t JOIN booking_items bi ON bi.id=t.booking_item_id JOIN ticket_categories c ON c.id=bi.category_id JOIN booking_orders o ON o.id=bi.order_id JOIN event_sessions s ON s.id=o.session_id JOIN events e ON e.id=s.event_id LEFT JOIN checkins ci ON ci.ticket_id=t.id WHERE o.status='paid' AND t.status='valid' AND s.status='scheduled' AND e.status IN ('published','ongoing','completed') AND s.end_at>=? AND s.end_at<? $scope AND s.end_at<=?",array_merge($args,[(new DateTimeImmutable('now',new DateTimeZone(APP_TZ)))->format('Y-m-d H:i:s')]))[0]??[];
  return ['Eligible tickets'=>(int)($row['eligible']??0),'Checked in'=>(int)($row['admitted']??0)];
 }
 function esInsightsFinance(array $data,array $p,int $eventId): array {
- $gross=array_sum($data['series']['revenue']);$refunds=array_sum($data['series']['refunds']);$scope=$eventId?' AND s.event_id=?':'';
+ $gross=array_sum($data['series']['revenue']);$refunds=array_sum($data['series']['refunds']);[$scope]=analyticsEventScope($p,$eventId);
  $netTickets=(int)scalar("SELECT COUNT(*) FROM tickets t JOIN booking_items bi ON bi.id=t.booking_item_id JOIN ticket_categories c ON c.id=bi.category_id JOIN booking_orders o ON o.id=bi.order_id JOIN event_sessions s ON s.id=o.session_id WHERE o.status='paid' AND c.type='paid' AND t.status IN ('valid','refund_pending') AND t.issued_at>=? AND t.issued_at<? $scope",esAnalyticsRange($p,$eventId));
  return ['Gross charged (includes customer fees)'=>[$gross,'money','revenue'],'Completed simulated refunds'=>[$refunds,'money','refunds'],'Net revenue'=>[round($gross-$refunds,2),'money','revenue'],'Historical paid tickets'=>[array_sum($data['series']['tickets']),'count','tickets'],'Net paid tickets'=>[$netTickets,'count','tickets'],'Free & complimentary tickets'=>[($data['ticket_types']['free']??0)+($data['ticket_types']['complimentary']??0),'count','tickets'],'First check-ins'=>[array_sum($data['series']['admissions']),'count','admissions']];
 }
@@ -116,7 +116,7 @@ function esInsightsRenderFinance(array $f): void {
 function esInsightsEventWhere(?array $p,int $eventId,string $search=''): array {
  $where=[];$params=[];
  if($p){$where[]='s.start_at>=? AND s.start_at<?';array_push($params,$p['from'].' 00:00:00',$p['end_exclusive'].' 00:00:00');}
- if($eventId){$where[]='e.id=?';$params[]=$eventId;}
+ [$scope,$scopeArgs]=analyticsEventScope($p,$eventId,'e.id');if($scope!==''){$where[]=substr($scope,5);$params=array_merge($params,$scopeArgs);}
  if($search!=='')$where[]=esSearchSql(['e.title','e.id','e.category_tag','e.status'],$search,$params);
  return [$where?' WHERE '.implode(' AND ',$where):'',$params];
 }

@@ -68,14 +68,29 @@ function analyticsPeriod(array $params): array {
  while($cursor<=$last){$keys[]=$cursor->format($format);$cursor=$cursor->modify($step);}
  return ['range'=>$range,'from'=>$start->format('Y-m-d'),'to'=>$end->format('Y-m-d'),
   'end_exclusive'=>$end->modify('+1 day')->format('Y-m-d'),
-  'monthly'=>$granularity==='monthly','granularity'=>$granularity,'keys'=>$keys];
+  'monthly'=>$granularity==='monthly','granularity'=>$granularity,'keys'=>$keys,'event_group'=>analyticsEventGroup($params)];
 }
 function analyticsPeriodParams(array $period,int $eventId=0): array {
  $p=['range'=>$period['range']];if($period['range']==='custom'){$p['from']=$period['from'];$p['to']=$period['to'];}
- if($eventId>0)$p['event_id']=$eventId;
+ if(($period['event_group']??'')!=='')$p['event_group']=$period['event_group'];
+ else if($eventId>0)$p['event_id']=$eventId;
  return $p;
 }
+// A literal, case-insensitive title search. Matching event records stay distinct in the database.
+function analyticsEventGroup(array $params): string {
+ $raw=$params['event_group']??'';
+ if(!is_string($raw))return '';
+ $raw=trim($raw);
+ return function_exists('mb_substr')?mb_substr($raw,0,160,'UTF-8'):substr($raw,0,160);
+}
+/** Internal column is supplied only by fixed call sites, never by the request. */
+function analyticsEventScope(?array $period,int $eventId,string $column='s.event_id'): array {
+ $group=$period['event_group']??'';
+ if($group!=='')return [" AND $column IN (SELECT eg.id FROM events eg WHERE LOCATE(LOWER(?),LOWER(eg.title))>0)",[$group]];
+ return $eventId?[" AND $column=?",[$eventId]]:['',[]];
+}
 function analyticsEventId(array $params): int {
+ if(analyticsEventGroup($params)!=='')return 0;
  $v=$params['event_id']??'0';
  if(!is_scalar($v)||!preg_match('/^\d{1,10}$/D',(string)$v))return 0;
  return (int)$v;
@@ -86,9 +101,9 @@ function analyticsSeries(string $chart,array $period,int $eventId=0): array {
  $dateFormat=match($period['granularity']??($period['monthly']?'monthly':'daily')){
   'hourly'=>'%Y-%m-%d %H:00', 'monthly'=>'%Y-%m', 'yearly'=>'%Y', default=>'%Y-%m-%d'
  };
- $scope=$eventId?' AND s.event_id=?':'';
+ [$scope,$scopeArgs]=analyticsEventScope($period,$eventId);
  $sql=sprintf($def['sql'],$dateFormat,$scope);
- $parameters=[$period['from'].' 00:00:00',$period['end_exclusive'].' 00:00:00'];if($eventId)$parameters[]=$eventId;
+ $parameters=array_merge([$period['from'].' 00:00:00',$period['end_exclusive'].' 00:00:00'],$scopeArgs);
  $rows=all($sql,$parameters);
  $map=array_fill_keys($period['keys'],0.0);
  foreach($rows as $row)if(array_key_exists((string)$row['bucket'],$map))$map[(string)$row['bucket']]=(float)$row['value'];
@@ -144,7 +159,7 @@ function analyticsDateFormValues(array $request): array {
  return $period;
 }
 function analyticsFilters(array $period,int $eventId,string $page,string $chart=''): void {
- $events=all('SELECT id,title FROM events ORDER BY title');
+ $events=all('SELECT id,title FROM events ORDER BY title');$group=$period['event_group']??'';
  echo '<form class="analytics-controls" method="get" data-analytics-date-form data-date-order-error="'.e(esAnalyticsText('End date must be on or after the start date.')).'"><input type="hidden" name="page" value="'.e($page).'">';
  if($page==='dashboard')echo '<input type="hidden" name="tab" value="analytics"><input type="hidden" name="section" value="'.e(adminAnalyticsSection()).'">';
  if($chart!=='')echo '<input type="hidden" name="chart" value="'.e($chart).'">';
@@ -153,7 +168,10 @@ function analyticsFilters(array $period,int $eventId,string $page,string $chart=
   echo '<option value="'.e($value).'"'.($period['range']===$value?' selected':'').'>'.e(tr($label)).'</option>';
  echo '</select></label><label>'.e(tr('Event')).'<select class="form-select" name="event_id"><option value="0">'.e(tr('All events')).'</option>';
  foreach($events as $ev)echo '<option value="'.(int)$ev['id'].'"'.($eventId===(int)$ev['id']?' selected':'').'>'.e($ev['title']).'</option>';
- echo '</select></label><label class="analytics-custom-date">'.e(tr('From')).'<input class="form-control" type="date" name="from" min="'.e((new DateTimeImmutable('today',new DateTimeZone(APP_TZ)))->modify('-10 years')->format('Y-m-d')).'" max="'.e((new DateTimeImmutable('today',new DateTimeZone(APP_TZ)))->format('Y-m-d')).'" value="'.e($period['from']).'"></label>';
+ echo '</select></label>';
+ echo '<label>'.e(esAnalyticsText('Group by event name')).'<input class="form-control" type="search" name="event_group" maxlength="160" list="analytics-event-groups" value="'.e($group).'" placeholder="'.e(esAnalyticsText('Search event names')).'"><small class="text-muted">'.e(esAnalyticsText('Combines all matching event titles; overrides individual event selection.')).'</small></label><datalist id="analytics-event-groups">';
+ foreach(array_unique(array_column($events,'title')) as $title)echo '<option value="'.e($title).'"></option>';echo '</datalist>';
+ echo '<label class="analytics-custom-date">'.e(tr('From')).'<input class="form-control" type="date" name="from" min="'.e((new DateTimeImmutable('today',new DateTimeZone(APP_TZ)))->modify('-10 years')->format('Y-m-d')).'" max="'.e((new DateTimeImmutable('today',new DateTimeZone(APP_TZ)))->format('Y-m-d')).'" value="'.e($period['from']).'"></label>';
  echo '<label class="analytics-custom-date">'.e(tr('To')).'<input class="form-control" type="date" name="to" max="'.e((new DateTimeImmutable('today',new DateTimeZone(APP_TZ)))->format('Y-m-d')).'" value="'.e($period['to']).'"></label>';
  echo '<button class="btn btn-primary" type="submit">'.e(tr('Apply filters')).'</button></form>';
 }
@@ -180,8 +198,8 @@ function analyticsBreakdownSeries(string $chart,array $period,int $eventId=0): a
  $def=analyticsBreakdownDefinitions()[$chart]??null;
  if(!$def)throw new DomainException(tr('Unknown chart.'));
  $params=[$period['from'].' 00:00:00',$period['end_exclusive'].' 00:00:00'];
- if($eventId)$params[]=$eventId;
- $rows=all(sprintf($def['sql'],$eventId?' AND e.id=?':''),$params);
+ [$scope,$scopeArgs]=analyticsEventScope($period,$eventId,'e.id');
+ $rows=all(sprintf($def['sql'],$scope),array_merge($params,$scopeArgs));
  $values=[];foreach($rows as $r)$values[(string)$r['label']]=(float)$r['value'];
  return $values;
 }
@@ -214,7 +232,7 @@ function adminAnalyticsOverview(): void {
  try{$period=analyticsPeriod($_GET);}catch(DomainException $ex){
   http_response_code(422);
   echo '<div class="alert alert-warning" role="alert">'.e($ex->getMessage()).'</div>';
-  analyticsFilters(analyticsDateFormValues($_GET),$eventId,'dashboard');
+  analyticsFilters(array_replace(analyticsDateFormValues($_GET),['event_group'=>analyticsEventGroup($_GET)]),$eventId,'dashboard');
   return;
  }
  if($eventId && !(bool)scalar('SELECT COUNT(*) FROM events WHERE id=?',[$eventId]))throw new DomainException(tr('Unknown event.'));
@@ -227,6 +245,11 @@ function adminAnalyticsOverview(): void {
  echo '<div class="es-an-toolbar"><p class="text-muted">'.e(tr('Explore SICC performance using real recorded transactions.')).'</p>';esAnalyticsExportControl($period,$eventId,$section);echo '</div>';
  echo '<nav class="admin-task-nav es-an-tabs" aria-label="Analytics categories">';foreach(['overview'=>'Overview','sales'=>'Revenue','attendance'=>'Attendance','tickets'=>'Ticket mix','refunds'=>'Refunds','breakdown'=>'Event performance'] as $k=>$label)echo '<a class="admin-task-link'.($section===$k?' active':'').'"'.($section===$k?' aria-current="page"':'').' href="'.e(url('dashboard',['tab'=>'analytics','section'=>$k]+analyticsPeriodParams($period,$eventId))).'">'.e(esAnalyticsText($label)).'</a>';echo '</nav>';
  analyticsFilters($period,$eventId,'dashboard');
+ if(($period['event_group']??'')!==''){
+  $group=$period['event_group'];$count=(int)scalar('SELECT COUNT(*) FROM events eg WHERE LOCATE(LOWER(?),LOWER(eg.title))>0',[$group]);
+  echo '<p class="es-an-note" role="status"><strong>'.e(esAnalyticsText('Event group')).': '.e($group).'</strong> · '.e(number_format($count)).' '.e(esAnalyticsText('matching events')).' ('.e(esAnalyticsText('all dates')).') · <a href="'.e(url('dashboard',['tab'=>'analytics','section'=>$section]+analyticsPeriodParams(array_diff_key($period,['event_group'=>true]),0))).'">'.e(esAnalyticsText('Clear group')).'</a></p>';
+  if(!$count)echo '<p class="es-an-note" role="status">'.e(esAnalyticsText('No matching records.')).'</p>';
+ }
  echo '<p class="es-an-note" role="status">'.e(esAnalyticsText('Selected period')).': '.e($period['from'].' – '.$period['to']).'</p>';
  esAnalyticsRenderOverview($data,$period,$eventId,$section);
  // Customer Care analytics remains available under Customer Care > More tools.
@@ -278,7 +301,7 @@ function adminAnalyticsDetails(): void {
  if(!$isBreakdown){
   $today=(new DateTimeImmutable('today',new DateTimeZone(APP_TZ)))->format('Y-m-d');
   $min=(new DateTimeImmutable('today',new DateTimeZone(APP_TZ)))->modify('-10 years')->format('Y-m-d');
-  echo '<section class="analytics-zoom" data-analytics-zoom="1" data-chart="'.e($chart).'" data-event="'.(int)$eventId.'" data-from="'.e($period['from']).'" data-to="'.e($period['to']).'" data-min="'.e($min).'" data-max="'.e($today).'" data-loading="'.e(tr('Loading chart…')).'" data-error="'.e(tr('Could not update chart')).'" data-buckets="'.e(tr('time buckets')).'">';
+  echo '<section class="analytics-zoom" data-analytics-zoom="1" data-chart="'.e($chart).'" data-event="'.(int)$eventId.'" data-event-group="'.e($period['event_group']??'').'" data-from="'.e($period['from']).'" data-to="'.e($period['to']).'" data-min="'.e($min).'" data-max="'.e($today).'" data-loading="'.e(tr('Loading chart…')).'" data-error="'.e(tr('Could not update chart')).'" data-buckets="'.e(tr('time buckets')).'">';
   echo '<div class="analytics-zoom-toolbar"><div class="analytics-zoom-buttons" role="group" aria-label="'.e(tr('Chart zoom controls')).'">';
   echo '<button type="button" class="btn btn-outline-primary btn-sm" data-zoom-action="in" title="'.e(tr('Zoom in')).'">＋ '.e(tr('Zoom in')).'</button>';
   echo '<button type="button" class="btn btn-outline-primary btn-sm" data-zoom-action="out" title="'.e(tr('Zoom out')).'">－ '.e(tr('Zoom out')).'</button>';

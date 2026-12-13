@@ -44,7 +44,8 @@ function vaPeriodErrors(array $v,bool $cancel=false):array {
  }
  $reason=$v['reason']??'';
  if(strip_tags($reason)!==$reason)$e['reason']='HTML or scripts are not permitted.';
- if($reason===''||strlen($reason)>255||preg_match('//u',$reason)!==1||preg_match('/[\x00-\x1F\x7F]/',$reason))$e['reason']='Enter a clear reason of 1–255 bytes without control characters.';
+ if(trim($reason)==='')$e['reason']=$cancel?'Cancellation reason is required.':'Reason is required.';
+ elseif(strlen($reason)>255||preg_match('//u',$reason)!==1||preg_match('/[\x00-\x1F\x7F]/',$reason))$e['reason']='Enter a clear reason of 1–255 bytes without control characters.';
  return $e;
 }
 /** Current reads under the shared allocation mutex. Never rely on the calendar snapshot. */
@@ -73,10 +74,57 @@ function vaVisible(array $r,string $status):bool {return $status==='all'||$statu
 function vaNav():void {
  echo '<nav class="ven-actions" aria-label="'.e(vaText('Related actions')).'">';
  foreach(['blocks'=>'Venue availability','hierarchy'=>'Venue hierarchy'] as $view=>$label)echo '<a href="'.e(venueUrl('venue',['task'=>'blocks']+($view==='hierarchy'?['calendar_view'=>'hierarchy']:[]))).'">'.e(vaText($label)).'</a>';
- if(isAdmin())echo '<a class="btn btn-primary" href="'.e(venueUrl('venue',['task'=>'block_form'])).'">'.e(vaText('Create unavailable period')).'</a>';
+ if(isAdmin())echo '<a class="btn btn-primary" href="'.e(venueUrl('venue',['task'=>'block_form'])).'">'.e(vaText('Create unavailable period')).'</a> <a class="btn btn-outline-primary" href="'.e(venueUrl('venue',vaRecordedParams(vmId($_GET['availability_venue']??null)))).'">'.e(vaText('Recorded unavailable periods')).'</a>';
  echo '<a href="'.e(venueUrl('venue')).'">'.e(vaText('Back to venue directory')).'</a></nav>';
 }
 function vaError(array $errors):void {echo '<div class="alert alert-warning" role="alert" id="va-errors" tabindex="-1"><ul>';foreach($errors as $f=>$s)echo '<li><a href="#va-'.e($f).'">'.e(vaText($s)).'</a></li>';echo '</ul></div>';}
+/** Dedicated admin records view, independent of the reservation calendar. */
+function vaRecordedParams(int $venue=0,string $from='',string $to=''):array {
+ $p=['task'=>'blocks','calendar_view'=>'periods'];
+ if($venue>0)$p['availability_venue']=$venue;
+ if(vaDate($from)&&vaDate($to)&&$from<=$to&&vaDate($from)->diff(vaDate($to))->days<=61){$p['from']=$from;$p['to']=$to;}
+ return $p;
+}
+function vaPeriodReturnParams(array $values):array {
+ $from=substr((string)($values['start_at']??''),0,10);$to=substr((string)($values['end_at']??''),0,10);
+ if(vaDate($from)&&vaDate($to)&&vaDate($from)->diff(vaDate($to))->days>61)$to=vaDate($from)->modify('+61 days')->format('Y-m-d');
+ return vaRecordedParams((int)($values['venue_id']??0),$from,$to);
+}
+function vaRecordsTable(array $rows):void {
+ if(!$rows){echo '<p class="va-records-empty" role="status">'.e(vaText('No unavailable periods match these filters.')).'</p>';return;}
+ echo '<div class="ven-table-wrap" role="region" tabindex="0" aria-label="'.e(vaText('Recorded unavailable periods')).'"><table class="table va-records-table"><thead><tr>';
+ foreach(['Venue','From','To','Record status','Reason','Action'] as $label)echo '<th scope="col">'.e(vaText($label)).'</th>';
+ echo '</tr></thead><tbody>';
+ foreach($rows as $r){$active=$r['status']==='active';echo '<tr><th scope="row">'.e($r['venue_name']).'</th><td>'.e($r['start_at']).'</td><td>'.e($r['end_at']).'</td><td><span class="va-record-badge '.($active?'va-record-active':'va-record-cancelled').'">'.e(vaText($active?'Active unavailable period':'Cancelled unavailable period')).'</span></td><td>'.e($r['reason']).'</td><td>';
+  if($active&&isAdmin())echo '<a class="btn btn-outline-danger va-cancel-period" href="'.e(venueUrl('venue',['task'=>'block_form','cancel_block'=>(int)$r['id']])).'">'.e(vaText('Cancel unavailable period')).'</a>';else echo '—';
+  echo '</td></tr>';}
+ echo '</tbody></table></div>';
+}
+function vaRecordedView():void {
+ requireRole('admin');
+ echo '<section class="ven-availability va-records" id="va-_form" tabindex="-1"><h2>'.e(vaText('Recorded unavailable periods')).'</h2>';
+ try{
+  $errors=[];try{$f=vaQuery($_GET);if(!in_array($f['calendar_status'],['all','maintenance','cancelled'],true))vmFail('_form','Check the calendar filters. Choose a venue and a valid date range of up to 62 days.');}catch(VenueFormError $e){$errors=$e->fields;$f=vaQuery([]);http_response_code(422);vaError($errors);}
+  $venues=vaRows();$id=(int)$f['availability_venue'];$detail=$id?venueUrl('venue',['venue_id'=>$id]):venueUrl('venue');
+  echo '<nav class="ven-actions va-period-actions"><a class="btn btn-outline-secondary" href="'.e($detail).'">'.e(vaText($id?'Back to venue details':'Back to venue directory')).'</a>';
+  if($id)echo '<a class="btn btn-primary" href="'.e($detail).'#va-live-availability">'.e(vaText('Check availability / create unavailable period')).'</a>';
+  else echo '<a class="btn btn-primary" href="'.e(venueUrl('venue',['task'=>'block_form'])).'">'.e(vaText('Create unavailable period')).'</a>';
+  echo '</nav><p>'.e(vaText('Select a venue and dates to find recorded unavailable periods. Cancel an active period to release that block only.')).'</p><form method="get" class="ven-filters" data-availability-filter><input type="hidden" name="page" value="venue"><input type="hidden" name="task" value="blocks"><input type="hidden" name="calendar_view" value="periods"><div><label for="va-availability_venue">'.e(vaText('Venue')).'</label><select class="form-select" id="va-availability_venue" name="availability_venue" required><option value="">'.e(vaText('Choose an existing venue from the directory.')).'</option>';
+  foreach($venues as $venue)echo '<option value="'.(int)$venue['id'].'"'.((int)$venue['id']===$id?' selected':'').'>'.e($venue['name']).'</option>';
+  echo '</select></div>';
+  foreach(['from'=>'From','to'=>'To'] as $k=>$label)echo '<div><label for="va-'.$k.'">'.e(vaText($label)).'</label><input class="form-control" id="va-'.$k.'" type="date" name="'.$k.'" value="'.e($f[$k]).'" min="2000-01-01" max="2199-12-31" required data-range-error="'.e(vaText('Check the calendar filters. Choose a venue and a valid date range of up to 62 days.')).'"></div>';
+  echo '<div><label for="va-calendar_status">'.e(vaText('Show records')).'</label><select id="va-calendar_status" class="form-select" name="calendar_status">';
+  foreach(['all'=>'All records','maintenance'=>'Active unavailable periods','cancelled'=>'Cancelled unavailable periods'] as $key=>$label)echo '<option value="'.$key.'"'.($f['calendar_status']===$key?' selected':'').'>'.e(vaText($label)).'</option>';
+  echo '</select></div><div class="ven-actions"><button class="btn btn-primary">'.e(vaText('Apply filters')).'</button></div></form>';
+  if(!$errors&&$id){$h=vaHierarchy($venues,$id);$end=vaDate($f['to'])->modify('+1 day')->format('Y-m-d H:i:s');$params=[$id,$end,$f['from'].' 00:00:00'];$sql='SELECT b.*,v.name venue_name FROM venue_blocks b JOIN venues v ON v.id=b.venue_id WHERE b.venue_id=? AND b.start_at<? AND b.end_at>?';
+   if($f['calendar_status']!=='all'){$sql.=' AND b.status=?';$params[]=$f['calendar_status']==='maintenance'?'active':'cancelled';}
+   $rows=all($sql." ORDER BY CASE WHEN b.status='active' THEN 0 ELSE 1 END,b.start_at,b.id LIMIT 501",$params);
+   if(count($rows)>500)vmFail('_form','Too many records for this view. Narrow the date range before checking availability.');
+   echo '<h3>'.e($h['venue']['name']).'</h3>';vaRecordsTable($rows);
+  }elseif(!$errors)echo '<p role="status">'.e(vaText('Choose a venue to view recorded allocations and unavailable periods.')).'</p>';
+ }catch(VenueFormError $e){http_response_code(422);vaError($e->fields);}catch(Throwable){http_response_code(503);vaError(['_form'=>'Availability could not be loaded. Retry or contact the administrator; do not assume the venue is free.']);}
+ echo '</section><script src="assets/venue-availability.js?v='.e((string)filemtime(dirname(__DIR__).'/assets/venue-availability.js')).'" defer></script>';
+}
 function vaCalendarView():void {
  echo '<section class="ven-availability" id="va-_form" tabindex="-1"><h2>'.e(vaText('Venue availability')).'</h2>';vaNav();
  try{
@@ -104,7 +152,7 @@ function vaCalendarView():void {
    $shown=array_values(array_filter($f['calendar_day']!==''?vaDayRows($rows,$f['calendar_day']):$rows,fn($r)=>vaVisible($r,$f['calendar_status'])));
    if(!$shown)echo '<p role="status">'.e(vaText('No records match this filter. Change the status or dates; this is not a booking confirmation.')).'</p>';
    else {echo '<div class="ven-table-wrap" role="region" tabindex="0" aria-label="'.e(vaText('Recorded periods')).'"><table class="table"><caption>'.e(vaText('Recorded periods')).'</caption><thead><tr>';foreach(['Venue','From','To','Record status','Reason','Action'] as $label)echo '<th scope="col">'.e(vaText($label)).'</th>';echo '</tr></thead><tbody>';
-    foreach($shown as $r){echo '<tr><th scope="row">'.e($r['venue_name']).'</th><td>'.e($r['start_at']).'</td><td>'.e($r['end_at']).'</td><td>'.e(vaText($r['kind']==='hold'?'On hold':($r['kind']==='allocated'?ucfirst($r['status']):($r['occupied']?'Active unavailable period':'Cancelled unavailable period')))).'</td><td>'.e($r['kind']==='allocated'?vaText($r['reason']):$r['reason']).'</td><td>';if(isAdmin()&&$r['kind']==='maintenance')echo '<a href="'.e(venueUrl('venue',['task'=>'block_form','cancel_block'=>$r['id']])).'">'.e(vaText('Review cancellation')).'</a>';echo '</td></tr>';}echo '</tbody></table></div>';
+    foreach($shown as $r){echo '<tr><th scope="row">'.e($r['venue_name']).'</th><td>'.e($r['start_at']).'</td><td>'.e($r['end_at']).'</td><td>'.e(vaText($r['kind']==='hold'?'On hold':($r['kind']==='allocated'?ucfirst($r['status']):($r['occupied']?'Active unavailable period':'Cancelled unavailable period')))).'</td><td>'.e($r['kind']==='allocated'?vaText($r['reason']):$r['reason']).'</td><td>';if(isAdmin()&&$r['kind']==='maintenance')echo '<a class="btn btn-outline-danger va-cancel-period" href="'.e(venueUrl('venue',['task'=>'block_form','cancel_block'=>$r['id']])).'">'.e(vaText('Cancel unavailable period')).'</a>';echo '</td></tr>';}echo '</tbody></table></div>';
    }
   }
  }catch(VenueFormError $e){http_response_code(422);vaError($e->fields);echo '<a href="'.e(venueUrl('venue',['task'=>'blocks'])).'">'.e(vaText('Reset filters')).'</a>';}

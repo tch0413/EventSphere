@@ -67,6 +67,13 @@ Confirm creation of this unavailable period?|Sahkan penciptaan tempoh tidak ters
 Cancellation reason|Sebab pembatalan|取消原因|取消原因
 Original reason|Sebab asal|原始原因|原始原因
 Confirm cancellation|Sahkan pembatalan|确认取消|確認取消
+Reason is required.|Sebab diperlukan.|必须填写原因。|必須填寫原因。
+Cancellation reason is required.|Sebab pembatalan diperlukan.|必须填写取消原因。|必須填寫取消原因。
+Back to venue details|Kembali ke butiran tempat|返回场地详情|返回場地詳情
+Back without saving|Kembali tanpa menyimpan|返回且不保存|返回且不儲存
+Check availability / create unavailable period|Semak ketersediaan / cipta tempoh tidak tersedia|检查可用时段 / 创建不可用时段|檢查可用時段 / 建立不可用時段
+Select a venue and dates to find recorded unavailable periods. Cancel an active period to release that block only.|Pilih tempat dan tarikh untuk mencari tempoh tidak tersedia. Batalkan tempoh aktif untuk melepaskan sekatan itu sahaja.|选择场地和日期查找已记录的不可用时段。取消有效时段仅解除该时段的封锁。|選擇場地和日期查找已記錄的不可用時段。取消有效時段僅解除該時段的封鎖。
+No unavailable periods match these filters.|Tiada tempoh tidak tersedia sepadan dengan penapis ini.|没有符合筛选条件的不可用时段。|沒有符合篩選條件的不可用時段。
 TEXT;
  foreach(explode("\n",$rows) as $row){$v=explode('|',trim($row));if(count($v)===4)$map[$v[0]]=['ms'=>$v[1],'zh-CN'=>$v[2],'zh-TW'=>$v[3]];}}
  return $map[$label][$locale]??null;

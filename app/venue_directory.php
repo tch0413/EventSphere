@@ -92,6 +92,7 @@ function venueDirectoryView():void {
     echo '<article class="ven-card">';venueImage($name,(int)$v['level_no']);echo '<div class="ven-card-body"><div class="ven-card-meta"><span class="ven-level">'.e(venueFloorLabel($v['level_no'])).'</span><span class="ven-state ven-state-'.e($v['status']).'">'.e(venueText(ucfirst($v['status']))).'</span></div><h3><a href="'.e($detail).'">'.e($v['name']).'</a></h3><small>'.e($v['code']).'</small><p class="ops-live-label" data-ops-venue-now="'.(int)$v['id'].'">Checking current availability…</p><p class="ven-card-capacity">'.e(venueText('Capacity')).': <strong>'.e(number_format((int)$v['capacity'])).' '.e(venueText('people')).'</strong></p><p class="ven-card-description">'.e(venueText($info['description'])).'</p>';
     if($v['parent_name'])echo '<small>'.e(venueText('Parent venue')).': '.e($v['parent_name']).'</small>';
     echo '<div class="ven-card-actions"><a class="btn btn-primary" href="'.e($detail).'">'.e(venueText('View details')).' →</a>';
+    if(isAdmin())echo '<a class="btn btn-sm btn-outline-primary" href="'.e(venueUrl('venue',vaRecordedParams((int)$v['id']))).'">'.e(venueText('Recorded unavailable periods')).'</a>';
     if(isAdmin()&&$v['status']!=='archived')echo '<div class="ven-manage-actions"><a class="btn btn-sm btn-outline-secondary" href="'.e(venueUrl('venue',['edit'=>$v['id']])).'">'.e(venueText('Edit')).'</a>'.postButton('archive_venue',venueText('Archive'),'btn btn-sm btn-outline-danger',['id'=>$v['id']]).'</div>';
     echo '</div></div></article>';
    }echo '</div>';
@@ -104,7 +105,7 @@ function venueDirectoryView():void {
  catch(Throwable){http_response_code(503);venueNotice('Venue information could not be loaded. Try again or contact the administrator.');}
  if(isAdmin()){
  echo '<details class="ven-help"><summary>'.e(venueText('Capacity and record status information')).'</summary><p>'.e(venueText(venueCapacityNote())).'</p><p>'.e(venueText(venueStatusNote())).'</p></details>';
- echo '<nav class="ven-actions" aria-label="'.e(venueText('Related actions')).'"><a href="'.e(venueUrl('floor')).'">'.e(venueText('Browse floor directory')).'</a><a href="'.e(venueUrl('venue',['task'=>'layouts'])).'">'.e(venueText('Venue layouts')).'</a><a href="'.e(venueUrl('venue',['task'=>'blocks'])).'">'.e(venueText('Recorded unavailable periods')).'</a></nav>';
+ echo '<nav class="ven-actions" aria-label="'.e(venueText('Related actions')).'"><a href="'.e(venueUrl('floor')).'">'.e(venueText('Browse floor directory')).'</a><a href="'.e(venueUrl('venue',['task'=>'layouts'])).'">'.e(venueText('Venue layouts')).'</a><a class="btn btn-outline-primary" href="'.e(venueUrl('venue',vaRecordedParams())).'">'.e(venueText('Recorded unavailable periods')).'</a></nav>';
  }
  echo '</section><script src="assets/venue-directory-scroll.js?v='.e((string)filemtime(dirname(__DIR__).'/assets/venue-directory-scroll.js')).'" defer></script>';
 }
@@ -121,9 +122,10 @@ function venueDetailView():void {
   echo '<div class="ven-surface ven-overview"><div class="ven-card-meta"><span class="ven-level">'.e(venueFloorLabel($v['level_no'])).'</span><span class="ven-state ven-state-'.e($v['status']).'">'.e(venueText(ucfirst($v['status']))).'</span></div><p class="ven-big-capacity"><strong>'.e(number_format((int)$v['capacity'])).'</strong> '.e(venueText('people')).'</p><p>'.e(venueText('Capacity')).' · '.e(tr(venueBookingAllowed((int)$v['id'])?'Requestable':'Not requestable')).'</p><p>'.e(venueText($info['description'])).'</p><small>'.e(venueText(venueCapacityNote())).'</small>';
   if($v['parent_name'])echo '<p>'.e(venueText('Parent venue')).': '.e($v['parent_name']).'</p>';
   echo '</div></div><section class="ven-surface"><h3>'.e(venueText('Facilities')).'</h3><p class="ven-facilities">'.nl2br(e($v['facilities']?:venueText('Not recorded'))).'</p></section>';
-  venueDetailAvailability($v,$context);
+  echo '<div id="va-live-availability" class="va-live-section">';
+  venueDetailAvailability($v,$context);echo '</div>';
   echo '<nav class="ven-actions">';if(siccRoomAtFloor($name,(int)$v['level_no']))echo '<a href="'.e(venueUrl('floor',['room'=>$v['level_no'].':'.$name])).'">'.e(venueText('View planning information')).'</a>';
-  echo '<a href="'.e(venueUrl('venue',['task'=>'layouts'])).'">'.e(venueText('Venue layouts')).'</a><a href="'.e(venueUrl('venue',['task'=>'blocks','availability_venue'=>$v['id']])).'">'.e(venueText('Recorded unavailable periods')).'</a></nav>';
+  echo '<a href="'.e(venueUrl('venue',['task'=>'layouts'])).'">'.e(venueText('Venue layouts')).'</a>'.(!isAdmin()?'<a href="'.e(venueUrl('venue',['task'=>'blocks','availability_venue'=>$v['id']])).'">'.e(venueText('Recorded unavailable periods')).'</a>':'').'</nav>';
  }catch(DomainException){http_response_code(422);venueNotice('Check the venue filters and try again.');}
  catch(Throwable){http_response_code(503);venueNotice('Venue information could not be loaded. Try again or contact the administrator.');}
  echo '</section>';

@@ -20,7 +20,7 @@
   const form=box.closest('form'), application=form?.hasAttribute('data-ops-application');
   const ad=find('start-date'),at=find('start-time'),bd=find('end-date'),bt=find('end-time');
   const days=find('days'),heading=find('month'),live=find('live'),feedback=find('feedback'),periods=find('periods'),request=find('request');
-  const checkButton=find('check'),resetButton=find('reset'),sameButton=find('same'),blockButton=find('block'),startTarget=find('start-target'),endTarget=find('end-target'),duration=find('duration');
+  const checkButton=find('check'),resetButton=find('reset'),sameButton=find('same'),blockButton=find('block'),recordsLink=find('records'),startTarget=find('start-target'),endTarget=find('end-target'),duration=find('duration');
   const value=(date,time)=>date.value&&time.value?date.value+'T'+time.value:'';
   const from=()=>value(ad,at),to=()=>value(bd,bt);
   function setPeriod(a,b){[ad.value,at.value]=a.split('T');[bd.value,bt.value]=b.split('T');}
@@ -45,6 +45,7 @@
    }
   }
   function sync(){
+   if(recordsLink){const p=new URLSearchParams({page:'venue',task:'blocks',calendar_view:'periods',availability_venue:venue()});const span=(Date.parse(bd.value)-Date.parse(ad.value))/86400000;if(ad.value&&bd.value&&span>=0&&span<=61){p.set('from',ad.value);p.set('to',bd.value);}recordsLink.href='?'+p;}
    if(application){form.elements.preferred_start.value=from();form.elements.preferred_end.value=to();form.dispatchEvent(new Event('es:dates'));}
    const diff=parse(to())-parse(from());duration.textContent=Number.isFinite(diff)&&diff>0?'Selected duration: '+Math.floor(diff/3600000)+'h '+Math.floor(diff%3600000/60000)+'m':'';
   }

@@ -28,6 +28,5 @@ function venueDetailAvailability(array $v,array $context):void {
  $now=new DateTimeImmutable('tomorrow',new DateTimeZone('Asia/Kuching'));
  $start=$now->format('Y-m-d').'T09:00';$end=$now->format('Y-m-d').'T17:00';
  try{$f=vdAvailabilityInput($_GET);$start=$f['vd_start'];$end=$f['vd_end'];}catch(DomainException){}
- esOpsCalendarMarkup((int)$v['id'],$start,$end,0,vdCanRequest(user()['roles']??[]));
- if(isAdmin())echo '<a class="btn btn-outline-primary mt-3" href="'.e(venueUrl('venue',['task'=>'block_form','venue_id'=>$v['id']])).'">Create unavailable period</a>';
+ esOpsCalendarMarkup((int)$v['id'],$start,$end,0,vdCanRequest(user()['roles']??[]),isAdmin());
 }

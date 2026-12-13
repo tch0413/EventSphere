@@ -16,6 +16,7 @@ function vaCheckCancel(array $ctx,bool $lock=false):array {
 function vaCommit(array $ctx):int {
  return tx(function()use($ctx){$v=$ctx['values'];$errors=vaPeriodErrors($v,$ctx['action']==='unblock');if($errors)throw new VenueFormError($errors);
   if($ctx['action']==='block'){
+   vaValidateCalendarBlock($ctx);
    [$a,$b]=vaCheckPeriod($v,true);q('INSERT INTO venue_blocks(venue_id,start_at,end_at,reason) VALUES(?,?,?,?)',[(int)$v['venue_id'],$a,$b,$v['reason']]);$id=(int)db()->lastInsertId();audit('venue_block','venue_blocks',$id,'Reviewed unavailable period.');
   }else{$r=vaCheckCancel($ctx,true);$id=(int)$r['id'];q("UPDATE venue_blocks SET status='cancelled' WHERE id=?",[$id]);audit('unblock','venue_blocks',$id,'Cancellation reason: '.$v['reason']);}
   return $id;
@@ -35,7 +36,7 @@ function vaHandle(string $action):never {
     $ctx['review']=false;$v=vaPeriodValues($_POST);
     if($action==='unblock')$ctx['values']['reason']=$v['reason'];else $ctx['values']=$v;
     $errors=vaPeriodErrors($ctx['values'],$action==='unblock');if($errors)throw new VenueFormError($errors);
-    if($action==='block')vaCheckPeriod($ctx['values']);else vaCheckCancel($ctx);$ctx['review']=true;
+    if($action==='block'){vaValidateCalendarBlock($ctx);vaCheckPeriod($ctx['values']);}else vaCheckCancel($ctx);$ctx['review']=true;
    }elseif($step==='confirm'&&$ctx['review']){
     if(($_POST['confirm']??'')!=='1')vmFail('confirm','Confirm the venue, period and consequences before saving.');
     vaCommit($ctx);unset($_SESSION['venue_period_forms'][$token]);message(vaText($action==='block'?'Unavailable period recorded.':'Unavailable period cancelled; history retained.'));
@@ -47,8 +48,31 @@ function vaHandle(string $action):never {
  if($ctx)$_SESSION['venue_period_forms'][$ctx['token']]=$ctx;
  layoutTop('Venue Management');vaPeriodForm($ctx,$errors);layoutBottom();exit;
 }
+/** A calendar handoff pre-fills the existing protected review form; it never writes a block. */
+function vaCalendarBlockValues(array $in): ?array {
+ if(!array_key_exists('period_start',$in)&&!array_key_exists('period_end',$in))return null;
+ $id=vmId($in['venue_id']??null);$a=vaDate($in['period_start']??null,true);$b=vaDate($in['period_end']??null,true);
+ if(!$id||!$a||!$b)vmFail('_form','Invalid date selection.');
+ try{eventApplicationPeriod($a->format('Y-m-d H:i:s'),$b->format('Y-m-d H:i:s'));}
+ catch(DomainException $e){vmFail('end_at',$e->getMessage());}
+ return ['venue_id'=>(string)$id,'start_at'=>$a->format('Y-m-d\TH:i'),'end_at'=>$b->format('Y-m-d\TH:i'),'reason'=>''];
+}
+function vaValidateCalendarBlock(array $ctx): void {
+ if($ctx['action']!=='block'||empty($ctx['calendar_period']))return;
+ $v=$ctx['values'];
+ try{eventApplicationPeriod($v['start_at'],$v['end_at']);}
+ catch(DomainException $e){vmFail('end_at',$e->getMessage());}
+}
 function vaPeriodView():void {
- requireRole('admin');try{$id=isset($_GET['cancel_block'])?vmId($_GET['cancel_block']):0;if(isset($_GET['cancel_block'])&&!$id)vmFail('_form','This unavailable period is missing or already cancelled. Refresh the calendar.');vaPeriodForm(vaNewContext($id?'unblock':'block',$id));}
+ requireRole('admin');
+ try{
+  $id=isset($_GET['cancel_block'])?vmId($_GET['cancel_block']):0;
+  if(isset($_GET['cancel_block'])&&!$id)vmFail('_form','This unavailable period is missing or already cancelled. Refresh the calendar.');
+  $values=$id?null:vaCalendarBlockValues($_GET);
+  $ctx=vaNewContext($id?'unblock':'block',$id);
+  if($values!==null){$ctx['values']=$values;$ctx['calendar_period']=true;$_SESSION['venue_period_forms'][$ctx['token']]=$ctx;}
+  vaPeriodForm($ctx);
+ }
  catch(VenueFormError $e){http_response_code(422);vaPeriodForm(null,$e->fields);}
  catch(Throwable){http_response_code(503);vaPeriodForm(null,['_form'=>'Availability could not be loaded. Retry or contact the administrator; do not assume the venue is free.']);}
 }

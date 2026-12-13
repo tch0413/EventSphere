@@ -4,29 +4,86 @@
  const myt=ms=>new Date(ms+28800000).toISOString().slice(0,16);
  const parse=v=>{const ms=Date.parse(v+':00+08:00');return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v)&&Number.isFinite(ms)&&myt(ms)===v?ms:NaN;};
  const api=async params=>{const response=await fetch('?'+new URLSearchParams({page:'ops_data',poll:'1',...params}),{cache:'no-store',credentials:'same-origin',headers:{Accept:'application/json'}});const data=await response.json();if(!response.ok)throw Error(data.error||'Availability could not be refreshed.');return data;};
+ // Strict Malaysia wall-clock validation. Keep the user's invalid selection visible.
+ function periodError(fromValue,toValue,now=Date.now()){
+  const from=/^(20|21)\d{2}-/.test(fromValue)?parse(fromValue):NaN,to=/^(20|21)\d{2}-/.test(toValue)?parse(toValue):NaN;
+  if(!Number.isFinite(from))return ['Choose a valid start date and time.','start'];
+  if(from<=now)return ['The start date and time must be in the future (Malaysia time).','start'];
+  if(!Number.isFinite(to))return ['Choose a valid end date and time.','end'];
+  if(to<=from)return ['The end date and time must be later than the start.','end'];
+  if((Date.parse(toValue.slice(0,10))-Date.parse(fromValue.slice(0,10)))/86400000>61)return ['Choose a period of up to 62 calendar days.','end'];
+  if(to-from<7200000)return ['Reservation duration must be at least two hours.','end'];
+  return ['',null];
+ }
  for(const box of document.querySelectorAll('[data-ops-calendar]')){
-  const form=box.closest('form'), application=form?.hasAttribute('data-ops-application'), a=box.querySelector('[data-ops-start]'),b=box.querySelector('[data-ops-end]'), days=box.querySelector('[data-ops-days]'),heading=box.querySelector('[data-ops-month]'),live=box.querySelector('[data-ops-live]'),feedback=box.querySelector('[data-ops-feedback]'),periods=box.querySelector('[data-ops-periods]'),request=box.querySelector('[data-ops-request]');
-  const checkButton=box.querySelector('[data-ops-check]'),resetButton=box.querySelector('[data-ops-reset]'),startTarget=box.querySelector('[data-ops-start-target]'),endTarget=box.querySelector('[data-ops-end-target]');
-  const tomorrow=myt(Date.now()+86400000).slice(0,10);if(!a.value)a.value=tomorrow+'T09:00';if(!b.value)b.value=tomorrow+'T17:00';
-  let month=a.value.slice(0,7), serial=0,timer,states={},valid=false,target=a;const venue=()=>application?form.querySelector('[name=preferred_venue_id]:checked')?.value:box.dataset.venue;
-  const invalidate=()=>{valid=false;box.dataset.valid='0';if(request){request.classList.add('disabled');request.removeAttribute('href');request.setAttribute('aria-disabled','true');}};
-  function setTarget(input){target=input;startTarget?.setAttribute('aria-pressed',String(input===a));endTarget?.setAttribute('aria-pressed',String(input===b));}
+  const find=key=>box.querySelector('[data-ops-'+key+']');
+  const form=box.closest('form'), application=form?.hasAttribute('data-ops-application');
+  const ad=find('start-date'),at=find('start-time'),bd=find('end-date'),bt=find('end-time');
+  const days=find('days'),heading=find('month'),live=find('live'),feedback=find('feedback'),periods=find('periods'),request=find('request');
+  const checkButton=find('check'),resetButton=find('reset'),sameButton=find('same'),blockButton=find('block'),startTarget=find('start-target'),endTarget=find('end-target'),duration=find('duration');
+  const value=(date,time)=>date.value&&time.value?date.value+'T'+time.value:'';
+  const from=()=>value(ad,at),to=()=>value(bd,bt);
+  function setPeriod(a,b){[ad.value,at.value]=a.split('T');[bd.value,bt.value]=b.split('T');}
+  const tomorrow=myt(Date.now()+86400000).slice(0,10);
+  if(!from()&&!to())setPeriod(tomorrow+'T09:00',tomorrow+'T17:00');
+  let month=(/^(20|21)\d{2}-\d{2}-\d{2}$/.test(ad.value)?ad.value:tomorrow).slice(0,7),serial=0,timer,states={},valid=false,target='start',checkedKey='';
+  const venue=()=>application?form.querySelector('[name=preferred_venue_id]:checked')?.value:box.dataset.venue;
+  const key=()=>[venue(),from(),to()].join('|');
+  const invalidate=()=>{valid=false;checkedKey='';box.dataset.valid='0';if(blockButton)blockButton.disabled=true;if(request){request.classList.add('disabled');request.removeAttribute('href');request.setAttribute('aria-disabled','true');}};
+  function setTarget(next){target=next;startTarget?.setAttribute('aria-pressed',String(next==='start'));endTarget?.setAttribute('aria-pressed',String(next==='end'));}
   function pending(){feedback.textContent=feedback.dataset.pendingLabel||'Checking your selected period…';feedback.className='ops-unknown';periods.replaceChildren();live.textContent='Checking…';}
-  function draw(){const [y,m]=month.split('-').map(Number);heading.textContent=new Date(Date.UTC(y,m-1,1)).toLocaleDateString('en',{month:'long',year:'numeric',timeZone:'UTC'});days.replaceChildren();for(const d of ['M','T','W','T','F','S','S']){const el=document.createElement('span');el.className='ops-weekday';el.textContent=d;days.append(el);}const shift=(new Date(Date.UTC(y,m-1,1)).getUTCDay()+6)%7;for(let i=0;i<shift;i++)days.append(document.createElement('span'));for(let i=1;i<=new Date(Date.UTC(y,m,0)).getUTCDate();i++){const date=month+'-'+String(i).padStart(2,'0'),state=states[date]||'unknown',btn=document.createElement('button');btn.type='button';btn.className='ops-'+state;btn.textContent=i;btn.title=label[state];btn.setAttribute('aria-label',date+' '+label[state]);btn.setAttribute('aria-pressed',String(date>=a.value.slice(0,10)&&date<=b.value.slice(0,10)));btn.disabled=date<myt(Date.now()).slice(0,10);btn.addEventListener('click',()=>{if(target===a){a.value=date+'T'+(a.value.slice(11)||'09:00');if(!Number.isFinite(parse(b.value))||parse(b.value)<parse(a.value)+7200000)b.value=myt(parse(a.value)+7200000);setTarget(b);}else{b.value=date+'T'+(b.value.slice(11)||'17:00');}change();});days.append(btn);}}
-  function sync(){if(application){form.elements.preferred_start.value=a.value;form.elements.preferred_end.value=b.value;form.dispatchEvent(new Event('es:dates'));}const now=Date.now();a.min=myt(Math.floor(now/60000)*60000+60000);b.min=Number.isFinite(parse(a.value))?myt(parse(a.value)+7200000):a.min;}
-  function error(){const from=parse(a.value),to=parse(b.value);if(!Number.isFinite(from)||from<=Date.now())return ['Choose a future start date and time.',a];if(!Number.isFinite(to)||to<from+7200000)return ['Choose an end at least 2 hours after the start.',b];if((Date.parse(b.value.slice(0,10))-Date.parse(a.value.slice(0,10)))/86400000>61)return ['Choose a period of up to 62 days.',b];if(!venue())return ['Select a venue to check its availability.',null];return ['',null];}
-  function show(msg,bad){feedback.textContent=msg;feedback.className=bad?'ops-unavailable':'ops-available';}
-  async function refresh(){const seq=++serial;sync();const [err,field]=error();a.setAttribute('aria-invalid',String(field===a));b.setAttribute('aria-invalid',String(field===b));if(err){invalidate();show(err,true);}if(!venue()){states={};draw();live.textContent='Select a venue';return;}live.textContent='Checking…';try{const params={kind:'venue',venue_id:venue(),month,from:a.value,to:b.value};if(Number(box.dataset.application))params.application_id=box.dataset.application;const data=await api(params);if(seq!==serial)return;states=data.days;draw();periods.replaceChildren();for(const p of data.periods){const el=document.createElement('div');el.textContent=p.from+' – '+p.to+' ('+p.kind+')';periods.append(el);}if(err||data.status!=='available'){invalidate();show(err||data.error||'Choose another period.',true);}else{valid=true;box.dataset.valid='1';show('Available for your selected period. Rechecked when you submit.',false);if(request){request.href='?'+new URLSearchParams({page:'events',venue_request:venue(),preferred_start:a.value,preferred_end:b.value});request.classList.remove('disabled');request.setAttribute('aria-disabled','false');}}live.textContent='Updated just now';}catch(e){if(seq!==serial)return;invalidate();states={};draw();live.textContent='Not refreshed';show('Availability could not be refreshed. Retry or adjust the selection.',true);}}
-  function change(){++serial;invalidate();sync();draw();pending();clearTimeout(timer);timer=setTimeout(refresh,200);}
-  function checkNow(){clearTimeout(timer);invalidate();pending();refresh();}
-  startTarget?.addEventListener('click',()=>setTarget(a));
-  endTarget?.addEventListener('click',()=>setTarget(b));
+  function draw(){
+   const [y,m]=month.split('-').map(Number);heading.textContent=new Date(Date.UTC(y,m-1,1)).toLocaleDateString('en',{month:'long',year:'numeric',timeZone:'UTC'});
+   days.replaceChildren();for(const d of ['M','T','W','T','F','S','S']){const el=document.createElement('span');el.className='ops-weekday';el.textContent=d;days.append(el);}
+   const shift=(new Date(Date.UTC(y,m-1,1)).getUTCDay()+6)%7;for(let i=0;i<shift;i++)days.append(document.createElement('span'));
+   for(let i=1;i<=new Date(Date.UTC(y,m,0)).getUTCDate();i++){
+    const date=month+'-'+String(i).padStart(2,'0'),state=states[date]||'unknown',btn=document.createElement('button');btn.type='button';btn.className='ops-'+state;btn.textContent=i;btn.title=label[state];
+    const start=date===ad.value,end=date===bd.value,inside=!!ad.value&&!!bd.value&&date>=ad.value&&date<=bd.value;
+    btn.setAttribute('aria-label',date+' '+label[state]+(start?' · Start':'')+(end?' · End':''));btn.setAttribute('aria-pressed',String(start||end));if(inside)btn.classList.add('ops-in-range');
+    if(start)btn.classList.add('ops-range-start');if(end)btn.classList.add('ops-range-end');btn.disabled=date<myt(Date.now()).slice(0,10);
+    btn.addEventListener('click',()=>{if(target==='start'){ad.value=date;setTarget('end');}else{bd.value=date;}change();});days.append(btn);
+   }
+  }
+  function sync(){
+   if(application){form.elements.preferred_start.value=from();form.elements.preferred_end.value=to();form.dispatchEvent(new Event('es:dates'));}
+   const diff=parse(to())-parse(from());duration.textContent=Number.isFinite(diff)&&diff>0?'Selected duration: '+Math.floor(diff/3600000)+'h '+Math.floor(diff%3600000/60000)+'m':'';
+  }
+  function error(){const e=periodError(from(),to());return e[0]?e:!venue()?['Select a venue to check its availability.',null]:['',null];}
+  function mark(field){for(const input of [ad,at])input.setAttribute('aria-invalid',String(field==='start'));for(const input of [bd,bt])input.setAttribute('aria-invalid',String(field==='end'));}
+  function show(msg,bad){feedback.textContent=msg;feedback.className=bad?'ops-validation-error':'ops-available';}
+  async function refresh(){
+   const seq=++serial,selectedKey=key();sync();const [err,field]=error();mark(field);
+   if(err){invalidate();show(err,true);periods.replaceChildren();}
+   if(!venue()){states={};draw();live.textContent='Select a venue';return;}
+   live.textContent='Checking…';
+   try{
+    const params={kind:'venue',venue_id:venue(),month,from:from(),to:to()};if(Number(box.dataset.application))params.application_id=box.dataset.application;
+    const data=await api(params);if(seq!==serial||selectedKey!==key())return;
+    states=data.days;draw();periods.replaceChildren();
+    if(!err)for(const p of data.periods){const el=document.createElement('div');el.textContent=p.from+' – '+p.to+' ('+p.kind+')';periods.append(el);}
+    if(err||data.status!=='available'){invalidate();show(err||data.error||'Choose another period.',true);}
+    else{valid=true;checkedKey=selectedKey;box.dataset.valid='1';show('Available for your selected period. Rechecked when you submit.',false);if(blockButton)blockButton.disabled=false;if(request){request.href='?'+new URLSearchParams({page:'events',venue_request:venue(),preferred_start:from(),preferred_end:to()});request.classList.remove('disabled');request.setAttribute('aria-disabled','false');}}
+    live.textContent='Updated just now';
+   }catch(e){if(seq!==serial)return;invalidate();states={};draw();live.textContent='Not refreshed';show(err||'Availability could not be refreshed. Retry or adjust the selection.',true);}
+  }
+  function change(){++serial;invalidate();sync();draw();const [err,field]=error();mark(field);if(err){show(err,true);periods.replaceChildren();}else pending();clearTimeout(timer);timer=setTimeout(refresh,200);}
+  function checkNow(){clearTimeout(timer);invalidate();const [err,field]=error();mark(field);if(err){show(err,true);(field==='start'?ad:field==='end'?bd:null)?.focus();}else pending();refresh();}
+  startTarget?.addEventListener('click',()=>setTarget('start'));
+  endTarget?.addEventListener('click',()=>setTarget('end'));
   checkButton?.addEventListener('click',checkNow);
-  resetButton?.addEventListener('click',()=>{const day=myt(Date.now()+86400000).slice(0,10);a.value=day+'T09:00';b.value=day+'T17:00';month=day.slice(0,7);states={};setTarget(a);change();});
-  for(const input of [a,b])input.addEventListener('focus',()=>setTarget(input));
-  for(const input of [a,b])input.addEventListener('input',()=>{if(input===a&&a.value)month=a.value.slice(0,7);change();});
-  for(const [key,n] of [['prev',-1],['next',1]])box.querySelector('[data-ops-'+key+']').addEventListener('click',()=>{const [y,m]=month.split('-').map(Number);const d=new Date(Date.UTC(y,m-1+n,1));if(d.getUTCFullYear()<2000||d.getUTCFullYear()>2199)return;month=d.toISOString().slice(0,7);states={};change();});
-  if(application){form.addEventListener('change',e=>{if(e.target.name==='preferred_venue_id'){states={};change();}});form.addEventListener('submit',e=>{if(!valid){e.preventDefault();e.stopImmediatePropagation();const [message,field]=error();show(message||'Check venue availability and choose an available period before submitting.',true);(field||a).focus();}},true);}
+  blockButton?.addEventListener('click',()=>{
+   if(!valid||checkedKey!==key()||error()[0]){checkNow();return;}
+   // GET only pre-fills the admin form; review and CSRF-protected POST commit are required.
+   window.location.assign('?'+new URLSearchParams({page:'venue',task:'block_form',venue_id:venue(),period_start:from(),period_end:to()}));
+  });
+  resetButton?.addEventListener('click',()=>{const day=myt(Date.now()+86400000).slice(0,10);setPeriod(day+'T09:00',day+'T17:00');month=day.slice(0,7);states={};setTarget('start');change();});
+  sameButton?.addEventListener('click',()=>{const a=parse(from());if(!Number.isFinite(a)){checkNow();return;}const end=myt(a+7200000);[bd.value,bt.value]=end.split('T');setTarget('end');change();});
+  for(const [input,next] of [[ad,'start'],[at,'start'],[bd,'end'],[bt,'end']]){
+   input.addEventListener('focus',()=>setTarget(next));
+   input.addEventListener('input',()=>{setTarget(next);if((input===ad||input===bd)&&/^(20|21)\d{2}-\d{2}-\d{2}$/.test(input.value)){const nextMonth=input.value.slice(0,7);if(nextMonth!==month){month=nextMonth;states={};}}change();});
+  }
+  for(const [k,n] of [['prev',-1],['next',1]])find(k).addEventListener('click',()=>{const [y,m]=month.split('-').map(Number);const d=new Date(Date.UTC(y,m-1+n,1));if(d.getUTCFullYear()<2000||d.getUTCFullYear()>2199)return;month=d.toISOString().slice(0,7);states={};change();});
+  if(application){form.addEventListener('change',e=>{if(e.target.name==='preferred_venue_id'){states={};change();}});form.addEventListener('submit',e=>{if(!valid||checkedKey!==key()||error()[0]){e.preventDefault();e.stopImmediatePropagation();const [message,field]=error();show(message||'Check venue availability and choose an available period before submitting.',true);(field==='end'?bd:ad).focus();}},true);}
   draw();refresh();setInterval(()=>{if(!document.hidden)refresh();},10000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh();});
  }
  const title=s=>s?s.charAt(0).toUpperCase()+s.slice(1):'Availability not refreshed';

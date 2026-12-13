@@ -17,6 +17,8 @@ function adminMetricCards(array $metrics,array $destinations=[]): void {
 }
 function dashboardView(): void {
  $u=requireLogin();
+ // Explicit admin analytics URLs must not silently redirect to a role's own dashboard.
+ if(adminDashboardTab()==='analytics'&&!isAdmin()){http_response_code(403);throw new DomainException(tr('You do not have permission for this page.'));}
  // The customer portal is a discovery-first workspace, not a table of empty orders.
  if(customerWorkspaceActive($u,'dashboard')){customerPortalView('dashboard');return;}
  // Avoid disruptive automatic reloads while users read or use dashboard controls.

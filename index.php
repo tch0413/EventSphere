@@ -172,6 +172,9 @@ try {
   if(!empty($_SESSION['pending_uid'])&&!user())mfaChallengeView(true,$e instanceof LoginThrottled?$e->seconds:0);
   elseif(user())mfaView();else echo '<a href="'.e(url('login')).'">'.e(tr('Back to sign in')).'</a>';layoutBottom();return;
  }
+ if($page==='report'&&isAdmin()&&is_string($_GET['report_kind']??null)&&isset(esReportCentreTypes()[$_GET['report_kind']])){
+  layoutTop('Reports');esReportCentreView($e->getMessage());layoutBottom();return;
+ }
  if(uamScopedRequest($page)){
   try{uamRecover($page,$e);}catch(Throwable $renderError){uamUnexpected($page,$renderError);}
   return;

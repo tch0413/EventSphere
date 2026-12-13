@@ -141,7 +141,18 @@ if(venueModal&&venueDataset){
 // Keep custom date inputs hidden until a custom range is selected.
 document.querySelectorAll('[data-analytics-range]').forEach(select=>{
  const form=select.closest('.analytics-controls');
- const change=()=>{if(form)form.classList.toggle('is-custom',select.value==='custom');};
+ const validated=form?.hasAttribute('data-analytics-date-form');
+ const from=form?.querySelector('[name="from"]'),to=form?.querySelector('[name="to"]');
+ const validate=()=>{
+  if(!validated||!from||!to)return;
+  const custom=select.value==='custom';
+  from.disabled=to.disabled=!custom;from.required=to.required=custom;
+  to.setCustomValidity(custom&&from.value&&to.value&&to.value<from.value?form.dataset.dateOrderError:'');
+ };
+ const change=()=>{if(form)form.classList.toggle('is-custom',select.value==='custom');validate();};
+ if(validated){from?.addEventListener('input',validate);to?.addEventListener('input',validate);
+  form.addEventListener('submit',event=>{validate();if(!form.checkValidity()){event.preventDefault();form.reportValidity();}});
+ }
  select.addEventListener('change',change);change();
 });
 

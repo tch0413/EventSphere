@@ -29,8 +29,10 @@ function analyticsPeriod(array $params): array {
  if($range==='custom'){
   $from=analyticsDate(is_string($params['from']??null)?$params['from']:'');
   $to=analyticsDate(is_string($params['to']??null)?$params['to']:'');
-  if(!$from||!$to||$from>$to||$to>$today||$from<$today->modify('-10 years')
-    ||($to->getTimestamp()-$from->getTimestamp())>3660*86400)
+  if(!$from||!$to)throw new DomainException(esAnalyticsText('Enter valid start and end dates.'));
+  if($from>$to)throw new DomainException(esAnalyticsText('End date must be on or after the start date.'));
+  if($to>$today)throw new DomainException(esAnalyticsText('Reporting dates cannot be in the future.'));
+  if($from<$today->modify('-10 years')||($to->getTimestamp()-$from->getTimestamp())>3660*86400)
    throw new DomainException(tr('Choose valid dates (maximum 10 years, ending today).'));
   $start=$from;$end=$to;
  }else{
@@ -132,9 +134,18 @@ function analyticsSvg(array $series,string $unit,bool $large=false,string $kind=
  }
  $svg.='</svg>';return $svg;
 }
+/** Preserve submitted dates when validation fails; do not substitute data from another period. */
+function analyticsDateFormValues(array $request): array {
+ $period=analyticsPeriod(['range'=>'30d']);
+ if(($request['range']??null)==='custom'){
+  $period['range']='custom';
+  foreach(['from','to'] as $key)$period[$key]=is_string($request[$key]??null)&&analyticsDate($request[$key])?$request[$key]:'';
+ }
+ return $period;
+}
 function analyticsFilters(array $period,int $eventId,string $page,string $chart=''): void {
  $events=all('SELECT id,title FROM events ORDER BY title');
- echo '<form class="analytics-controls" method="get"><input type="hidden" name="page" value="'.e($page).'">';
+ echo '<form class="analytics-controls" method="get" data-analytics-date-form data-date-order-error="'.e(esAnalyticsText('End date must be on or after the start date.')).'"><input type="hidden" name="page" value="'.e($page).'">';
  if($page==='dashboard')echo '<input type="hidden" name="tab" value="analytics"><input type="hidden" name="section" value="'.e(adminAnalyticsSection()).'">';
  if($chart!=='')echo '<input type="hidden" name="chart" value="'.e($chart).'">';
  echo '<label>'.e(tr('Time range')).'<select class="form-select" name="range" id="analyticsRange" data-analytics-range>';
@@ -199,7 +210,13 @@ function analyticsBreakdownCard(string $key,array $period,int $eventId): void {
 function adminAnalyticsSection(): string { $value=$_GET['section']??match($_GET['tab']??''){'finance'=>'sales','events'=>'breakdown',default=>'overview'};return is_string($value)&&in_array($value,['overview','sales','attendance','tickets','refunds','breakdown'],true)?$value:'overview';}
 function adminAnalyticsOverview(): void {
  requireRole('admin');
- $period=analyticsPeriod($_GET);$eventId=analyticsEventId($_GET);
+ $eventId=analyticsEventId($_GET);
+ try{$period=analyticsPeriod($_GET);}catch(DomainException $ex){
+  http_response_code(422);
+  echo '<div class="alert alert-warning" role="alert">'.e($ex->getMessage()).'</div>';
+  analyticsFilters(analyticsDateFormValues($_GET),$eventId,'dashboard');
+  return;
+ }
  if($eventId && !(bool)scalar('SELECT COUNT(*) FROM events WHERE id=?',[$eventId]))throw new DomainException(tr('Unknown event.'));
  $section=adminAnalyticsSection();$data=esAnalyticsDataSet($period,$eventId);
  $data['comparison']=esInsightsComparison($data,$period,$eventId);
@@ -210,6 +227,7 @@ function adminAnalyticsOverview(): void {
  echo '<div class="es-an-toolbar"><p class="text-muted">'.e(tr('Explore SICC performance using real recorded transactions.')).'</p>';esAnalyticsExportControl($period,$eventId,$section);echo '</div>';
  echo '<nav class="admin-task-nav es-an-tabs" aria-label="Analytics categories">';foreach(['overview'=>'Overview','sales'=>'Revenue','attendance'=>'Attendance','tickets'=>'Ticket mix','refunds'=>'Refunds','breakdown'=>'Event performance'] as $k=>$label)echo '<a class="admin-task-link'.($section===$k?' active':'').'"'.($section===$k?' aria-current="page"':'').' href="'.e(url('dashboard',['tab'=>'analytics','section'=>$k]+analyticsPeriodParams($period,$eventId))).'">'.e(esAnalyticsText($label)).'</a>';echo '</nav>';
  analyticsFilters($period,$eventId,'dashboard');
+ echo '<p class="es-an-note" role="status">'.e(esAnalyticsText('Selected period')).': '.e($period['from'].' – '.$period['to']).'</p>';
  esAnalyticsRenderOverview($data,$period,$eventId,$section);
  // Customer Care analytics remains available under Customer Care > More tools.
 }

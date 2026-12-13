@@ -28,6 +28,7 @@ function tr(string $label): string {
   'Request SICC venues, organise events and manage event submissions.'=>['ms'=>'Mohon tempat acara di SICC, anjurkan acara dan urus permohonan acara.','zh-CN'=>'申请 SICC 场地、组织活动并管理活动申请。','zh-TW'=>'申請 SICC 場地、籌辦活動並管理活動申請。'],
   'Discard'=>['ms'=>'Buang','zh-CN'=>'放弃','zh-TW'=>'捨棄'],
   'The email you entered is already registered. Please use another email to register'=>['ms'=>'E-mel yang anda masukkan sudah berdaftar. Sila gunakan e-mel lain untuk mendaftar','zh-CN'=>'您输入的电子邮箱已注册。请使用其他电子邮箱注册','zh-TW'=>'您輸入的電子郵箱已註冊。請使用其他電子郵箱註冊'],
+  'This email address is already registered. Please use another email address.'=>['ms'=>'Alamat e-mel ini sudah berdaftar. Sila gunakan alamat e-mel lain.','zh-CN'=>'此邮箱地址已注册。请使用其他邮箱地址。','zh-TW'=>'此電郵地址已註冊。請使用其他電郵地址。'],
   'We couldn’t check your email. Please try again.'=>['ms'=>'Kami tidak dapat menyemak e-mel anda. Sila cuba lagi.','zh-CN'=>'无法检查您的邮箱，请重试。','zh-TW'=>'無法檢查您的電郵，請重試。'],
   'Account type'=>['ms'=>'Jenis akaun','zh-CN'=>'账户类型','zh-TW'=>'帳戶類型'],
   'New here?'=>['ms'=>'Baharu di sini?','zh-CN'=>'新用户？','zh-TW'=>'新用戶？'],

@@ -67,3 +67,14 @@ rejected(fn()=>submit('workspace_add','account',array_replace($add,['role'=>'adm
 ck($accounts===$before,'Retired actions leave identities, roles and sessions unchanged');
 ck(in_array('role_add',uamPhase02Actions(),true)&&uamPhase02Admin('role_add'),'Authorised administrator role grants retained');
 ck(count($accounts)===2,'No duplicated user records');
+$staffNonce=uamFormToken('staff_create');$_POST=['action'=>'staff_email_check','csrf'=>'fixture','uam_form'=>$staffNonce,'email'=>'EXAMPLE@EXAMPLE.TEST'];
+rejected(fn()=>uamRegistrationEmailCheck($_POST,true),'Non-admin denied staff availability check');
+$accounts[2]['roles']=['admin'];
+ck(uamRegistrationEmailCheck($_POST,true)===['available'=>false],'Admin staff preflight rejects email used by another role, ignoring case');
+ck(isset($_SESSION['uam_forms'][$staffNonce])&&count($accounts)===2,'Staff preflight does not consume token or create account');
+$_POST['email']='unused@example.test';ck(uamRegistrationEmailCheck($_POST,true)===['available'=>true],'Admin staff preflight accepts unused email');
+$_POST['email']='invalid';rejected(fn()=>uamRegistrationEmailCheck($_POST,true),'Invalid staff email rejected','email');
+$_POST['email']='unused@example.test';$_POST['csrf']='bad';rejected(fn()=>uamRegistrationEmailCheck($_POST,true),'Staff preflight requires CSRF');
+$_POST['csrf']='fixture';$_POST['uam_form']=uamFormToken('register');rejected(fn()=>uamRegistrationEmailCheck($_POST,true),'Staff preflight rejects registration nonce');
+$_POST['uam_form']=$staffNonce;$accounts[2]['force_password_change']=1;rejected(fn()=>uamRegistrationEmailCheck($_POST,true),'Temporary password must be changed before staff preflight');
+$accounts[2]['force_password_change']=0;$GLOBALS['actorId']=null;rejected(fn()=>uamRegistrationEmailCheck($_POST,true),'Unauthenticated staff preflight denied');

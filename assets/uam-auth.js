@@ -178,29 +178,37 @@
       if(permissionFields.length){const error=groupError('permissions',all,action),group=document.getElementById('uam-'+action+'-permissions');group?.setAttribute('aria-invalid',String(Boolean(error)));const output=document.getElementById('uam-'+action+'-permissions-error');if(output)output.textContent=t(error);if(error&&!first)first=permissionFields[0];}
       return first;
     }
-    // Registration preflight: send only the email and form security tokens, never passwords.
-    const registrationEmail=action==='register'?form.querySelector('[name="email"]'):null;
-    const duplicateMessage='The email you entered is already registered. Please use another email to register';
+    // Registration/staff preflight: send only email and form security tokens.
+    const staffEmail=action==='staff_create';
+    const emailField=(action==='register'||staffEmail)?form.querySelector('[name="email"]'):null;
+    const duplicateMessage=staffEmail?'This email address is already registered. Please use another email address.':'The email you entered is already registered. Please use another email to register';
     const unavailableMessage='We couldn’t check your email. Please try again.';
-    const emailKey=()=>registrationEmail?.value.trim().toLowerCase()||'';
-    let emailRequest=null, emailResult=null, nextPending=false;
-    function emailFeedback(message){
-      if(!registrationEmail)return;
-      registrationEmail.setCustomValidity(t(message));
-      registrationEmail.classList.toggle('is-invalid',Boolean(message));
-      if(message)registrationEmail.setAttribute('aria-invalid','true');else registrationEmail.removeAttribute('aria-invalid');
-      const output=document.getElementById(registrationEmail.id+'-error');if(output)output.textContent=t(message);
+    const emailKey=()=>emailField?.value.trim().toLowerCase()||'';
+    let emailRequest=null, emailResult=null, nextPending=false, emailTimer=null, emailRetry=false;
+    function syncStaffNext(){
+      if(!staffEmail||!emailField)return;
+      const next=form.querySelector('[data-uam-next]');
+      if(!next)return;
+      next.disabled=step===0&&(nextPending||!(emailRetry||(emailResult?.key===emailKey()&&!emailResult.message)));
     }
-    async function checkRegistrationEmail(){
-      if(!registrationEmail)return true;
+    function emailFeedback(message){
+      if(!emailField)return;
+      emailField.setCustomValidity(t(message));
+      emailField.classList.toggle('is-invalid',Boolean(message));
+      if(message)emailField.setAttribute('aria-invalid','true');else emailField.removeAttribute('aria-invalid');
+      const output=document.getElementById(emailField.id+'-error');if(output)output.textContent=t(message);
+    }
+    async function checkEmailAvailability(){
+      if(!emailField)return true;
       const key=emailKey();
-      const local=validate('email',registrationEmail.value,action,{},255,true);
-      if(local){emailFeedback(local);return false;}
-      if(emailResult?.key===key&&Date.now()-emailResult.time<30000){emailFeedback(emailResult.message);return !emailResult.message;}
+      const local=validate('email',emailField.value,action,{},255,true);
+      if(local){emailFeedback(local);syncStaffNext();return false;}
+      if(emailResult?.key===key&&Date.now()-emailResult.time<30000){emailFeedback(emailResult.message);syncStaffNext();return !emailResult.message;}
       if(emailRequest?.key!==key||emailRequest.done){
         emailRequest?.controller.abort();
         const controller=new AbortController();
-        const payload=new URLSearchParams({action:'registration_email_check',email:key,csrf:form.elements.namedItem('csrf').value,uam_form:form.elements.namedItem('uam_form').value});
+        emailRetry=false;syncStaffNext();
+        const payload=new URLSearchParams({action:staffEmail?'staff_email_check':'registration_email_check',email:key,csrf:form.elements.namedItem('csrf').value,uam_form:form.elements.namedItem('uam_form').value});
         const request={key,controller};
         emailRequest=request;
         const abort=()=>controller.abort();signal.addEventListener('abort',abort,{once:true});
@@ -222,12 +230,16 @@
       if(signal.aborted||emailKey()!==key||emailRequest!==request)return false;
       // Keep the request reference so multiple callers awaiting the same result agree.
       if(message!==unavailableMessage)emailResult={key,message,time:Date.now()};
-      else emailRequest=null;
-      emailFeedback(message);return !message;
+      else{emailRequest=null;emailRetry=true;}
+      emailFeedback(message);syncStaffNext();return !message;
     }
-    if(registrationEmail){
-      registrationEmail.addEventListener('input',()=>{emailRequest?.controller.abort();emailRequest=null;emailResult=null;});
-      registrationEmail.addEventListener('blur',()=>{if(emailKey())void checkRegistrationEmail();});
+    if(emailField){
+      emailField.addEventListener('input',()=>{
+        emailRequest?.controller.abort();emailRequest=null;emailResult=null;emailRetry=false;
+        if(staffEmail){window.clearTimeout(emailTimer);syncStaffNext();if(!validate('email',emailField.value,action,{},255,true))emailTimer=window.setTimeout(()=>{void checkEmailAvailability();},450);}
+      });
+      emailField.addEventListener('blur',()=>{window.clearTimeout(emailTimer);if(emailKey())void checkEmailAvailability();});
+      signal.addEventListener('abort',()=>window.clearTimeout(emailTimer),{once:true});
     }
     function review() {
       const target = form.querySelector('[data-uam-review]'); if (!target) return;
@@ -256,6 +268,7 @@
         item.classList.toggle('is-current',i===step);
         if(i===step)item.setAttribute('aria-current','step');else item.removeAttribute('aria-current');
       });
+      syncStaffNext();
       if (step === stages.length - 1) review();
       if (focus) {const legend = stages[step].querySelector('legend');legend.tabIndex=-1;legend.focus();}
     }
@@ -272,21 +285,22 @@
       footer.append(left,right);footer.classList.add('uam-wizard-footer');controls.remove();
       const errorStage = stages.findIndex(stage => stage.querySelector('[aria-invalid="true"]'));
       show(previous ? Math.max(0,Math.min(previous.step,stages.length-1)) : (errorStage < 0 ? 0 : errorStage), false);
+      if(staffEmail&&emailKey())void checkEmailAvailability();
       if(previous){
         // Revalidate client-side errors in the new language; do not force a different step.
         check(fields.filter(f=>previous.invalid.has(f.id)));
-        if(registrationEmail&&previous.invalid.has(registrationEmail.id)&&emailKey())void checkRegistrationEmail();
+        if(emailField&&previous.invalid.has(emailField.id)&&emailKey())void checkEmailAvailability();
       }
       form.querySelector('[data-uam-next]').addEventListener('click', async () => {
         if(nextPending)return;
         const start=step,key=emailKey();
         const error=check(fields.filter(f=>stages[step].contains(f)));
-        if(start===0&&registrationEmail&&error!==registrationEmail&&key){
-          nextPending=true;
+        if(start===0&&emailField&&error!==emailField&&key){
+          nextPending=true;syncStaffNext();
           let available=false;
-          try{available=await checkRegistrationEmail();}finally{nextPending=false;}
+          try{available=await checkEmailAvailability();}finally{nextPending=false;syncStaffNext();}
           if(signal.aborted||leaving||step!==start||emailKey()!==key)return;
-          if(!available){registrationEmail.focus();return;}
+          if(!available){emailField.focus();return;}
           const currentError=check(fields.filter(f=>stages[step].contains(f)));
           if(currentError){currentError.focus();return;}
         }else if(error){error.focus();return;}

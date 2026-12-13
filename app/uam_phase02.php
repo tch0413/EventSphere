@@ -59,7 +59,7 @@ function uamPhase02Handle(string $action,array $in): void {
    try{uamP02Permissions(json_decode($cat['permissions_json'],true));}catch(UamFormError){uamP02Fail('staff_category_id','Select an active staff category.');}
    $shown=$GLOBALS['uam_submission']['categories'][(string)$cat['id']]??'';
    if(!hash_equals((string)$shown,uamP02Fingerprint([$cat['name'],$cat['permissions_json'],(int)$cat['active']])))uamP02Fail('staff_category_id','Category permissions changed. Review them again before creating staff.');
-   if(one('SELECT id FROM users WHERE email=?',[$in['email']]))uamP02Fail('email','This email address cannot be used. Check it or use another address.');
+   if(one('SELECT id FROM users WHERE email=?',[$in['email']]))uamP02Fail('email',UAM_STAFF_DUPLICATE_EMAIL);
    $temp=staffTemporaryPassword();$staff=staffNewId();
    q('INSERT INTO users(full_name,email,phone,password_hash,staff_id,staff_category_id,verified_at,force_password_change) VALUES(?,?,?,?,?,?,NOW(),1)',[$in['full_name'],$in['email'],$in['phone'],securityPasswordHash($temp),$staff,$cat['id']]);
    $id=(int)db()->lastInsertId();q("INSERT INTO user_roles(user_id,role) VALUES(?,'staff')",[$id]);roleCodeEnsure($id,'staff',$staff);
@@ -108,5 +108,5 @@ function uamPhase02Handle(string $action,array $in): void {
  });
  if($selfRevoked){sessionLogout();message($result);go('login');}
  message($result);go('uam',uamPhase02Params($action));
- }catch(PDOException $error){if((string)$error->getCode()==='23000'&&$action==='email')uamP02Fail('new_email','This email address cannot be used. Check it or use another address.');if((string)$error->getCode()==='23000')uamP02Fail('_form','A duplicate or conflicting record prevented this change. Review the current records and try again.');throw $error;}
+ }catch(PDOException $error){if((string)$error->getCode()==='23000'&&$action==='staff_create'&&one('SELECT id FROM users WHERE email=?',[$in['email']]))uamP02Fail('email',UAM_STAFF_DUPLICATE_EMAIL);if((string)$error->getCode()==='23000'&&$action==='email')uamP02Fail('new_email','This email address cannot be used. Check it or use another address.');if((string)$error->getCode()==='23000')uamP02Fail('_form','A duplicate or conflicting record prevented this change. Review the current records and try again.');throw $error;}
 }

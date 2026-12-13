@@ -13,22 +13,23 @@ function uamPasswordChangeForm(array $u): void {
 function uamRegistrationEmailExists(string $email): bool {
  return (bool)one('SELECT id FROM users WHERE email=?',[ensureEmail($email)]);
 }
-/** Read-only check; do not consume the one-use final registration token. */
-function uamRegistrationEmailCheck(array $input): array {
- must(!user(),'Sign out before registering.');
+/** Availability check; do not consume the one-use final submission token. */
+function uamRegistrationEmailCheck(array $input,bool $staff=false): array {
+ if($staff){$actor=requireRole('admin');must(empty($actor['force_password_change']),'Change your temporary password first.');}
+ else must(!user(),'Sign out before registering.');
  verifyCsrf();
  $nonce=$input['uam_form']??null;
  $item=is_string($nonce)?($_SESSION['uam_forms'][$nonce]??null):null;
- must($item&&$item['action']==='register'&&$item['expires']>=time(),'Invalid registration form.');
+ must($item&&$item['action']===($staff?'staff_create':'register')&&$item['expires']>=time(),'Invalid registration form.');
  loginSourceBudget('registration-email-check-v1');
  $errors=[];$email=uamScalar($input,'email',255,true,$errors);
  if(!$errors&&!filter_var($email,FILTER_VALIDATE_EMAIL))$errors['email']='Enter a complete email address, such as name@example.com.';
  if($errors)throw new UamFormError($errors);
  return ['available'=>!uamRegistrationEmailExists($email)];
 }
-function uamRegistrationEmailResponse(): never {
+function uamRegistrationEmailResponse(bool $staff=false): never {
  header('Content-Type: application/json; charset=UTF-8');
- try{$result=uamRegistrationEmailCheck($_POST);}
+ try{$result=uamRegistrationEmailCheck($_POST,$staff);}
  catch(LoginThrottled $error){http_response_code(429);header('Retry-After: '.$error->seconds);$result=['error'=>true];}
  catch(DomainException $error){http_response_code(422);$result=['error'=>true];}
  catch(Throwable $error){http_response_code(503);error_log('[EventSphere] Registration email availability check failed.');$result=['error'=>true];}

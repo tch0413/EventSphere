@@ -53,6 +53,8 @@ try {
  if($page==='register'&&($_SERVER['REQUEST_METHOD']??'GET')==='POST'&&($_POST['action']??'')==='registration_email_check')uamRegistrationEmailResponse();
  authAssertRequestAllowed(user(),(string)($_SERVER['REQUEST_METHOD']??'GET'),$page,(string)($_POST['action']??''));
  workspaceRoute(user(),$page,(string)($_SERVER['REQUEST_METHOD']??'GET'),$_POST['action']??'');
+ // Admin-only staff email preflight; the final creation token remains unused.
+ if($page==='uam'&&($_GET['task']??'')==='create'&&($_SERVER['REQUEST_METHOD']??'GET')==='POST'&&($_POST['action']??'')==='staff_email_check')uamRegistrationEmailResponse(true);
  if(($_SERVER['REQUEST_METHOD']??'GET')==='GET' && in_array($page,['home','event_details','customer_events'],true) && roleWorkspaceName(user())==='organiser')go('dashboard');
  if($_SERVER['REQUEST_METHOD']==='GET' && in_array($page,['home','event_details'],true))unset($_SESSION['booking_return']);
  // Preserve old portal bookmarks, but use one shared form for every role.

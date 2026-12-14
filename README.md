@@ -13,6 +13,8 @@ EventSphere is a web-based event management application for the Sabah Internatio
   - [Supporting and integrated features](#supporting-and-integrated-features)
 - [Technology stack](#technology-stack)
 - [Installation on Windows and XAMPP](#installation-on-windows-and-xampp)
+- [Demo accounts](#demo-accounts)
+  - [Login instructions](#login-instructions)
 - [Email and background operations](#email-and-background-operations)
 - [User guide](#user-guide)
 - [Customer workspace](#customer-workspace)
@@ -26,6 +28,7 @@ EventSphere is a web-based event management application for the Sabah Internatio
 - [Repository maintenance and release packaging](#repository-maintenance-and-release-packaging)
 - [Security and known limitations](#security-and-known-limitations)
 - [Development team](#development-team)
+
 
 ## System overview
 

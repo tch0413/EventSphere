@@ -13,6 +13,8 @@ EventSphere is a web-based event management application for the Sabah Internatio
   - [Supporting and integrated features](#supporting-and-integrated-features)
 - [Technology stack](#technology-stack)
 - [Installation on Windows and XAMPP](#installation-on-windows-and-xampp)
+- [Demo accounts](#demo-accounts)
+  - [Login instructions](#login-instructions)
 - [Email and background operations](#email-and-background-operations)
 - [User guide](#user-guide)
 - [Customer workspace](#customer-workspace)
@@ -26,6 +28,7 @@ EventSphere is a web-based event management application for the Sabah Internatio
 - [Repository maintenance and release packaging](#repository-maintenance-and-release-packaging)
 - [Security and known limitations](#security-and-known-limitations)
 - [Development team](#development-team)
+
 
 ## System overview
 
@@ -179,6 +182,27 @@ Visit [http://localhost/EventSphere/index.php](http://localhost/EventSphere/inde
 Check the public homepage, sign in with an authorised demo account, and inspect the relevant workspace. Use the language selector as required. If pages load but email-dependent flows do not work, see the email section below. If there are no events, check that the matching data was imported and that the events are published with eligible current/future sessions.
 
 ## Email and background operations
+
+## Demo accounts
+
+The following accounts are provided for system demonstration and testing.
+
+| Role | Email / Staff ID | Password |
+| --- | --- | --- |
+| Customer 1 | `JPO@gmail.come` | `Jpo1234_Organizer` |
+| Customer 2 | `rafiq.mahmud@example.com` | `Es7!076c296f8a0de3f35cf2a0df` |
+| Organiser | `JPO@gmail.com` | `Jpo1234_Organizer` |
+| Staff | `SA00002` | `OngWenHui_2026` |
+| Administrator | `admin@eventsphere.test` | `EventSphere_Admin1234` |
+
+### Login instructions
+
+1. Open the EventSphere login page.
+2. Enter the email address or Staff ID and corresponding password.
+3. Select Sign In to access the corresponding workspace.
+4. Sign out before accessing another demo account.
+
+> These accounts are strictly for academic demonstration and testing in an isolated demo environment. Do not use these credentials in production.
 
 ### Security email (OTP and MFA)
 

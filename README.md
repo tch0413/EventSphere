@@ -180,6 +180,27 @@ Check the public homepage, sign in with an authorised demo account, and inspect 
 
 ## Email and background operations
 
+## Demo accounts
+
+The following accounts are provided for system demonstration and testing.
+
+| Role | Email / Staff ID | Password |
+| --- | --- | --- |
+| Customer 1 | `JPO@gmail.come` | `Jpo1234_Organizer` |
+| Customer 2 | `rafiq.mahmud@example.com` | `Es7!076c296f8a0de3f35cf2a0df` |
+| Organiser | `JPO@gmail.com` | `Jpo1234_Organizer` |
+| Staff | `SA00002` | `OngWenHui_2026` |
+| Administrator | `admin@eventsphere.test` | `EventSphere_Admin1234` |
+
+### Login instructions
+
+1. Open the EventSphere login page.
+2. Enter the email address or Staff ID and corresponding password.
+3. Select Sign In to access the corresponding workspace.
+4. Sign out before accessing another demo account.
+
+> These accounts are strictly for academic demonstration and testing in an isolated demo environment. Do not use these credentials in production.
+
 ### Security email (OTP and MFA)
 
 The current security-email sender uses PHPMailer with Gmail SMTP, STARTTLS on port 587. It requires an authorised sender and App Password stored outside both the project directory and web root. On the recommended XAMPP layout the default path is `C:\xampp\eventsphere-secrets\mail.php`; an absolute path may be specified through `EVENTSPHERE_MAIL_CONFIG`.

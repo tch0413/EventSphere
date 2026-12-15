@@ -10,7 +10,7 @@ function sessionInit(): void {
  ini_set('session.use_strict_mode','1');ini_set('session.use_only_cookies','1');
  // New session namespace invalidates pre-upgrade browser sessions and pending sign-in challenges.
  session_name('T4YSESS2');
- session_set_cookie_params(['lifetime'=>0,'path'=>'/','secure'=>!empty($_SERVER['HTTPS'])&&$_SERVER['HTTPS']!=='off','httponly'=>true,'samesite'=>'Lax']);
+ session_set_cookie_params(['lifetime'=>0,'path'=>'/','secure'=>cfg('DB_MODE','local')==='hosted_demo'||(!empty($_SERVER['HTTPS'])&&$_SERVER['HTTPS']!=='off'),'httponly'=>true,'samesite'=>'Lax']);
  session_start();
  if(isset($_SESSION['uid'])) {
   $timeout=3600; // EventSphere Q22: all roles, 60 minutes of inactivity.

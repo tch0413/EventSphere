@@ -1,7 +1,7 @@
 Options -Indexes
 RewriteEngine On
 RewriteRule ^(config|app|modules|features|shared|database|storage|backups|scripts|tests|docs)(/|$) - [F,L,NC]
-RewriteRule ^(config\.php|\.env(?:\..*)?|README\.md)$ - [F,L,NC]
+RewriteRule ^(config\.php|composer\.(json|lock)|\.env(?:\..*)?|README\.md)$ - [F,L,NC]
 
 RewriteRule (^|/)\.git(/|$) - [F,L,NC]
 

@@ -523,6 +523,10 @@ Get-Item -LiteralPath $zip
 
 Use the version label only when the selected commit is the intended V1.1.0 release. A Git archive contains committed files (subject to archive attributes), not untracked local configuration, ignored files or Git history. For a reproducible release, create an authorised version tag after review and archive that tag. Distribute the matching sanitised demonstration SQL separately and provide private setup material only through approved channels.
 
+## InfinityFree hosted demonstration
+
+For the explicit `hosted_demo` database mode, private configuration, file deployment, security restrictions and rollback checks, see [InfinityFree deployment](docs/deployment/INFINITYFREE.md). This mode is intended for synthetic academic demonstration data only. Do not deploy real customer data or live payment credentials.
+
 ## Security and known limitations
 
 - Keep `config/database.local.php`, `storage/app.key`, SMTP credentials, `.env` files, database backups, private outbox contents and runtime secrets outside public sharing. A `.gitignore` does not remove previously committed secrets; review tracked files and rotate exposed credentials if necessary.

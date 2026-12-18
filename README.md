@@ -189,7 +189,7 @@ The following accounts are provided for system demonstration and testing.
 
 | Role | Email / Staff ID | Password |
 | --- | --- | --- |
-| Customer 1 | `JPO@gmail.come` | `Jpo1234_Organizer` |
+| Customer 1 | `JPO@gmail.com` | `Jpo1234_Organizer` |
 | Customer 2 | `rafiq.mahmud@example.com` | `Es7!076c296f8a0de3f35cf2a0df` |
 | Organiser | `JPO@gmail.com` | `Jpo1234_Organizer` |
 | Staff | `SA00002` | `OngWenHui_2026` |
